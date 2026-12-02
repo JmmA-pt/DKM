@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import json
 import math
 import os
+import sqlite3
 import sys
+import urllib.parse
 import webbrowser
 
 import ev_powertrain
@@ -16,6 +19,205 @@ from ev_powertrain import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ENGINE_DB_PATH = os.path.join(BASE_DIR, "engines.db")
+VALID_ENGINE_MODES = ("ice", "hybrid", "electric")
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _get_engine_db_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(ENGINE_DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_engine_db() -> None:
+    """Inicializa a base de dados SQLite local (engines.db) para guardar motores criados."""
+    with _get_engine_db_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS engines (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                mode TEXT NOT NULL CHECK(mode IN ('ice', 'hybrid', 'electric')),
+                notes TEXT NOT NULL DEFAULT '',
+                summary TEXT NOT NULL DEFAULT '',
+                peak_power_kw REAL NOT NULL DEFAULT 0,
+                peak_torque_nm REAL NOT NULL DEFAULT 0,
+                max_rpm INTEGER NOT NULL DEFAULT 0,
+                config_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+
+
+def _row_to_engine_dict(row: sqlite3.Row) -> dict:
+    try:
+        config = json.loads(row["config_json"])
+    except (TypeError, json.JSONDecodeError):
+        config = {}
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "mode": row["mode"],
+        "notes": row["notes"] or "",
+        "summary": row["summary"] or "",
+        "peak_power_kw": row["peak_power_kw"],
+        "peak_torque_nm": row["peak_torque_nm"],
+        "max_rpm": row["max_rpm"],
+        "config": config if isinstance(config, dict) else {},
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def db_list_engines(mode: str | None = None, query: str | None = None) -> list[dict]:
+    init_engine_db()
+    sql = "SELECT * FROM engines"
+    clauses = []
+    params: list = []
+    if mode and mode in VALID_ENGINE_MODES:
+        clauses.append("mode = ?")
+        params.append(mode)
+    if query:
+        q_like = f"%{query.strip()}%"
+        clauses.append("(name LIKE ? OR notes LIKE ? OR summary LIKE ?)")
+        params.extend([q_like, q_like, q_like])
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY updated_at DESC, id DESC"
+    with _get_engine_db_conn() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [_row_to_engine_dict(r) for r in rows]
+
+
+def db_get_engine(engine_id: int) -> dict | None:
+    init_engine_db()
+    with _get_engine_db_conn() as conn:
+        row = conn.execute("SELECT * FROM engines WHERE id = ?", (engine_id,)).fetchone()
+    return _row_to_engine_dict(row) if row else None
+
+
+def _sanitize_engine_payload(dados: dict, existing: dict | None = None) -> dict:
+    raw_name = dados.get("name")
+    if raw_name is None and existing is not None:
+        name = existing["name"]
+    else:
+        name = str(raw_name or "").strip()[:120]
+    if not name:
+        raise ValueError("Engine name is required.")
+
+    raw_mode = dados.get("mode")
+    if raw_mode is None and existing is not None:
+        mode = existing["mode"]
+    else:
+        mode = str(raw_mode or "").strip().lower()
+    if mode not in VALID_ENGINE_MODES:
+        raise ValueError("Invalid engine mode.")
+
+    notes = str(dados.get("notes") if "notes" in dados else (existing["notes"] if existing else "")).strip()[:500]
+    summary = str(dados.get("summary") if "summary" in dados else (existing["summary"] if existing else "")).strip()[:240]
+
+    def _num(key: str, default: float, cast=float):
+        val = dados.get(key)
+        if val is None and existing is not None:
+            val = existing.get(key, default)
+        try:
+            return cast(val if val is not None else default)
+        except (TypeError, ValueError):
+            return cast(default)
+
+    config_val = dados.get("config")
+    if config_val is None and existing is not None:
+        config_val = existing.get("config", {})
+    if not isinstance(config_val, dict):
+        raise ValueError("Engine config must be an object.")
+
+    return {
+        "name": name,
+        "mode": mode,
+        "notes": notes,
+        "summary": summary,
+        "peak_power_kw": _num("peak_power_kw", 0.0, float),
+        "peak_torque_nm": _num("peak_torque_nm", 0.0, float),
+        "max_rpm": _num("max_rpm", 0, int),
+        "config_json": json.dumps(config_val, ensure_ascii=False),
+    }
+
+
+def db_create_engine(dados: dict) -> dict:
+    init_engine_db()
+    clean = _sanitize_engine_payload(dados)
+    now = _utc_now_iso()
+    with _get_engine_db_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO engines (name, mode, notes, summary, peak_power_kw, peak_torque_nm, max_rpm, config_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                clean["name"],
+                clean["mode"],
+                clean["notes"],
+                clean["summary"],
+                clean["peak_power_kw"],
+                clean["peak_torque_nm"],
+                clean["max_rpm"],
+                clean["config_json"],
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        new_id = int(cur.lastrowid)
+    created = db_get_engine(new_id)
+    assert created is not None
+    return created
+
+
+def db_update_engine(engine_id: int, dados: dict) -> dict | None:
+    existing = db_get_engine(engine_id)
+    if existing is None:
+        return None
+    clean = _sanitize_engine_payload(dados, existing=existing)
+    now = _utc_now_iso()
+    with _get_engine_db_conn() as conn:
+        conn.execute(
+            """
+            UPDATE engines
+               SET name = ?, mode = ?, notes = ?, summary = ?,
+                   peak_power_kw = ?, peak_torque_nm = ?, max_rpm = ?,
+                   config_json = ?, updated_at = ?
+             WHERE id = ?
+            """,
+            (
+                clean["name"],
+                clean["mode"],
+                clean["notes"],
+                clean["summary"],
+                clean["peak_power_kw"],
+                clean["peak_torque_nm"],
+                clean["max_rpm"],
+                clean["config_json"],
+                now,
+                engine_id,
+            ),
+        )
+        conn.commit()
+    return db_get_engine(engine_id)
+
+
+def db_delete_engine(engine_id: int) -> bool:
+    init_engine_db()
+    with _get_engine_db_conn() as conn:
+        cur = conn.execute("DELETE FROM engines WHERE id = ?", (engine_id,))
+        conn.commit()
+        return cur.rowcount > 0
 
 
 # ==============================================================================
@@ -1734,6 +1936,7 @@ def gerar_dashboard_html(
         body.perf-mode-active .engine-action-dock,
         body.perf-mode-active .widget-card,
         body.perf-mode-active .settings-backdrop,
+        body.perf-mode-active .db-backdrop,
         body.perf-mode-active .launcher-card,
         body.perf-mode-active .launch-transition-overlay {{
             backdrop-filter: none !important;
@@ -3198,6 +3401,417 @@ def gerar_dashboard_html(
             text-align: right;
         }}
 
+        .db-count-badge {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 0.62rem;
+            font-weight: 700;
+            line-height: 1;
+        }}
+
+        .btn-db-save-quick {{
+            border-color: rgba(245, 158, 11, 0.42);
+            background: rgba(245, 158, 11, 0.12);
+            color: #fde68a;
+        }}
+
+        .btn-db-save-quick:hover {{
+            border-color: #f59e0b;
+            background: linear-gradient(135deg, #d97706 0%, #92400e 100%);
+            color: #ffffff;
+        }}
+
+        .db-backdrop {{
+            position: fixed;
+            inset: 0;
+            z-index: 65;
+            background: rgba(0, 0, 0, 0.76);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }}
+
+        .db-backdrop[hidden] {{
+            display: none !important;
+        }}
+
+        .db-modal {{
+            width: min(860px, 100%);
+            max-height: min(88vh, 840px);
+            background: linear-gradient(180deg, rgba(16, 19, 27, 0.97) 0%, rgba(8, 10, 15, 0.99) 100%);
+            border: 1px solid var(--border-strong);
+            border-radius: 14px;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            overflow: hidden;
+        }}
+
+        .db-modal-header {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }}
+
+        .db-header-left {{
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }}
+
+        .db-header-actions {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }}
+
+        .db-storage-pill {{
+            font-family: var(--font-mono);
+            font-size: 0.64rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(110, 168, 166, 0.14);
+            border: 1px solid rgba(110, 168, 166, 0.35);
+            color: #a7f3d0;
+        }}
+
+        .db-save-card {{
+            border: 1px solid rgba(245, 158, 11, 0.28);
+            background: linear-gradient(180deg, rgba(30, 22, 12, 0.36) 0%, rgba(12, 14, 20, 0.65) 100%);
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }}
+
+        .db-save-card[hidden] {{
+            display: none !important;
+        }}
+
+        .db-save-head {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }}
+
+        .db-save-title {{
+            font-family: var(--font-mono);
+            font-size: 0.70rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #fde68a;
+        }}
+
+        .db-save-preview {{
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--text-secondary);
+        }}
+
+        .db-save-form {{
+            display: grid;
+            grid-template-columns: minmax(170px, 1.1fr) minmax(170px, 1.2fr) auto;
+            gap: 8px;
+            align-items: center;
+        }}
+
+        .db-input {{
+            width: 100%;
+            background: rgba(7, 9, 14, 0.85);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            padding: 8px 10px;
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            outline: none;
+            transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        }}
+
+        .db-input:focus {{
+            border-color: rgba(245, 158, 11, 0.65);
+            box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+        }}
+
+        .db-save-btns {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }}
+
+        .db-toolbar {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }}
+
+        .db-filter-tabs {{
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }}
+
+        .db-search-wrap {{
+            flex: 1 1 200px;
+            max-width: 300px;
+        }}
+
+        .db-list {{
+            flex: 1 1 auto;
+            min-height: 180px;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 10px;
+            padding: 4px 2px;
+            align-content: start;
+        }}
+
+        .db-card {{
+            border: 1px solid var(--border-subtle);
+            background: rgba(11, 14, 20, 0.86);
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: border-color 0.16s ease, transform 0.16s ease;
+        }}
+
+        .db-card:hover {{
+            border-color: var(--border-strong);
+        }}
+
+        .db-card.is-loaded {{
+            border-color: rgba(245, 158, 11, 0.62);
+            box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.18);
+        }}
+
+        .db-card-head {{
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+        }}
+
+        .db-card-title {{
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #f8fafc;
+            line-height: 1.25;
+            word-break: break-word;
+        }}
+
+        .db-mode-badge {{
+            flex: 0 0 auto;
+            font-family: var(--font-mono);
+            font-size: 0.60rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            padding: 3px 7px;
+            border-radius: 999px;
+            text-transform: uppercase;
+        }}
+
+        .db-mode-ice {{
+            background: rgba(239, 68, 68, 0.16);
+            border: 1px solid rgba(239, 68, 68, 0.48);
+            color: #fca5a5;
+        }}
+
+        .db-mode-hybrid {{
+            background: rgba(212, 155, 75, 0.18);
+            border: 1px solid rgba(45, 212, 191, 0.48);
+            color: #99f6e4;
+        }}
+
+        .db-mode-electric {{
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(56, 189, 248, 0.48);
+            color: #bae6fd;
+        }}
+
+        .db-card-summary {{
+            font-family: var(--font-mono);
+            font-size: 0.69rem;
+            color: var(--text-secondary);
+            line-height: 1.35;
+        }}
+
+        .db-card-metrics {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+        }}
+
+        .db-metric-box {{
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 6px;
+            padding: 5px 7px;
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }}
+
+        .db-metric-box span {{
+            font-family: var(--font-mono);
+            font-size: 0.56rem;
+            color: var(--text-muted);
+            letter-spacing: 0.04em;
+        }}
+
+        .db-metric-box strong {{
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--text-primary);
+        }}
+
+        .db-card-notes {{
+            font-size: 0.72rem;
+            color: #cbd5e1;
+            background: rgba(255, 255, 255, 0.025);
+            border-left: 2px solid rgba(148, 163, 184, 0.4);
+            padding: 4px 8px;
+            border-radius: 0 4px 4px 0;
+            word-break: break-word;
+        }}
+
+        .db-card-meta {{
+            font-family: var(--font-mono);
+            font-size: 0.60rem;
+            color: var(--text-muted);
+        }}
+
+        .db-card-actions {{
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: auto;
+            padding-top: 4px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }}
+
+        .db-btn-primary {{
+            border-color: rgba(110, 168, 166, 0.55);
+            background: rgba(110, 168, 166, 0.16);
+            color: #ccfbf1;
+        }}
+
+        .db-btn-primary:hover {{
+            border-color: #2dd4bf;
+            background: linear-gradient(135deg, #0d9488 0%, #115e59 100%);
+            color: #ffffff;
+        }}
+
+        .db-btn-danger {{
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+        }}
+
+        .db-btn-danger.confirming {{
+            background: #dc2626;
+            border-color: #ef4444;
+            color: #ffffff;
+        }}
+
+        .db-edit-box {{
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 6px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }}
+
+        .db-empty-state {{
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 36px 16px;
+            border: 1px dashed rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            align-items: center;
+        }}
+
+        .db-empty-state strong {{
+            font-size: 0.90rem;
+            color: var(--text-primary);
+        }}
+
+        .db-empty-state small {{
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            max-width: 420px;
+        }}
+
+        .db-toast {{
+            position: fixed;
+            bottom: 22px;
+            left: 50%;
+            transform: translateX(-50%) translateY(14px);
+            z-index: 90;
+            padding: 9px 16px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(110, 168, 166, 0.55);
+            color: #f8fafc;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 600;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }}
+
+        .db-toast.is-visible {{
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }}
+
+        .db-toast.is-error {{
+            border-color: rgba(239, 68, 68, 0.72);
+            color: #fecaca;
+        }}
+
+        @media (max-width: 720px) {{
+            .db-save-form {{
+                grid-template-columns: 1fr;
+            }}
+        }}
+
         .launcher-center {{
             flex: 1;
             display: flex;
@@ -4370,6 +4984,7 @@ def gerar_dashboard_html(
         </div>
 
         <div class="launcher-corner-actions">
+            <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-launcher-garage" aria-haspopup="dialog" aria-expanded="false" title="Base de Dados de Motores"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="launcher-garage-lbl">Base de Dados</span><span class="db-count-badge" id="launcher-garage-count">0</span></button>
             <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-launcher-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="launcher-settings-lbl">Definições</span></button>
         </div>
 
@@ -5013,6 +5628,8 @@ def gerar_dashboard_html(
                     <button type="button" class="btn-3d-ctrl ativo" id="btn-3d-cutaway" aria-pressed="true" title="Alternar vista de corte transparente">Vista Corte</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-autorotate" aria-pressed="false" title="Rodar o modelo automaticamente">Auto-Rodar</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-reset" title="Repor ângulo inicial da câmara">Repor Vista</button>
+                    <button type="button" class="btn-3d-ctrl btn-settings-trigger btn-db-save-quick" id="btn-ice-save-engine" title="Guardar este motor na base de dados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span id="ice-save-lbl">Guardar</span></button>
+                    <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir base de dados de motores"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="ice-garage-lbl">Base de Dados</span><span class="db-count-badge" id="ice-garage-count">0</span></button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="ice-settings-lbl">Definições</span></button>
                 </div>
             </header>
@@ -5089,6 +5706,54 @@ def gerar_dashboard_html(
             </div>
         </div>
     </div>
+
+    <!-- Base de Dados de Motores (Garagem) -->
+    <div id="db-backdrop" class="db-backdrop" hidden>
+        <div id="db-modal" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="db-modal-title">
+            <div class="db-modal-header">
+                <div class="db-header-left">
+                    <span class="ficha-titulo" id="db-modal-title">BASE DE DADOS DE MOTORES</span>
+                    <span class="db-storage-pill" id="db-storage-pill">SQLite · engines.db</span>
+                </div>
+                <div class="db-header-actions">
+                    <button type="button" class="btn-3d-ctrl" id="db-btn-export">Exportar JSON</button>
+                    <button type="button" class="btn-3d-ctrl" id="db-btn-import">Importar JSON</button>
+                    <input type="file" id="db-import-file" accept=".json,application/json" hidden>
+                    <button type="button" class="btn-popover-close" id="btn-db-close" aria-label="Fechar" title="Fechar">×</button>
+                </div>
+            </div>
+
+            <div class="db-save-card" id="db-save-card" hidden>
+                <div class="db-save-head">
+                    <span class="db-save-title" id="db-save-title">GUARDAR MOTOR ATUAL</span>
+                    <span class="db-save-preview" id="db-save-preview"></span>
+                </div>
+                <div class="db-save-form">
+                    <input type="text" id="db-input-name" class="db-input" maxlength="120" placeholder="Nome do motor (ex.: 2JZ-GTE Track)">
+                    <input type="text" id="db-input-notes" class="db-input" maxlength="500" placeholder="Notas opcionais (ex.: E85, 2.2 bar...)">
+                    <div class="db-save-btns">
+                        <button type="button" class="btn-3d-ctrl db-btn-primary" id="db-btn-save-new">Guardar Novo</button>
+                        <button type="button" class="btn-3d-ctrl btn-db-save-quick" id="db-btn-update" hidden>Atualizar</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="db-toolbar">
+                <div class="db-filter-tabs" role="tablist" aria-label="Filtrar por tipo de motor">
+                    <button type="button" class="btn-3d-ctrl ativo" data-db-filter="all" id="db-filter-all">Todos</button>
+                    <button type="button" class="btn-3d-ctrl" data-db-filter="ice" id="db-filter-ice">ICE</button>
+                    <button type="button" class="btn-3d-ctrl" data-db-filter="hybrid" id="db-filter-hybrid">Híbrido</button>
+                    <button type="button" class="btn-3d-ctrl" data-db-filter="electric" id="db-filter-electric">Elétrico</button>
+                </div>
+                <div class="db-search-wrap">
+                    <input type="search" id="db-input-search" class="db-input" placeholder="Pesquisar por nome, formato ou notas...">
+                </div>
+            </div>
+
+            <div class="db-list" id="db-engine-list"></div>
+        </div>
+    </div>
+    <div id="db-toast" class="db-toast" role="status" aria-live="polite"></div>
 
     <script>
         window.__engineAudio = (function() {{
@@ -12856,7 +13521,127 @@ def gerar_dashboard_html(
                 }}
                 drawDynoChart();
             }},
-            isHybrid() {{ return hybridEnabled; }}
+            isHybrid() {{ return hybridEnabled; }},
+            getSnapshot() {{
+                const p = readEnginePayload();
+                const isWankel = p.formato === 'WANKEL';
+                const unitCc = (Math.PI / 4.0) * Math.pow(p.bore / 10.0, 2) * (p.stroke / 10.0);
+                const litros = ((unitCc * (isWankel ? 1.308 : 1.0) * p.cilindros) / 1000.0).toFixed(2);
+                const fmtTag = isWankel ? `WANKEL ${{p.cilindros}}R` : `${{p.formato}}${{p.cilindros}}`;
+                const hybTag = hybridEnabled ? ` · ${{p.hybrid_type}} (+${{Math.round(p.emotor_kw)}}kW)` : '';
+                return {{
+                    mode: hybridEnabled ? 'hybrid' : 'ice',
+                    config: p,
+                    peak_power_kw: Math.round(engineSim.peakPowerKw || 0),
+                    peak_torque_nm: Math.round(engineSim.peakTorqueNm || 0),
+                    max_rpm: Math.round(p.max_rpm || 7500),
+                    summary: `${{fmtTag}} · ${{litros}} L · ${{p.admissao}}${{hybTag}}`
+                }};
+            }},
+            loadConfig(cfg) {{
+                if (!cfg || typeof cfg !== 'object') return;
+                if (typeof cfg.hybrid_enabled === 'boolean') {{
+                    hybridEnabled = cfg.hybrid_enabled;
+                }}
+                if (selectFormato && cfg.formato) selectFormato.value = cfg.formato;
+                syncCylinderOptionsForFormat();
+                if (selectCilindros && cfg.cilindros !== undefined) {{
+                    selectCilindros.value = String(cfg.cilindros);
+                }}
+                syncCylinderOptionsForFormat();
+
+                if (selectCiclo && cfg.ciclo) {{
+                    const hasCycleOpt = Array.from(selectCiclo.options).some(o => o.value === cfg.ciclo);
+                    if (hasCycleOpt) selectCiclo.value = cfg.ciclo;
+                    if (!selectCiclo.disabled) savedPistonCycle = selectCiclo.value;
+                }}
+                syncCycleAndValvetrainUI();
+
+                const isWankel = (selectFormato && selectFormato.value === 'WANKEL');
+                const is2T = !isWankel && selectCiclo && selectCiclo.value === '2T';
+                if (!isWankel && !is2T) {{
+                    if (selectCamshaft && cfg.camshaft) {{
+                        selectCamshaft.value = cfg.camshaft;
+                        saved4tCamshaft = cfg.camshaft;
+                    }}
+                    if (selectValveType && cfg.valve_type && FOUR_STROKE_VALVE_TYPES.includes(cfg.valve_type)) {{
+                        selectValveType.value = cfg.valve_type;
+                        saved4tValveType = cfg.valve_type;
+                    }}
+                    if (selectValves && cfg.num_valvulas !== undefined) {{
+                        selectValves.value = String(cfg.num_valvulas);
+                        saved4tNumValves = String(cfg.num_valvulas);
+                    }}
+                }}
+
+                if (inputBore && cfg.bore !== undefined) inputBore.value = String(cfg.bore);
+                if (inputStroke && cfg.stroke !== undefined) inputStroke.value = String(cfg.stroke);
+                if (inputCr && cfg.compression_ratio !== undefined) inputCr.value = String(cfg.compression_ratio);
+                if (inputRpm && cfg.max_rpm !== undefined) inputRpm.value = String(cfg.max_rpm);
+                if (selectCombustivel && cfg.combustivel) selectCombustivel.value = cfg.combustivel;
+                if (selectVAngle && cfg.v_angle !== undefined) selectVAngle.value = String(cfg.v_angle);
+                if (selectMaterial && cfg.material) selectMaterial.value = cfg.material;
+                if (selectPistonMaterial && cfg.piston_material) selectPistonMaterial.value = cfg.piston_material;
+
+                if (selectAdmissao && cfg.admissao) selectAdmissao.value = cfg.admissao;
+                if (selectTurboConfig && cfg.turbo_config) selectTurboConfig.value = cfg.turbo_config;
+                if (selectIntakeType && cfg.intake_type) selectIntakeType.value = cfg.intake_type;
+                if (selectIntakeMaterial && cfg.intake_material) selectIntakeMaterial.value = cfg.intake_material;
+                if (selectRadiatorType && cfg.radiator_type) selectRadiatorType.value = cfg.radiator_type;
+                syncBoostControls(false);
+                if (inputTurboBoost && !inputTurboBoost.disabled && cfg.turbo_bar !== undefined) {{
+                    inputTurboBoost.value = Number(cfg.turbo_bar).toFixed(1);
+                }}
+                if (inputScBoost && !inputScBoost.disabled && cfg.sc_bar !== undefined) {{
+                    inputScBoost.value = Number(cfg.sc_bar).toFixed(1);
+                }}
+
+                if (selectFlywheel && cfg.flywheel) selectFlywheel.value = cfg.flywheel;
+                if (selectDamper && cfg.damper) selectDamper.value = cfg.damper;
+                if (inputDamperWeight && cfg.damper_weight !== undefined) inputDamperWeight.value = String(cfg.damper_weight);
+
+                if (selectGearboxType && cfg.gearbox_type) selectGearboxType.value = cfg.gearbox_type;
+                if (selectGearboxSpeeds && cfg.gearbox_speeds !== undefined) selectGearboxSpeeds.value = String(cfg.gearbox_speeds);
+                if (selectClutchType && cfg.clutch_type) selectClutchType.value = cfg.clutch_type;
+                if (selectFinalDrive && cfg.final_drive !== undefined) {{
+                    const fdStr = Number(cfg.final_drive).toFixed(2);
+                    const optMatch = Array.from(selectFinalDrive.options).find(o => o.value === fdStr || parseFloat(o.value) === Number(cfg.final_drive));
+                    if (optMatch) selectFinalDrive.value = optMatch.value;
+                }}
+
+                if (selectExhaustType && cfg.exhaust_type) selectExhaustType.value = cfg.exhaust_type;
+                if (selectExhaustTips && cfg.exhaust_tips) selectExhaustTips.value = cfg.exhaust_tips;
+                if (selectExhaustJunction && cfg.exhaust_junction) {{
+                    if (EXHAUST_JUNCTION_FORMATS.includes(selectFormato ? selectFormato.value : 'I')) {{
+                        savedDualExhaustJunction = cfg.exhaust_junction;
+                        selectExhaustJunction.value = cfg.exhaust_junction;
+                    }}
+                }}
+                if (cfg.exhaust_diameter !== undefined) {{
+                    const clampedExh = Math.max(35, Math.min(140, Math.round(Number(cfg.exhaust_diameter) || 63)));
+                    if (inputExhaustDiameter) inputExhaustDiameter.value = String(clampedExh);
+                    if (rangeExhaustDiameter) rangeExhaustDiameter.value = String(clampedExh);
+                }}
+
+                if (selectHybridType && cfg.hybrid_type) selectHybridType.value = cfg.hybrid_type;
+                if (selectEmotorArch && cfg.emotor_arch) selectEmotorArch.value = cfg.emotor_arch;
+                if (inputEmotorKw && cfg.emotor_kw !== undefined) inputEmotorKw.value = String(cfg.emotor_kw);
+                if (selectEmotorWinding && cfg.emotor_winding) selectEmotorWinding.value = cfg.emotor_winding;
+                if (selectEmotorCooling && cfg.emotor_cooling) selectEmotorCooling.value = cfg.emotor_cooling;
+                if (selectInverterType && cfg.inverter_type) selectInverterType.value = cfg.inverter_type;
+                if (selectHvVoltage && cfg.hv_voltage !== undefined) selectHvVoltage.value = String(cfg.hv_voltage);
+                if (selectBatteryArch && cfg.battery_arch) selectBatteryArch.value = cfg.battery_arch;
+                if (selectBatteryChem && cfg.battery_chem) selectBatteryChem.value = cfg.battery_chem;
+                if (selectCellFormat && cfg.cell_format) selectCellFormat.value = cfg.cell_format;
+                if (inputBatteryKwh && cfg.battery_kwh !== undefined) inputBatteryKwh.value = String(cfg.battery_kwh);
+                if (selectHybridMode && cfg.hybrid_mode) selectHybridMode.value = cfg.hybrid_mode;
+
+                syncSubsystemUI();
+                atualizarDados();
+                atualizarMotor3D();
+                atualizarWidget3();
+                drawDynoChart();
+            }}
         }};
 
         window.addEventListener('resize', () => drawDynoChart());
@@ -13092,6 +13877,7 @@ def gerar_dashboard_html(
             if (window.__iceModule && typeof window.__iceModule.setLang === 'function') window.__iceModule.setLang(next);
             if (window.__evModule && typeof window.__evModule.setLang === 'function') window.__evModule.setLang(next);
             if (window.__engineAudio && typeof window.__engineAudio.syncUI === 'function') window.__engineAudio.syncUI();
+            if (window.__engineDbUI && typeof window.__engineDbUI.syncLang === 'function') window.__engineDbUI.syncLang(next);
         }};
 
         function resetLauncherTransition() {{
@@ -13248,6 +14034,722 @@ def gerar_dashboard_html(
                 if (e.key === 'Escape' && settingsBackdrop && !settingsBackdrop.hidden) setSettingsOpen(false);
             }});
         }}
+
+        window.__engineDbUI = (function() {{
+            const LS_KEY = 'dkm_engines_db_v1';
+            const DB_I18N = {{
+                pt: {{
+                    modalTitle: 'BASE DE DADOS DE MOTORES',
+                    saveBtn: 'Guardar',
+                    saveBtnTitle: 'Guardar este motor na base de dados',
+                    garageBtn: 'Base de Dados',
+                    garageBtnTitle: 'Abrir base de dados de motores guardados',
+                    exportBtn: 'Exportar JSON',
+                    importBtn: 'Importar JSON',
+                    closeTitle: 'Fechar',
+                    saveSectionTitle: 'GUARDAR MOTOR ATUAL',
+                    namePlaceholder: 'Nome do motor (ex.: 2JZ-GTE Track)',
+                    notesPlaceholder: 'Notas opcionais (ex.: E85, 2.2 bar...)',
+                    saveNewBtn: 'Guardar Novo',
+                    updateBtn: 'Atualizar',
+                    filterAll: 'Todos',
+                    filterIce: 'ICE',
+                    filterHybrid: 'Híbrido',
+                    filterElectric: 'Elétrico',
+                    searchPlaceholder: 'Pesquisar por nome, formato ou notas...',
+                    modeLabels: {{ ice: 'ICE', hybrid: 'HÍBRIDO', electric: 'ELÉTRICO' }},
+                    powerLbl: 'POTÊNCIA',
+                    torqueLbl: 'BINÁRIO',
+                    rpmLbl: 'ROTAÇÃO MÁX.',
+                    loadBtn: 'Carregar',
+                    cloneBtn: 'Duplicar',
+                    editBtn: 'Editar',
+                    deleteBtn: 'Apagar',
+                    confirmDeleteBtn: 'Confirmar?',
+                    saveEditBtn: 'Guardar',
+                    cancelBtn: 'Cancelar',
+                    loadedBadge: 'Em edição',
+                    emptyTitle: 'Ainda não tens motores guardados',
+                    emptyDesc: 'Cria um motor em ICE, Híbrido ou 100% Elétrico e clica em "Guardar" no topo para o manteres aqui.',
+                    emptyFilteredTitle: 'Nenhum motor encontrado',
+                    emptyFilteredDesc: 'Tenta outro filtro ou termo de pesquisa.',
+                    storageSqlite: 'SQLite · engines.db',
+                    storageLocal: 'Offline · LocalStorage',
+                    toastSaved: 'Motor guardado na base de dados!',
+                    toastUpdated: 'Motor atualizado na base de dados!',
+                    toastLoaded: (n) => `Motor "${{n}}" carregado!`,
+                    toastDeleted: 'Motor removido da base de dados.',
+                    toastCloned: 'Cópia criada na base de dados!',
+                    toastImported: (c) => `${{c}} motor(es) importado(s)!`,
+                    toastExported: 'Backup JSON exportado!',
+                    toastNeedName: 'Escreve um nome para o motor.',
+                    toastErr: 'Erro ao comunicar com a base de dados.',
+                    updatedPrefix: 'Atualizado'
+                }},
+                en: {{
+                    modalTitle: 'ENGINE DATABASE',
+                    saveBtn: 'Save',
+                    saveBtnTitle: 'Save this engine to the database',
+                    garageBtn: 'Database',
+                    garageBtnTitle: 'Open saved engines database',
+                    exportBtn: 'Export JSON',
+                    importBtn: 'Import JSON',
+                    closeTitle: 'Close',
+                    saveSectionTitle: 'SAVE CURRENT ENGINE',
+                    namePlaceholder: 'Engine name (e.g. 2JZ-GTE Track)',
+                    notesPlaceholder: 'Optional notes (e.g. E85, 2.2 bar...)',
+                    saveNewBtn: 'Save New',
+                    updateBtn: 'Update',
+                    filterAll: 'All',
+                    filterIce: 'ICE',
+                    filterHybrid: 'Hybrid',
+                    filterElectric: 'Electric',
+                    searchPlaceholder: 'Search by name, layout or notes...',
+                    modeLabels: {{ ice: 'ICE', hybrid: 'HYBRID', electric: 'ELECTRIC' }},
+                    powerLbl: 'POWER',
+                    torqueLbl: 'TORQUE',
+                    rpmLbl: 'MAX RPM',
+                    loadBtn: 'Load',
+                    cloneBtn: 'Clone',
+                    editBtn: 'Edit',
+                    deleteBtn: 'Delete',
+                    confirmDeleteBtn: 'Confirm?',
+                    saveEditBtn: 'Save',
+                    cancelBtn: 'Cancel',
+                    loadedBadge: 'Loaded',
+                    emptyTitle: 'No saved engines yet',
+                    emptyDesc: 'Build an engine in ICE, Hybrid, or 100% Electric and click "Save" at the top to store it here.',
+                    emptyFilteredTitle: 'No matching engines',
+                    emptyFilteredDesc: 'Try a different filter or search query.',
+                    storageSqlite: 'SQLite · engines.db',
+                    storageLocal: 'Offline · LocalStorage',
+                    toastSaved: 'Engine saved to database!',
+                    toastUpdated: 'Engine updated in database!',
+                    toastLoaded: (n) => `Loaded "${{n}}"!`,
+                    toastDeleted: 'Engine deleted from database.',
+                    toastCloned: 'Engine duplicated in database!',
+                    toastImported: (c) => `Imported ${{c}} engine(s)!`,
+                    toastExported: 'JSON backup exported!',
+                    toastNeedName: 'Please enter an engine name.',
+                    toastErr: 'Database request failed.',
+                    updatedPrefix: 'Updated'
+                }}
+            }};
+
+            const backdrop = document.getElementById('db-backdrop');
+            const btnClose = document.getElementById('btn-db-close');
+            const storagePill = document.getElementById('db-storage-pill');
+            const saveCard = document.getElementById('db-save-card');
+            const savePreview = document.getElementById('db-save-preview');
+            const inputName = document.getElementById('db-input-name');
+            const inputNotes = document.getElementById('db-input-notes');
+            const btnSaveNew = document.getElementById('db-btn-save-new');
+            const btnUpdate = document.getElementById('db-btn-update');
+            const inputSearch = document.getElementById('db-input-search');
+            const listEl = document.getElementById('db-engine-list');
+            const btnExport = document.getElementById('db-btn-export');
+            const btnImport = document.getElementById('db-btn-import');
+            const inputImportFile = document.getElementById('db-import-file');
+            const toastEl = document.getElementById('db-toast');
+            const filterBtns = Array.from(document.querySelectorAll('[data-db-filter]'));
+
+            let engines = [];
+            let currentFilter = 'all';
+            let searchQuery = '';
+            let useLocalFallback = (window.location.protocol === 'file:');
+            let activeLoaded = null;
+            let pendingDeleteId = null;
+            let editingId = null;
+            let toastTimer = null;
+
+            function getLang() {{
+                return window.__appLang === 'en' ? 'en' : 'pt';
+            }}
+
+            function tDict() {{
+                return DB_I18N[getLang()] || DB_I18N.pt;
+            }}
+
+            function showToast(msg, isError = false) {{
+                if (!toastEl) return;
+                toastEl.textContent = msg;
+                toastEl.classList.toggle('is-error', Boolean(isError));
+                toastEl.classList.add('is-visible');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {{
+                    toastEl.classList.remove('is-visible');
+                }}, 2600);
+            }}
+
+            function readLocalEngines() {{
+                try {{
+                    const raw = localStorage.getItem(LS_KEY);
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(parsed) ? parsed : [];
+                }} catch (_) {{
+                    return [];
+                }}
+            }}
+
+            function writeLocalEngines(arr) {{
+                try {{
+                    localStorage.setItem(LS_KEY, JSON.stringify(arr));
+                }} catch (_) {{}}
+            }}
+
+            async function apiList() {{
+                if (!useLocalFallback) {{
+                    try {{
+                        const res = await fetch('/api/engines');
+                        if (res.ok) {{
+                            const data = await res.json();
+                            if (data && Array.isArray(data.engines)) return data.engines;
+                        }}
+                    }} catch (_) {{}}
+                    useLocalFallback = true;
+                }}
+                return readLocalEngines();
+            }}
+
+            async function apiCreate(payload) {{
+                if (!useLocalFallback) {{
+                    try {{
+                        const res = await fetch('/api/engines', {{
+                            method: 'POST',
+                            headers: {{ 'Content-Type': 'application/json' }},
+                            body: JSON.stringify(payload)
+                        }});
+                        if (res.ok) {{
+                            const data = await res.json();
+                            if (data && data.engine) return data.engine;
+                        }}
+                    }} catch (_) {{}}
+                }}
+                const list = readLocalEngines();
+                const now = new Date().toISOString();
+                const nextId = list.reduce((mx, it) => Math.max(mx, Number(it.id) || 0), 0) + 1;
+                const item = {{ id: nextId, ...payload, created_at: now, updated_at: now }};
+                list.unshift(item);
+                writeLocalEngines(list);
+                return item;
+            }}
+
+            async function apiUpdate(id, payload) {{
+                if (!useLocalFallback) {{
+                    try {{
+                        const res = await fetch(`/api/engines/${{id}}`, {{
+                            method: 'PUT',
+                            headers: {{ 'Content-Type': 'application/json' }},
+                            body: JSON.stringify(payload)
+                        }});
+                        if (res.ok) {{
+                            const data = await res.json();
+                            if (data && data.engine) return data.engine;
+                        }}
+                    }} catch (_) {{}}
+                }}
+                const list = readLocalEngines();
+                const idx = list.findIndex(it => Number(it.id) === Number(id));
+                if (idx < 0) return null;
+                list[idx] = {{ ...list[idx], ...payload, updated_at: new Date().toISOString() }};
+                writeLocalEngines(list);
+                return list[idx];
+            }}
+
+            async function apiDelete(id) {{
+                if (!useLocalFallback) {{
+                    try {{
+                        const res = await fetch(`/api/engines/${{id}}`, {{ method: 'DELETE' }});
+                        if (res.ok) return true;
+                    }} catch (_) {{}}
+                }}
+                const list = readLocalEngines().filter(it => Number(it.id) !== Number(id));
+                writeLocalEngines(list);
+                return true;
+            }}
+
+            function captureActiveSnapshot() {{
+                const mode = window.__activePowertrainMode;
+                if (mode === 'electric' && window.__evModule && typeof window.__evModule.getSnapshot === 'function') {{
+                    return window.__evModule.getSnapshot();
+                }}
+                if ((mode === 'ice' || mode === 'hybrid') && window.__iceModule && typeof window.__iceModule.getSnapshot === 'function') {{
+                    return window.__iceModule.getSnapshot();
+                }}
+                return null;
+            }}
+
+            function updateCountBadges() {{
+                const n = String(engines.length);
+                ['launcher-garage-count', 'ice-garage-count', 'ev-garage-count'].forEach(id => {{
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = n;
+                }});
+            }}
+
+            function syncStoragePill() {{
+                const t = tDict();
+                if (storagePill) {{
+                    storagePill.textContent = useLocalFallback ? t.storageLocal : t.storageSqlite;
+                }}
+            }}
+
+            function syncSaveCard() {{
+                const snap = captureActiveSnapshot();
+                const t = tDict();
+                if (!saveCard) return;
+                if (!snap) {{
+                    saveCard.hidden = true;
+                    return;
+                }}
+                saveCard.hidden = false;
+                if (savePreview) {{
+                    const kw = Math.round(snap.peak_power_kw || 0);
+                    const nm = Math.round(snap.peak_torque_nm || 0);
+                    savePreview.textContent = `${{snap.summary}} · ${{kw}} kW · ${{nm}} Nm`;
+                }}
+                if (inputName && !inputName.value.trim()) {{
+                    inputName.placeholder = snap.summary || t.namePlaceholder;
+                }}
+                if (btnUpdate) {{
+                    const canUpdate = activeLoaded && activeLoaded.mode === snap.mode && engines.some(e => Number(e.id) === Number(activeLoaded.id));
+                    btnUpdate.hidden = !canUpdate;
+                    if (canUpdate) {{
+                        btnUpdate.textContent = `${{t.updateBtn}} "${{activeLoaded.name}}"`;
+                    }}
+                }}
+            }}
+
+            function escHtml(str) {{
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }}
+
+            function formatDateShort(isoStr) {{
+                if (!isoStr) return '';
+                try {{
+                    const d = new Date(isoStr);
+                    if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+                    return d.toLocaleDateString(getLang() === 'en' ? 'en-US' : 'pt-PT', {{
+                        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                    }});
+                }} catch (_) {{
+                    return String(isoStr).slice(0, 10);
+                }}
+            }}
+
+            function renderList() {{
+                if (!listEl) return;
+                const t = tDict();
+                syncStoragePill();
+                updateCountBadges();
+
+                const q = searchQuery.trim().toLowerCase();
+                const filtered = engines.filter(eng => {{
+                    if (currentFilter !== 'all' && eng.mode !== currentFilter) return false;
+                    if (!q) return true;
+                    const hay = `${{eng.name}} ${{eng.summary}} ${{eng.notes}} ${{eng.mode}}`.toLowerCase();
+                    return hay.includes(q);
+                }});
+
+                const counts = {{
+                    all: engines.length,
+                    ice: engines.filter(e => e.mode === 'ice').length,
+                    hybrid: engines.filter(e => e.mode === 'hybrid').length,
+                    electric: engines.filter(e => e.mode === 'electric').length
+                }};
+                const fMap = {{
+                    all: `${{t.filterAll}} (${{counts.all}})`,
+                    ice: `${{t.filterIce}} (${{counts.ice}})`,
+                    hybrid: `${{t.filterHybrid}} (${{counts.hybrid}})`,
+                    electric: `${{t.filterElectric}} (${{counts.electric}})`
+                }};
+                filterBtns.forEach(btn => {{
+                    const key = btn.getAttribute('data-db-filter');
+                    btn.classList.toggle('ativo', key === currentFilter);
+                    if (fMap[key]) btn.textContent = fMap[key];
+                }});
+
+                if (!filtered.length) {{
+                    const isEmptyAll = engines.length === 0;
+                    listEl.innerHTML = `
+                        <div class="db-empty-state">
+                            <strong>${{escHtml(isEmptyAll ? t.emptyTitle : t.emptyFilteredTitle)}}</strong>
+                            <small>${{escHtml(isEmptyAll ? t.emptyDesc : t.emptyFilteredDesc)}}</small>
+                        </div>
+                    `;
+                    return;
+                }}
+
+                listEl.innerHTML = filtered.map(eng => {{
+                    const modeCls = eng.mode === 'electric' ? 'db-mode-electric' : (eng.mode === 'hybrid' ? 'db-mode-hybrid' : 'db-mode-ice');
+                    const modeTxt = (t.modeLabels && t.modeLabels[eng.mode]) || eng.mode;
+                    const isLoaded = activeLoaded && Number(activeLoaded.id) === Number(eng.id);
+                    const isConfirmDel = Number(pendingDeleteId) === Number(eng.id);
+                    const isEditing = Number(editingId) === Number(eng.id);
+                    const kwVal = Math.round(Number(eng.peak_power_kw) || 0);
+                    const nmVal = Math.round(Number(eng.peak_torque_nm) || 0);
+                    const rpmVal = Math.round(Number(eng.max_rpm) || 0);
+
+                    const editHtml = isEditing ? `
+                        <div class="db-edit-box">
+                            <input type="text" class="db-input db-edit-name" data-edit-name="${{eng.id}}" value="${{escHtml(eng.name)}}" maxlength="120">
+                            <input type="text" class="db-input db-edit-notes" data-edit-notes="${{eng.id}}" value="${{escHtml(eng.notes)}}" maxlength="500" placeholder="${{escHtml(t.notesPlaceholder)}}">
+                            <div class="db-save-btns">
+                                <button type="button" class="btn-3d-ctrl db-btn-primary" data-db-action="save-edit" data-id="${{eng.id}}">${{escHtml(t.saveEditBtn)}}</button>
+                                <button type="button" class="btn-3d-ctrl" data-db-action="cancel-edit" data-id="${{eng.id}}">${{escHtml(t.cancelBtn)}}</button>
+                            </div>
+                        </div>
+                    ` : '';
+
+                    return `
+                        <article class="db-card${{isLoaded ? ' is-loaded' : ''}}" data-engine-id="${{eng.id}}">
+                            <div class="db-card-head">
+                                <div class="db-card-title">${{escHtml(eng.name)}}</div>
+                                <span class="db-mode-badge ${{modeCls}}">${{escHtml(modeTxt)}}</span>
+                            </div>
+                            <div class="db-card-summary">${{escHtml(eng.summary || '')}}</div>
+                            <div class="db-card-metrics">
+                                <div class="db-metric-box"><span>${{escHtml(t.powerLbl)}}</span><strong>${{kwVal}} kW</strong></div>
+                                <div class="db-metric-box"><span>${{escHtml(t.torqueLbl)}}</span><strong>${{nmVal}} Nm</strong></div>
+                                <div class="db-metric-box"><span>${{escHtml(t.rpmLbl)}}</span><strong>${{rpmVal}}</strong></div>
+                            </div>
+                            ${{eng.notes ? `<div class="db-card-notes">${{escHtml(eng.notes)}}</div>` : ''}}
+                            ${{editHtml}}
+                            <div class="db-card-meta">${{escHtml(t.updatedPrefix)}} · ${{escHtml(formatDateShort(eng.updated_at || eng.created_at))}}${{isLoaded ? ` · <strong>${{escHtml(t.loadedBadge)}}</strong>` : ''}}</div>
+                            <div class="db-card-actions">
+                                <button type="button" class="btn-3d-ctrl db-btn-primary" data-db-action="load" data-id="${{eng.id}}">${{escHtml(t.loadBtn)}}</button>
+                                <button type="button" class="btn-3d-ctrl" data-db-action="clone" data-id="${{eng.id}}">${{escHtml(t.cloneBtn)}}</button>
+                                <button type="button" class="btn-3d-ctrl" data-db-action="edit" data-id="${{eng.id}}">${{escHtml(t.editBtn)}}</button>
+                                <button type="button" class="btn-3d-ctrl db-btn-danger${{isConfirmDel ? ' confirming' : ''}}" data-db-action="delete" data-id="${{eng.id}}">${{escHtml(isConfirmDel ? t.confirmDeleteBtn : t.deleteBtn)}}</button>
+                            </div>
+                        </article>
+                    `;
+                }}).join('');
+            }}
+
+            async function refresh() {{
+                engines = await apiList();
+                renderList();
+                syncSaveCard();
+            }}
+
+            function setOpen(isOpen, focusSave = false) {{
+                if (!backdrop) return;
+                backdrop.hidden = !isOpen;
+                ['btn-launcher-garage', 'btn-ice-garage', 'ev-btn-garage'].forEach(id => {{
+                    const btn = document.getElementById(id);
+                    if (!btn) return;
+                    btn.classList.toggle('ativo', Boolean(isOpen));
+                    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                }});
+                if (isOpen) {{
+                    pendingDeleteId = null;
+                    editingId = null;
+                    setSettingsOpen(false);
+                    refresh().then(() => {{
+                        syncSaveCard();
+                        if (focusSave && inputName && !saveCard.hidden) {{
+                            if (!inputName.value.trim()) {{
+                                const snap = captureActiveSnapshot();
+                                if (snap && snap.summary) inputName.value = snap.summary;
+                            }}
+                            inputName.focus();
+                            inputName.select();
+                        }}
+                    }});
+                }}
+            }}
+
+            async function saveCurrentAsNew() {{
+                const snap = captureActiveSnapshot();
+                const t = tDict();
+                if (!snap) return;
+                const rawName = (inputName ? inputName.value : '').trim() || (snap.summary || '');
+                if (!rawName) {{
+                    showToast(t.toastNeedName, true);
+                    if (inputName) inputName.focus();
+                    return;
+                }}
+                const notes = inputNotes ? inputNotes.value.trim() : '';
+                try {{
+                    const created = await apiCreate({{
+                        name: rawName,
+                        mode: snap.mode,
+                        notes,
+                        summary: snap.summary,
+                        peak_power_kw: snap.peak_power_kw,
+                        peak_torque_nm: snap.peak_torque_nm,
+                        max_rpm: snap.max_rpm,
+                        config: snap.config
+                    }});
+                    activeLoaded = {{ id: created.id, name: created.name, mode: created.mode }};
+                    if (inputName) inputName.value = '';
+                    if (inputNotes) inputNotes.value = '';
+                    await refresh();
+                    showToast(t.toastSaved);
+                }} catch (_) {{
+                    showToast(t.toastErr, true);
+                }}
+            }}
+
+            async function updateLoadedEngine() {{
+                if (!activeLoaded) return;
+                const snap = captureActiveSnapshot();
+                const t = tDict();
+                if (!snap || snap.mode !== activeLoaded.mode) return;
+                const nextName = (inputName && inputName.value.trim()) ? inputName.value.trim() : activeLoaded.name;
+                const existing = engines.find(e => Number(e.id) === Number(activeLoaded.id));
+                const nextNotes = (inputNotes && inputNotes.value.trim()) ? inputNotes.value.trim() : (existing ? existing.notes : '');
+                try {{
+                    const updated = await apiUpdate(activeLoaded.id, {{
+                        name: nextName,
+                        mode: snap.mode,
+                        notes: nextNotes,
+                        summary: snap.summary,
+                        peak_power_kw: snap.peak_power_kw,
+                        peak_torque_nm: snap.peak_torque_nm,
+                        max_rpm: snap.max_rpm,
+                        config: snap.config
+                    }});
+                    if (updated) {{
+                        activeLoaded = {{ id: updated.id, name: updated.name, mode: updated.mode }};
+                    }}
+                    if (inputName) inputName.value = '';
+                    if (inputNotes) inputNotes.value = '';
+                    await refresh();
+                    showToast(t.toastUpdated);
+                }} catch (_) {{
+                    showToast(t.toastErr, true);
+                }}
+            }}
+
+            function loadEngineById(id) {{
+                const eng = engines.find(e => Number(e.id) === Number(id));
+                if (!eng) return;
+                const t = tDict();
+                activeLoaded = {{ id: eng.id, name: eng.name, mode: eng.mode }};
+                setOpen(false);
+                if (typeof window.__enterPowertrainMode === 'function') {{
+                    window.__enterPowertrainMode(eng.mode);
+                }}
+                if (eng.mode === 'electric') {{
+                    if (window.__evModule && typeof window.__evModule.loadConfig === 'function') {{
+                        window.__evModule.loadConfig(eng.config);
+                    }}
+                }} else {{
+                    if (window.__iceModule && typeof window.__iceModule.loadConfig === 'function') {{
+                        window.__iceModule.loadConfig({{ ...(eng.config || {{}}), hybrid_enabled: eng.mode === 'hybrid' }});
+                    }}
+                }}
+                showToast(t.toastLoaded(eng.name));
+            }}
+
+            function syncLang() {{
+                const t = tDict();
+                const setTxt = (id, v) => {{ const el = document.getElementById(id); if (el) el.textContent = v; }};
+                const setTitle = (id, v) => {{ const el = document.getElementById(id); if (el) el.title = v; }};
+                setTxt('db-modal-title', t.modalTitle);
+                setTxt('launcher-garage-lbl', t.garageBtn);
+                setTitle('btn-launcher-garage', t.garageBtnTitle);
+                setTxt('ice-save-lbl', t.saveBtn);
+                setTitle('btn-ice-save-engine', t.saveBtnTitle);
+                setTxt('ice-garage-lbl', t.garageBtn);
+                setTitle('btn-ice-garage', t.garageBtnTitle);
+                setTxt('ev-save-lbl', t.saveBtn);
+                setTitle('ev-btn-save-engine', t.saveBtnTitle);
+                setTxt('ev-garage-lbl', t.garageBtn);
+                setTitle('ev-btn-garage', t.garageBtnTitle);
+                setTxt('db-btn-export', t.exportBtn);
+                setTxt('db-btn-import', t.importBtn);
+                setTitle('btn-db-close', t.closeTitle);
+                setTxt('db-save-title', t.saveSectionTitle);
+                if (inputName) inputName.placeholder = t.namePlaceholder;
+                if (inputNotes) inputNotes.placeholder = t.notesPlaceholder;
+                setTxt('db-btn-save-new', t.saveNewBtn);
+                if (inputSearch) inputSearch.placeholder = t.searchPlaceholder;
+                renderList();
+                syncSaveCard();
+            }}
+
+            if (btnClose) btnClose.addEventListener('click', () => setOpen(false));
+            if (backdrop) {{
+                backdrop.addEventListener('click', (e) => {{
+                    if (e.target === backdrop) setOpen(false);
+                }});
+            }}
+            document.addEventListener('keydown', (e) => {{
+                if (e.key === 'Escape' && backdrop && !backdrop.hidden) setOpen(false);
+            }});
+
+            const btnLauncherGarage = document.getElementById('btn-launcher-garage');
+            const btnIceGarage = document.getElementById('btn-ice-garage');
+            const btnIceSave = document.getElementById('btn-ice-save-engine');
+            if (btnLauncherGarage) btnLauncherGarage.addEventListener('click', () => setOpen(true, false));
+            if (btnIceGarage) btnIceGarage.addEventListener('click', () => setOpen(true, false));
+            if (btnIceSave) btnIceSave.addEventListener('click', () => setOpen(true, true));
+
+            if (btnSaveNew) btnSaveNew.addEventListener('click', saveCurrentAsNew);
+            if (btnUpdate) btnUpdate.addEventListener('click', updateLoadedEngine);
+            if (inputName) {{
+                inputName.addEventListener('keydown', (e) => {{
+                    if (e.key === 'Enter') {{ e.preventDefault(); saveCurrentAsNew(); }}
+                }});
+            }}
+
+            filterBtns.forEach(btn => {{
+                btn.addEventListener('click', () => {{
+                    currentFilter = btn.getAttribute('data-db-filter') || 'all';
+                    pendingDeleteId = null;
+                    renderList();
+                }});
+            }});
+
+            if (inputSearch) {{
+                inputSearch.addEventListener('input', () => {{
+                    searchQuery = inputSearch.value || '';
+                    renderList();
+                }});
+            }}
+
+            if (listEl) {{
+                listEl.addEventListener('click', async (e) => {{
+                    const btn = e.target.closest('[data-db-action]');
+                    if (!btn) return;
+                    const action = btn.getAttribute('data-db-action');
+                    const id = Number(btn.getAttribute('data-id'));
+                    const eng = engines.find(item => Number(item.id) === id);
+                    if (!eng) return;
+                    const t = tDict();
+
+                    if (action === 'load') {{
+                        loadEngineById(id);
+                    }} else if (action === 'clone') {{
+                        try {{
+                            await apiCreate({{
+                                name: `${{eng.name}} (Copy)`,
+                                mode: eng.mode,
+                                notes: eng.notes || '',
+                                summary: eng.summary || '',
+                                peak_power_kw: eng.peak_power_kw || 0,
+                                peak_torque_nm: eng.peak_torque_nm || 0,
+                                max_rpm: eng.max_rpm || 0,
+                                config: eng.config || {{}}
+                            }});
+                            await refresh();
+                            showToast(t.toastCloned);
+                        }} catch (_) {{
+                            showToast(t.toastErr, true);
+                        }}
+                    }} else if (action === 'edit') {{
+                        pendingDeleteId = null;
+                        editingId = (Number(editingId) === id) ? null : id;
+                        renderList();
+                    }} else if (action === 'cancel-edit') {{
+                        editingId = null;
+                        renderList();
+                    }} else if (action === 'save-edit') {{
+                        const nameInput = listEl.querySelector(`[data-edit-name="${{id}}"]`);
+                        const notesInput = listEl.querySelector(`[data-edit-notes="${{id}}"]`);
+                        const nextName = nameInput ? nameInput.value.trim() : eng.name;
+                        const nextNotes = notesInput ? notesInput.value.trim() : eng.notes;
+                        if (!nextName) {{
+                            showToast(t.toastNeedName, true);
+                            return;
+                        }}
+                        try {{
+                            await apiUpdate(id, {{ name: nextName, notes: nextNotes }});
+                            if (activeLoaded && Number(activeLoaded.id) === id) activeLoaded.name = nextName;
+                            editingId = null;
+                            await refresh();
+                            showToast(t.toastUpdated);
+                        }} catch (_) {{
+                            showToast(t.toastErr, true);
+                        }}
+                    }} else if (action === 'delete') {{
+                        if (Number(pendingDeleteId) !== id) {{
+                            pendingDeleteId = id;
+                            renderList();
+                            return;
+                        }}
+                        pendingDeleteId = null;
+                        try {{
+                            await apiDelete(id);
+                            if (activeLoaded && Number(activeLoaded.id) === id) activeLoaded = null;
+                            await refresh();
+                            showToast(t.toastDeleted);
+                        }} catch (_) {{
+                            showToast(t.toastErr, true);
+                        }}
+                    }}
+                }});
+            }}
+
+            if (btnExport) {{
+                btnExport.addEventListener('click', () => {{
+                    const t = tDict();
+                    const blob = new Blob([JSON.stringify({{ exported_at: new Date().toISOString(), engines }}, null, 2)], {{ type: 'application/json' }});
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `dkm-engines-${{new Date().toISOString().slice(0, 10)}}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast(t.toastExported);
+                }});
+            }}
+
+            if (btnImport && inputImportFile) {{
+                btnImport.addEventListener('click', () => inputImportFile.click());
+                inputImportFile.addEventListener('change', async () => {{
+                    const file = inputImportFile.files && inputImportFile.files[0];
+                    inputImportFile.value = '';
+                    if (!file) return;
+                    const t = tDict();
+                    try {{
+                        const text = await file.text();
+                        const parsed = JSON.parse(text);
+                        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.engines) ? parsed.engines : []);
+                        let importedCount = 0;
+                        if (!useLocalFallback && arr.length) {{
+                            const res = await fetch('/api/engines/import', {{
+                                method: 'POST',
+                                headers: {{ 'Content-Type': 'application/json' }},
+                                body: JSON.stringify({{ engines: arr }})
+                            }});
+                            if (res.ok) {{
+                                const data = await res.json();
+                                importedCount = data.imported_count || 0;
+                            }}
+                        }} else {{
+                            for (const item of arr) {{
+                                if (item && item.name && item.mode && item.config) {{
+                                    await apiCreate(item);
+                                    importedCount += 1;
+                                }}
+                            }}
+                        }}
+                        await refresh();
+                        showToast(t.toastImported(importedCount));
+                    }} catch (_) {{
+                        showToast(t.toastErr, true);
+                    }}
+                }});
+            }}
+
+            refresh();
+            return {{
+                open(tabMode) {{ setOpen(true, tabMode === 'save'); }},
+                close() {{ setOpen(false); }},
+                refresh,
+                syncLang
+            }};
+        }})();
         window.__setAppLang('pt');
         window.__showLauncher();
     }})();
@@ -13276,35 +14778,112 @@ def guardar_index_html(
 
 
 class DashboardHandler(SimpleHTTPRequestHandler):
-    """Servidor HTTP que processa os pedidos dos Widgets 1, 2 e 3 diretamente em Python."""
+    """Servidor HTTP que processa os pedidos dos Widgets 1, 2 e 3 e a base de dados de motores em Python."""
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("directory", BASE_DIR)
         super().__init__(*args, **kwargs)
 
-    def do_GET(self):
+    def _normalize_path(self) -> tuple[str, str]:
         caminho, _, query = self.path.partition("?")
-        if caminho in ("/", "/index.html", "/custom-engine/index.html"):
-            destino = f"/custom-engine?{query}" if query else "/custom-engine"
-            self.send_response(302)
-            self.send_header("Location", destino)
-            self.end_headers()
-            return
-        if caminho in ("/custom-engine", "/custom-engine/"):
-            self.path = f"/index.html?{query}" if query else "/index.html"
-        return super().do_GET()
-
-    def do_POST(self):
-        caminho = self.path.split("?", 1)[0]
         if caminho.startswith("/custom-engine/"):
             caminho = caminho[len("/custom-engine"):]
+        return caminho, query
 
+    def _send_json(self, status: int, payload: dict) -> None:
+        resposta = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(resposta)))
+        self.end_headers()
+        self.wfile.write(resposta)
+
+    def _read_json_body(self) -> dict | None:
         tamanho = int(self.headers.get("Content-Length", 0))
         corpo = self.rfile.read(tamanho).decode("utf-8") if tamanho > 0 else "{}"
         try:
             dados = json.loads(corpo)
         except json.JSONDecodeError:
-            self.send_error(400, "Invalid JSON")
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return None
+        if not isinstance(dados, dict):
+            self._send_json(400, {"ok": False, "error": "JSON body must be an object"})
+            return None
+        return dados
+
+    @staticmethod
+    def _parse_engine_id(caminho: str) -> int | None:
+        prefix = "/api/engines/"
+        if not caminho.startswith(prefix):
+            return None
+        tail = caminho[len(prefix):].strip("/")
+        if not tail.isdigit():
+            return None
+        return int(tail)
+
+    def do_GET(self):
+        caminho, query = self._normalize_path()
+        if caminho == "/api/engines":
+            qs = urllib.parse.parse_qs(query)
+            mode = (qs.get("mode") or [None])[0]
+            q_txt = (qs.get("q") or [None])[0]
+            engines = db_list_engines(mode=mode, query=q_txt)
+            self._send_json(200, {"ok": True, "storage": "sqlite", "engines": engines})
+            return
+
+        if caminho.startswith("/api/engines/"):
+            eng_id = self._parse_engine_id(caminho)
+            if eng_id is None:
+                self._send_json(400, {"ok": False, "error": "Invalid engine ID"})
+                return
+            eng = db_get_engine(eng_id)
+            if eng is None:
+                self._send_json(404, {"ok": False, "error": "Engine not found"})
+                return
+            self._send_json(200, {"ok": True, "engine": eng})
+            return
+
+        raw_path, _, raw_query = self.path.partition("?")
+        if raw_path in ("/", "/index.html", "/custom-engine/index.html"):
+            destino = f"/custom-engine?{raw_query}" if raw_query else "/custom-engine"
+            self.send_response(302)
+            self.send_header("Location", destino)
+            self.end_headers()
+            return
+        if raw_path in ("/custom-engine", "/custom-engine/"):
+            self.path = f"/index.html?{raw_query}" if raw_query else "/index.html"
+        return super().do_GET()
+
+    def do_POST(self):
+        caminho, _ = self._normalize_path()
+        dados = self._read_json_body()
+        if dados is None:
+            return
+
+        if caminho == "/api/engines":
+            try:
+                created = db_create_engine(dados)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(201, {"ok": True, "engine": created})
+            return
+
+        if caminho == "/api/engines/import":
+            items = dados.get("engines")
+            if not isinstance(items, list):
+                self._send_json(400, {"ok": False, "error": "Expected 'engines' list"})
+                return
+            imported = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    imported.append(db_create_engine(item))
+                except ValueError:
+                    continue
+            self._send_json(201, {"ok": True, "imported_count": len(imported), "engines": imported})
             return
 
         if caminho == "/api/ficha":
@@ -13449,9 +15028,44 @@ class DashboardHandler(SimpleHTTPRequestHandler):
 
         self.send_error(404)
 
+    def do_PUT(self):
+        caminho, _ = self._normalize_path()
+        eng_id = self._parse_engine_id(caminho)
+        if eng_id is None:
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+        dados = self._read_json_body()
+        if dados is None:
+            return
+        try:
+            updated = db_update_engine(eng_id, dados)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if updated is None:
+            self._send_json(404, {"ok": False, "error": "Engine not found"})
+            return
+        self._send_json(200, {"ok": True, "engine": updated})
+
+    def do_PATCH(self):
+        return self.do_PUT()
+
+    def do_DELETE(self):
+        caminho, _ = self._normalize_path()
+        eng_id = self._parse_engine_id(caminho)
+        if eng_id is None:
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+        deleted = db_delete_engine(eng_id)
+        if not deleted:
+            self._send_json(404, {"ok": False, "error": "Engine not found"})
+            return
+        self._send_json(200, {"ok": True, "deleted_id": eng_id})
+
 
 def iniciar_servidor(porta: int = 8000) -> None:
-    """Gera o index.html e inicia o servidor web local em Python."""
+    """Inicializa a base de dados, gera o index.html e inicia o servidor web local em Python."""
+    init_engine_db()
     guardar_index_html()
     url = f"http://localhost:{porta}/custom-engine"
     print(f"Servidor ativo em: {url} (Pressiona Ctrl+C para sair)")
