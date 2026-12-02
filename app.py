@@ -4984,7 +4984,7 @@ def gerar_dashboard_html(
         </div>
 
         <div class="launcher-corner-actions">
-            <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-launcher-garage" aria-haspopup="dialog" aria-expanded="false" title="Base de Dados de Motores"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="launcher-garage-lbl">Base de Dados</span><span class="db-count-badge" id="launcher-garage-count">0</span></button>
+            <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-launcher-garage" aria-haspopup="dialog" aria-expanded="false" title="Motores Guardados"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="launcher-garage-lbl">Motores Guardados</span><span class="db-count-badge" id="launcher-garage-count">0</span></button>
             <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-launcher-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="launcher-settings-lbl">Definições</span></button>
         </div>
 
@@ -5628,8 +5628,7 @@ def gerar_dashboard_html(
                     <button type="button" class="btn-3d-ctrl ativo" id="btn-3d-cutaway" aria-pressed="true" title="Alternar vista de corte transparente">Vista Corte</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-autorotate" aria-pressed="false" title="Rodar o modelo automaticamente">Auto-Rodar</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-reset" title="Repor ângulo inicial da câmara">Repor Vista</button>
-                    <button type="button" class="btn-3d-ctrl btn-settings-trigger btn-db-save-quick" id="btn-ice-save-engine" title="Guardar este motor na base de dados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span id="ice-save-lbl">Guardar</span></button>
-                    <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir base de dados de motores"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="ice-garage-lbl">Base de Dados</span><span class="db-count-badge" id="ice-garage-count">0</span></button>
+                    <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir motores guardados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="ice-garage-lbl">Motores Guardados</span><span class="db-count-badge" id="ice-garage-count">0</span></button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="ice-settings-lbl">Definições</span></button>
                 </div>
             </header>
@@ -5712,7 +5711,7 @@ def gerar_dashboard_html(
         <div id="db-modal" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="db-modal-title">
             <div class="db-modal-header">
                 <div class="db-header-left">
-                    <span class="ficha-titulo" id="db-modal-title">BASE DE DADOS DE MOTORES</span>
+                    <span class="ficha-titulo" id="db-modal-title">MOTORES GUARDADOS</span>
                     <span class="db-storage-pill" id="db-storage-pill">SQLite · engines.db</span>
                 </div>
                 <div class="db-header-actions">
@@ -9894,6 +9893,11 @@ def gerar_dashboard_html(
                     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px, py, pz, 0, 0, 0, 0.145 * s, 0.042 * s, 0.125 * s), C_FLANGE, [0.72, 56]);
                     for (const bx of [-0.055 * s, 0.055 * s]) {{
                         for (const bz of [-0.045 * s, 0.045 * s]) {{
+                if (orientation === 'y+') {{
+                    // Admissão vertical superior (Boxer): V-block aponta para baixo no pórtico
+                    this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px, py, pz, 0, 0, 0, 0.145 * s, 0.042 * s, 0.125 * s), C_FLANGE, [0.72, 56]);
+                    for (const bx of [-0.055 * s, 0.055 * s]) {{
+                        for (const bz of [-0.045 * s, 0.045 * s]) {{
                             this.addPart(this.staticOpaque, 'hex', this.matTRS(px + bx, py + 0.024 * s, pz + bz, 0, 0, 0, 0.015 * s, 0.018 * s, 0.015 * s), C_BOLT, [0.80, 62]);
                         }}
                     }}
@@ -14039,11 +14043,11 @@ def gerar_dashboard_html(
             const LS_KEY = 'dkm_engines_db_v1';
             const DB_I18N = {{
                 pt: {{
-                    modalTitle: 'BASE DE DADOS DE MOTORES',
+                    modalTitle: 'MOTORES GUARDADOS',
                     saveBtn: 'Guardar',
-                    saveBtnTitle: 'Guardar este motor na base de dados',
-                    garageBtn: 'Base de Dados',
-                    garageBtnTitle: 'Abrir base de dados de motores guardados',
+                    saveBtnTitle: 'Guardar este motor nos motores guardados',
+                    garageBtn: 'Motores Guardados',
+                    garageBtnTitle: 'Abrir motores guardados',
                     exportBtn: 'Exportar JSON',
                     importBtn: 'Importar JSON',
                     closeTitle: 'Fechar',
@@ -14070,7 +14074,7 @@ def gerar_dashboard_html(
                     cancelBtn: 'Cancelar',
                     loadedBadge: 'Em edição',
                     emptyTitle: 'Ainda não tens motores guardados',
-                    emptyDesc: 'Cria um motor em ICE, Híbrido ou 100% Elétrico e clica em "Guardar" no topo para o manteres aqui.',
+                    emptyDesc: 'Cria um motor em ICE, Híbrido ou 100% Elétrico e abre "Motores Guardados" para o guardar aqui.',
                     emptyFilteredTitle: 'Nenhum motor encontrado',
                     emptyFilteredDesc: 'Tenta outro filtro ou termo de pesquisa.',
                     storageSqlite: 'SQLite · engines.db',
@@ -14087,11 +14091,11 @@ def gerar_dashboard_html(
                     updatedPrefix: 'Atualizado'
                 }},
                 en: {{
-                    modalTitle: 'ENGINE DATABASE',
+                    modalTitle: 'SAVED ENGINES',
                     saveBtn: 'Save',
-                    saveBtnTitle: 'Save this engine to the database',
-                    garageBtn: 'Database',
-                    garageBtnTitle: 'Open saved engines database',
+                    saveBtnTitle: 'Save this engine to saved engines',
+                    garageBtn: 'Saved Engines',
+                    garageBtnTitle: 'Open saved engines',
                     exportBtn: 'Export JSON',
                     importBtn: 'Import JSON',
                     closeTitle: 'Close',
@@ -14118,7 +14122,7 @@ def gerar_dashboard_html(
                     cancelBtn: 'Cancel',
                     loadedBadge: 'Loaded',
                     emptyTitle: 'No saved engines yet',
-                    emptyDesc: 'Build an engine in ICE, Hybrid, or 100% Electric and click "Save" at the top to store it here.',
+                    emptyDesc: 'Build an engine in ICE, Hybrid, or 100% Electric and open "Saved Engines" to store it here.',
                     emptyFilteredTitle: 'No matching engines',
                     emptyFilteredDesc: 'Try a different filter or search query.',
                     storageSqlite: 'SQLite · engines.db',
@@ -14555,12 +14559,8 @@ def gerar_dashboard_html(
                 setTxt('db-modal-title', t.modalTitle);
                 setTxt('launcher-garage-lbl', t.garageBtn);
                 setTitle('btn-launcher-garage', t.garageBtnTitle);
-                setTxt('ice-save-lbl', t.saveBtn);
-                setTitle('btn-ice-save-engine', t.saveBtnTitle);
                 setTxt('ice-garage-lbl', t.garageBtn);
                 setTitle('btn-ice-garage', t.garageBtnTitle);
-                setTxt('ev-save-lbl', t.saveBtn);
-                setTitle('ev-btn-save-engine', t.saveBtnTitle);
                 setTxt('ev-garage-lbl', t.garageBtn);
                 setTitle('ev-btn-garage', t.garageBtnTitle);
                 setTxt('db-btn-export', t.exportBtn);
@@ -14587,10 +14587,8 @@ def gerar_dashboard_html(
 
             const btnLauncherGarage = document.getElementById('btn-launcher-garage');
             const btnIceGarage = document.getElementById('btn-ice-garage');
-            const btnIceSave = document.getElementById('btn-ice-save-engine');
             if (btnLauncherGarage) btnLauncherGarage.addEventListener('click', () => setOpen(true, false));
             if (btnIceGarage) btnIceGarage.addEventListener('click', () => setOpen(true, false));
-            if (btnIceSave) btnIceSave.addEventListener('click', () => setOpen(true, true));
 
             if (btnSaveNew) btnSaveNew.addEventListener('click', saveCurrentAsNew);
             if (btnUpdate) btnUpdate.addEventListener('click', updateLoadedEngine);
