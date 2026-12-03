@@ -7,7 +7,7 @@ export const FORMAT_CYL_LIMITS: Record<string, number[]> = {
   VR: [3, 4, 5, 6],
   V: [4, 6, 8, 10, 12, 16],
   W: [4, 6, 8, 10, 12, 16],
-  B: [4, 6, 8],
+  B: [4, 6, 8, 12],
   WANKEL: [1, 2, 3, 4],
 };
 
@@ -852,5 +852,150 @@ export function evaluateIceLimits(
     velMediaPistao,
     limiteVm,
     limiteCr,
+  };
+}
+
+export type CylinderStrokePhase = 'exp' | 'exh' | 'int' | 'comp';
+
+export interface CylinderStrokeState {
+  phase: CylinderStrokePhase;
+  progress: number;
+  cycAng: number;
+  intensity: number;
+}
+
+/**
+ * Evaluates the instantaneous stroke phase and visual intensity for a reciprocating cylinder.
+ * Assumes `cycAng === 0` aligns with TDC at the start of the power/expansion stroke.
+ */
+export function evaluateCylinderStrokePhase(
+  crankAngle: number,
+  cylPhase: number,
+  cylAngle: number,
+  fireShift: number,
+  isTwoStroke: boolean
+): CylinderStrokeState {
+  const cycleLen = isTwoStroke ? Math.PI * 2 : Math.PI * 4;
+  const rawLocal = crankAngle + cylPhase - cylAngle + (isTwoStroke ? 0 : fireShift);
+  const cycAng = ((rawLocal % cycleLen) + cycleLen) % cycleLen;
+
+  if (isTwoStroke) {
+    const expEnd = Math.PI * 0.72;
+    const exhEnd = Math.PI;
+    const intEnd = Math.PI * 1.32;
+    if (cycAng < expEnd) {
+      const progress = cycAng / expEnd;
+      return {
+        phase: 'exp',
+        progress,
+        cycAng,
+        intensity: Math.max(0.22, 1.0 - 0.62 * Math.pow(progress, 1.25)),
+      };
+    }
+    if (cycAng < exhEnd) {
+      const progress = (cycAng - expEnd) / (exhEnd - expEnd);
+      return {
+        phase: 'exh',
+        progress,
+        cycAng,
+        intensity: 0.85 - 0.35 * progress,
+      };
+    }
+    if (cycAng < intEnd) {
+      const progress = (cycAng - exhEnd) / (intEnd - exhEnd);
+      return {
+        phase: 'int',
+        progress,
+        cycAng,
+        intensity: 0.62 + 0.38 * Math.sin(progress * Math.PI),
+      };
+    }
+    const progress = (cycAng - intEnd) / (cycleLen - intEnd);
+    return {
+      phase: 'comp',
+      progress,
+      cycAng,
+      intensity: 0.28 + 0.72 * Math.pow(progress, 1.35),
+    };
+  }
+
+  if (cycAng < Math.PI) {
+    const progress = cycAng / Math.PI;
+    return {
+      phase: 'exp',
+      progress,
+      cycAng,
+      intensity: Math.max(0.24, 1.0 - 0.64 * Math.pow(progress, 1.25)),
+    };
+  }
+  if (cycAng < Math.PI * 2) {
+    const progress = (cycAng - Math.PI) / Math.PI;
+    return {
+      phase: 'exh',
+      progress,
+      cycAng,
+      intensity: 0.88 - 0.38 * progress,
+    };
+  }
+  if (cycAng < Math.PI * 3) {
+    const progress = (cycAng - Math.PI * 2) / Math.PI;
+    return {
+      phase: 'int',
+      progress,
+      cycAng,
+      intensity: 0.52 + 0.48 * Math.sin(progress * Math.PI),
+    };
+  }
+  const progress = (cycAng - Math.PI * 3) / Math.PI;
+  return {
+    phase: 'comp',
+    progress,
+    cycAng,
+    intensity: 0.24 + 0.76 * Math.pow(progress, 1.35),
+  };
+}
+
+/**
+ * Evaluates the active ignition-pocket phase for a Wankel rotor.
+ */
+export function evaluateWankelStrokeState(
+  crankAngle: number,
+  rotorPhase: number
+): CylinderStrokeState {
+  const twoPi = Math.PI * 2;
+  const cycAng = (((crankAngle + rotorPhase - Math.PI * 0.42) % twoPi) + twoPi) % twoPi;
+  if (cycAng < Math.PI * 0.68) {
+    const progress = cycAng / (Math.PI * 0.68);
+    return {
+      phase: 'exp',
+      progress,
+      cycAng,
+      intensity: Math.max(0.25, 1.0 - 0.62 * Math.pow(progress, 1.25)),
+    };
+  }
+  if (cycAng < Math.PI * 1.12) {
+    const progress = (cycAng - Math.PI * 0.68) / (Math.PI * 0.44);
+    return {
+      phase: 'exh',
+      progress,
+      cycAng,
+      intensity: 0.85 - 0.35 * progress,
+    };
+  }
+  if (cycAng < Math.PI * 1.54) {
+    const progress = (cycAng - Math.PI * 1.12) / (Math.PI * 0.42);
+    return {
+      phase: 'int',
+      progress,
+      cycAng,
+      intensity: 0.60 + 0.40 * Math.sin(progress * Math.PI),
+    };
+  }
+  const progress = (cycAng - Math.PI * 1.54) / (twoPi - Math.PI * 1.54);
+  return {
+    phase: 'comp',
+    progress,
+    cycAng,
+    intensity: 0.30 + 0.70 * Math.pow(progress, 1.3),
   };
 }

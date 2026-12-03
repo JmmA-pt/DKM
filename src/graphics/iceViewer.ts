@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { EXHAUST_JUNCTION_FORMATS } from '../physics/icePhysics';
+import {
+  type CylinderStrokePhase,
+  type CylinderStrokeState,
+  evaluateCylinderStrokePhase,
+  evaluateWankelStrokeState,
+  EXHAUST_JUNCTION_FORMATS,
+} from '../physics/icePhysics';
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
 import { buildStudioEnvironment } from './studioEnvironment';
@@ -144,6 +150,31 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     this.envOpaque = buildStudioEnvironment(this, { floorY: -1.62, accent });
     this._staticSorted = false;
     this._needsRender = true;
+  }
+
+  private getCylState(c: any): CylinderStrokeState {
+    const is2T = this.config.ciclo === '2T';
+    return evaluateCylinderStrokePhase(this.crankAngle, c.phase, c.angle, c.fireShift, is2T);
+  }
+
+  public getUnitPhaseStates(): Array<{
+    label: string;
+    phase: CylinderStrokePhase | 'idle';
+    intensity: number;
+  }> {
+    const active = this.hooks.isOn() || this.hooks.getCurrentRpm() > 20;
+    if (this.dynamicWankel.length > 0) {
+      return this.dynamicWankel.map((w, idx) => {
+        if (!active) return { label: `R${idx + 1}`, phase: 'idle' as const, intensity: 0 };
+        const st = evaluateWankelStrokeState(this.crankAngle, w.phase);
+        return { label: `R${idx + 1}`, phase: st.phase, intensity: st.intensity };
+      });
+    }
+    return this.dynamicCyls.map((c, idx) => {
+      if (!active) return { label: `C${idx + 1}`, phase: 'idle' as const, intensity: 0 };
+      const st = this.getCylState(c);
+      return { label: `C${idx + 1}`, phase: st.phase, intensity: st.intensity };
+    });
   }
 
   public loop(now: number): void {
@@ -2765,25 +2796,21 @@ rebuildScene() {
         const sinA = Math.sin(c.angle), cosA = Math.cos(c.angle);
         const latY = -sinA, latZ = cosA;
         const sleeveCenterDist = crankR + rodLen * 0.82;
-        this.addPart(
-            this.staticTrans,
-            'cyl',
-            this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.18, cylLen * 0.96, cylR * 1.18),
-            C_BLOCK,
-            BLK_SPEC
-        );
-        this.addPart(
-            this.staticTrans,
-            'cyl',
-            this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.04, cylLen, cylR * 1.04),
-            [0.34, 0.37, 0.43, 1.0],
-            [0.64, 52]
-        );
+        const outerSleeveM = this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.18, cylLen * 0.96, cylR * 1.18);
+        const innerLinerM = this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.04, cylLen, cylR * 1.04);
+        const topRingDist = deckDist + 0.015;
+        const topRingM = this.matTRS(c.x, topRingDist * cosA, c.zOff + topRingDist * sinA, c.angle + Math.PI * 0.5, 0, 0, cylR * 0.82, cylR * 0.82, 0.042);
         this.dynamicCyls.push({
             x: c.x, zOff: c.zOff, angle: c.angle, phase: c.phase,
             fireShift: (ci % 2 === 1) ? Math.PI * 2 : 0,
-            cylR, crankR, rodLen, pistonH,
-            cPiston: C_PISTON, cRing: C_RING, cRod: C_ROD, cCrank: C_CRANK
+            cylR, crankR, rodLen, pistonH, deckDist, cylLen,
+            cPiston: C_PISTON, cRing: C_RING, cRod: C_ROD, cCrank: C_CRANK,
+            cBlock: C_BLOCK, blkSpec: BLK_SPEC,
+            outerSleeveM,
+            outerSleeveNorm: this.normalMat3(outerSleeveM, new Float32Array(9)),
+            innerLinerM,
+            innerLinerNorm: this.normalMat3(innerLinerM, new Float32Array(9)),
+            topRingM
         });
         if (!is2Stroke) {
             const xValOffs = valvesCount === 4 ? [-cylR * 0.30, cylR * 0.30] : [0];
@@ -2999,6 +3026,8 @@ renderGL() {
         }
     }
 
+    const engineActive = this.hooks.isOn() || this.hooks.getCurrentRpm() > 20;
+
     // Pistões, bielas e contrapesos da cambota
     for (const c of this.dynamicCyls) {
         const phi = this.crankAngle + c.phase;
@@ -3009,6 +3038,11 @@ renderGL() {
         const uPis = uPin + Math.sqrt(Math.max(0.0001, c.rodLen * c.rodLen - vPin * vPin));
 
         const cosA = Math.cos(c.angle), sinA = Math.sin(c.angle);
+        const phaseState = engineActive ? this.getCylState(c) : null;
+        c._uPis = uPis;
+        c._cosA = cosA;
+        c._sinA = sinA;
+        c._phaseState = phaseState;
         const yPis = uPis * cosA;
         const zPis = uPis * sinA;
         const zPinGlobal = c.zOff + zPin;
@@ -3068,10 +3102,30 @@ renderGL() {
         }
         const crownOff = c.pistonH * 0.47;
         const crownM = this.matTRS(c.x, yPis + crownOff * cosA, zPisGlobal + crownOff * sinA, c.angle, 0, 0, c.cylR * 0.82, 0.042, c.cylR * 0.82);
-        this.drawItem(this.meshes.cone, crownM, [0.90, 0.93, 0.96, 1.0], [0.86, 74], viewProj);
+        let crownCol: Color4 = [0.90, 0.93, 0.96, 1.0];
+        let crownSpec: [number, number] = [0.86, 74];
+        if (phaseState) {
+            const stInt = phaseState.intensity;
+            if (phaseState.phase === 'exp') {
+                const mixExp = 0.55 + 0.45 * stInt;
+                crownCol = [1.0, 0.93 - 0.34 * mixExp, 0.96 - 0.72 * mixExp, 1.0];
+                crownSpec = this.cutaway ? [1.25 + 0.45 * stInt, -1.0] : [0.96, 78];
+            } else if (phaseState.phase === 'int') {
+                crownCol = [0.64, 0.84, 1.0, 1.0];
+            } else if (phaseState.phase === 'comp') {
+                const mixCmp = 0.25 + 0.55 * phaseState.progress;
+                crownCol = [0.96, 0.92 - 0.60 * mixCmp, 0.94 - 0.72 * mixCmp, 1.0];
+            } else {
+                crownCol = [0.36, 0.38, 0.42, 1.0];
+            }
+        }
+        this.drawItem(this.meshes.cone, crownM, crownCol, crownSpec, viewProj);
         if (lowPerf < 0.5) {
             const dishM = this.matTRS(c.x, yPis + (crownOff + 0.018) * cosA, zPisGlobal + (crownOff + 0.018) * sinA, c.angle, 0, 0, c.cylR * 0.36, 0.012, c.cylR * 0.36);
-            this.drawItem(this.meshes.cyl, dishM, [0.28, 0.31, 0.36, 1.0], [0.35, 22], viewProj);
+            const dishCol: Color4 = phaseState?.phase === 'exp'
+                ? [1.0, 0.68, 0.24, 1.0]
+                : [0.28, 0.31, 0.36, 1.0];
+            this.drawItem(this.meshes.cyl, dishM, dishCol, phaseState?.phase === 'exp' ? [1.35, -1.0] : [0.35, 22], viewProj);
         }
         const wristPinM = this.matTRS(c.x, yPis - (c.pistonH * 0.10) * cosA, zPisGlobal - (c.pistonH * 0.10) * sinA, 0, 0, Math.PI * 0.5, 0.050, c.cylR * 1.50, 0.050);
         this.drawItem(this.meshes.cyl, wristPinM, c.cCrank, [0.72, 56], viewProj);
@@ -3449,42 +3503,143 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    // Chama de combustão na câmara no PMS (visível quando ligado / acentuada em Slow Mo)
-    if (this.hooks.isOn() && this.hooks.getCurrentRpm() > 20) {
+    // Ambientes volumétricos na câmara de combustão (Admissão azul, Compressão vermelho, Expansão laranja, Exaustão preto)
+    if (engineActive) {
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        const cycleLen = this.config.ciclo === '2T' ? Math.PI * 2 : Math.PI * 4;
         const isDieselGlow = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
+
         for (const c of this.dynamicCyls) {
-            const rawLocal = this.crankAngle + c.phase - c.angle + (this.config.ciclo === '2T' ? 0 : c.fireShift);
-            const cycAng = ((rawLocal % cycleLen) + cycleLen) % cycleLen;
-            if (cycAng < 0.62) {
-                const intensity = 1.0 - cycAng / 0.62;
-                const phi = this.crankAngle + c.phase;
-                const uPin = c.crankR * Math.cos(phi - c.angle);
-                const vPin = c.crankR * Math.sin(phi - c.angle);
-                const uPis = uPin + Math.sqrt(Math.max(0.0001, c.rodLen * c.rodLen - vPin * vPin));
-                const flashD = uPis + c.pistonH * 0.54 + 0.05;
-                const cosA = Math.cos(c.angle), sinA = Math.sin(c.angle);
-                const flashM = this.matTRS(c.x, flashD * cosA, c.zOff + flashD * sinA, c.angle, 0, 0, c.cylR * 0.78, 0.08 + 0.06 * intensity, c.cylR * 0.78);
-                const col = isDieselGlow
-                    ? [1.0, 0.58, 0.16, 0.72 * intensity]
-                    : [1.0, 0.46 + 0.36 * intensity, 0.16 + 0.38 * intensity, 0.78 * intensity];
-                this.drawItem(this.meshes.cyl, flashM, col, [0.0, 1.0], viewProj);
+            const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
+            const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
+            const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
+            const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
+            const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
+            const crownTop = uPis + c.pistonH * 0.47 + 0.02;
+            const chamberH = Math.max(0.045, deckTop - crownTop);
+            const chamberMid = (deckTop + crownTop) * 0.5;
+            const volM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.90, chamberH, c.cylR * 0.90);
+
+            if (st.phase === 'exh') {
+                const aExh = (this.cutaway ? 0.78 : 0.62) * (0.58 + 0.42 * st.intensity);
+                this.drawItem(this.meshes.cyl, volM, [0.016, 0.018, 0.024, aExh], [1.0, -1.0], viewProj);
+            } else if (st.phase === 'int') {
+                const aInt = (this.cutaway ? 0.48 : 0.34) * (0.50 + 0.50 * st.intensity);
+                this.drawItem(this.meshes.cyl, volM, [0.06, 0.44, 0.98, aInt], [1.05, -1.0], viewProj);
+            } else if (st.phase === 'comp') {
+                const aComp = (this.cutaway ? 0.56 : 0.38) * (0.30 + 0.70 * st.progress);
+                this.drawItem(this.meshes.cyl, volM, [0.94, 0.12, 0.10, aComp], [1.10 + 0.35 * st.progress, -1.0], viewProj);
+            } else {
+                const aExp = this.cutaway ? Math.min(0.92, 0.48 + 0.44 * st.intensity) : (0.58 * st.intensity);
+                const gBoost = this.cutaway ? (1.42 + 0.45 * st.intensity) : 1.12;
+                const expCol: Color4 = isDieselGlow
+                    ? [1.0, 0.54 + 0.22 * st.intensity, 0.12, aExp]
+                    : [1.0, 0.48 + 0.38 * st.intensity, 0.10 + 0.34 * st.intensity, aExp];
+                this.drawItem(this.meshes.cyl, volM, expCol, [gBoost, -1.0], viewProj);
             }
         }
+
         for (const w of this.dynamicWankel) {
-            const phi = this.crankAngle + w.phase;
-            const twoPi = Math.PI * 2;
-            const cycAng = (((phi - Math.PI * 0.42) % twoPi) + twoPi) % twoPi;
-            if (cycAng < 0.72) {
-                const intensity = 1.0 - cycAng / 0.72;
-                const flashM = this.matTRS(w.x, 0, 0.76 * w.rotorR, 0, 0, 0, w.rotorW * 0.85, 0.28 * w.rotorR * (0.7 + 0.3 * intensity), 0.14 * w.rotorR);
-                const col = isDieselGlow
-                    ? [1.0, 0.58, 0.16, 0.74 * intensity]
-                    : [1.0, 0.48 + 0.36 * intensity, 0.18 + 0.38 * intensity, 0.80 * intensity];
-                this.drawItem(this.meshes.box, flashM, col, [0.0, 1.0], viewProj);
+            const r = w.rotorR;
+            const wLen = w.rotorW * 0.84;
+            const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
+            // Zonas de ambiente Wankel: Admissão (azul), Compressão (vermelho), Exaustão (preto)
+            const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
+            this.drawItem(this.meshes.box, intM, [0.08, 0.46, 0.98, this.cutaway ? 0.42 : 0.26], [1.05, -1.0], viewProj);
+            const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
+            this.drawItem(this.meshes.box, compM, [0.94, 0.14, 0.12, this.cutaway ? 0.46 : 0.28], [1.12, -1.0], viewProj);
+            const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
+            this.drawItem(this.meshes.box, exhM, [0.018, 0.020, 0.026, this.cutaway ? 0.74 : 0.55], [1.0, -1.0], viewProj);
+            if (wSt.phase === 'exp') {
+                const sweepY = (0.18 - 0.72 * wSt.progress) * r;
+                const expM = this.matTRS(w.x, sweepY, 0.72 * r, -0.25 * wSt.progress, 0, 0, wLen, 0.34 * r * (0.7 + 0.4 * wSt.progress), 0.18 * r);
+                this.drawItem(this.meshes.box, expM, [1.0, 0.52 + 0.34 * wSt.intensity, 0.12 + 0.28 * wSt.intensity, this.cutaway ? 0.78 * wSt.intensity : 0.55 * wSt.intensity], [this.cutaway ? 1.55 : 1.15, -1.0], viewProj);
+            }
+        }
+
+        // Passo aditivo emissivo: fagulha no PMS, frente de chama a acompanhar o pistão, brilho transparente e anel superior
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        const cutBoost = this.cutaway ? 1.48 : 1.0;
+
+        for (const c of this.dynamicCyls) {
+            const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
+            const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
+            const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
+            const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
+            const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
+            const crownTop = uPis + c.pistonH * 0.47 + 0.02;
+            const chamberH = Math.max(0.045, deckTop - crownTop);
+            const chamberMid = (deckTop + crownTop) * 0.5;
+
+            if (st.phase === 'exp') {
+                // Núcleo luminoso contínuo que acompanha toda a descida do pistão (de PMS a PMI)
+                const coreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.76, chamberH * 0.94, c.cylR * 0.76);
+                const coreCol: Color4 = isDieselGlow
+                    ? [1.0, 0.62, 0.18, Math.min(0.95, 0.64 * st.intensity * cutBoost)]
+                    : [1.0, 0.54 + 0.36 * st.intensity, 0.16 + 0.42 * st.intensity, Math.min(0.96, 0.68 * st.intensity * cutBoost)];
+                this.drawItem(this.meshes.cyl, coreM, coreCol, [this.cutaway ? 1.72 : 1.15, -1.0], viewProj);
+
+                // Frente de chama concentrada acoplada imediatamente acima da coroa do pistão
+                const frontD = Math.min(deckTop - 0.018, crownTop + 0.032);
+                const frontM = this.matTRS(c.x, frontD * cosA, c.zOff + frontD * sinA, c.angle, 0, 0, c.cylR * 0.90, 0.068 + 0.048 * st.intensity, c.cylR * 0.90);
+                const frontCol: Color4 = [1.0, 0.72 + 0.24 * st.intensity, 0.26 + 0.46 * st.intensity, Math.min(0.98, 0.78 * st.intensity * cutBoost)];
+                this.drawItem(this.meshes.cyl, frontM, frontCol, [this.cutaway ? 1.85 : 1.25, -1.0], viewProj);
+
+                // Fagulha na vela (ou pulso de injeção Diesel) nos primeiros graus após PMS
+                if (st.cycAng < 0.28) {
+                    const spAlpha = 1.0 - st.cycAng / 0.28;
+                    const spD = deckTop - 0.022;
+                    const spR = c.cylR * (0.24 + 0.26 * spAlpha);
+                    const sparkM = this.matTRS(c.x, spD * cosA, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
+                    const sparkCol: Color4 = isDieselGlow
+                        ? [1.0, 0.86, 0.38, 0.96 * spAlpha]
+                        : [0.68, 0.92, 1.0, 0.98 * spAlpha];
+                    this.drawItem(this.meshes.sphere, sparkM, sparkCol, [2.0, -1.0], viewProj);
+                }
+
+                // Anel luminoso no topo da camisa para identificar de imediato os cilindros em expansão
+                if (c.topRingM) {
+                    this.drawItem(
+                        this.meshes.torus,
+                        c.topRingM,
+                        [1.0, 0.68, 0.20, Math.min(0.95, (this.cutaway ? 0.84 : 0.44) * st.intensity)],
+                        [1.60, -1.0],
+                        viewProj
+                    );
+                }
+            } else if (st.phase === 'int') {
+                const intCoreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.88, c.cylR * 0.72);
+                this.drawItem(this.meshes.cyl, intCoreM, [0.18, 0.64, 1.0, (this.cutaway ? 0.30 : 0.18) * st.intensity], [1.20, -1.0], viewProj);
+                if (this.cutaway && c.topRingM) {
+                    this.drawItem(this.meshes.torus, c.topRingM, [0.18, 0.62, 1.0, 0.36 * st.intensity], [1.15, -1.0], viewProj);
+                }
+            } else if (st.phase === 'comp') {
+                const cmpCoreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.76, chamberH * 0.90, c.cylR * 0.76);
+                this.drawItem(this.meshes.cyl, cmpCoreM, [1.0, 0.16, 0.10, (this.cutaway ? 0.44 : 0.24) * st.progress], [1.25 + 0.40 * st.progress, -1.0], viewProj);
+                if (this.cutaway && c.topRingM) {
+                    this.drawItem(this.meshes.torus, c.topRingM, [1.0, 0.20, 0.14, 0.24 + 0.34 * st.progress], [1.20, -1.0], viewProj);
+                }
+            }
+        }
+
+        for (const w of this.dynamicWankel) {
+            const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
+            if (wSt.phase === 'exp') {
+                const sweepY = (0.16 - 0.68 * wSt.progress) * w.rotorR;
+                const flashM = this.matTRS(w.x, sweepY, 0.76 * w.rotorR, -0.22 * wSt.progress, 0, 0, w.rotorW * 0.78, 0.26 * w.rotorR * (0.72 + 0.42 * wSt.progress), 0.14 * w.rotorR);
+                const col: Color4 = isDieselGlow
+                    ? [1.0, 0.58, 0.16, Math.min(0.95, 0.76 * wSt.intensity * cutBoost)]
+                    : [1.0, 0.52 + 0.36 * wSt.intensity, 0.18 + 0.40 * wSt.intensity, Math.min(0.96, 0.80 * wSt.intensity * cutBoost)];
+                this.drawItem(this.meshes.box, flashM, col, [this.cutaway ? 1.70 : 1.20, -1.0], viewProj);
+                if (wSt.cycAng < 0.28) {
+                    const spA = 1.0 - wSt.cycAng / 0.28;
+                    for (const spY of [-0.20 * w.rotorR, 0.20 * w.rotorR]) {
+                        const spR = 0.08 * w.rotorR * (0.6 + 0.5 * spA);
+                        const spM = this.matTRS(w.x, spY, 0.88 * w.rotorR, 0, 0, 0, spR, spR, spR);
+                        this.drawItem(this.meshes.sphere, spM, [0.70, 0.94, 1.0, 0.95 * spA], [2.0, -1.0], viewProj);
+                    }
+                }
             }
         }
         if (this.exhaustTips.length && (curViewMode === 'exhaust' || curViewMode === 'all')) {
@@ -3521,6 +3676,32 @@ renderGL() {
                 const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
                 this.drawItem(this.meshes[item.type], item.model, col, item.spec, nMat);
             }
+            for (const c of this.dynamicCyls) {
+                let outerCol: Color4 = [c.cBlock[0], c.cBlock[1], c.cBlock[2], 0.24];
+                let innerCol: Color4 = [0.34, 0.37, 0.43, 0.24];
+                let innerSpec: [number, number] = [0.64, 52];
+                const st: CylinderStrokeState | null = engineActive ? (c._phaseState || this.getCylState(c)) : null;
+                if (st) {
+                    if (st.phase === 'exp') {
+                        const k = 0.45 + 0.55 * st.intensity;
+                        outerCol = [Math.min(1, c.cBlock[0] * (1 - k * 0.5) + k * 1.0), Math.min(1, c.cBlock[1] * (1 - k * 0.5) + k * 0.58), Math.min(1, c.cBlock[2] * (1 - k * 0.5) + k * 0.16), 0.34];
+                        innerCol = [1.0, 0.56 + 0.28 * st.intensity, 0.18 + 0.22 * st.intensity, 0.30 + 0.18 * st.intensity];
+                        innerSpec = [1.28 + 0.32 * st.intensity, -1.0];
+                    } else if (st.phase === 'int') {
+                        outerCol = [0.16, 0.46, 0.88, 0.25];
+                        innerCol = [0.18, 0.56, 0.98, 0.26];
+                    } else if (st.phase === 'comp') {
+                        const rMix = 0.25 + 0.65 * st.progress;
+                        outerCol = [0.60 + 0.36 * rMix, 0.20, 0.20, 0.26];
+                        innerCol = [0.94, 0.18, 0.16, 0.24 + 0.10 * st.progress];
+                    } else {
+                        outerCol = [0.10, 0.11, 0.14, 0.32];
+                        innerCol = [0.05, 0.06, 0.08, 0.36];
+                    }
+                }
+                this.drawItem(this.meshes.cyl, c.outerSleeveM, outerCol, c.blkSpec, c.outerSleeveNorm);
+                this.drawItem(this.meshes.cyl, c.innerLinerM, innerCol, innerSpec, c.innerLinerNorm);
+            }
         }
         gl.cullFace(gl.BACK);
         gl.depthMask(true);
@@ -3529,6 +3710,10 @@ renderGL() {
         for (const item of this.staticTrans) {
             const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
             this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
+        }
+        for (const c of this.dynamicCyls) {
+            this.drawItem(this.meshes.cyl, c.outerSleeveM, c.cBlock, c.blkSpec, c.outerSleeveNorm);
+            this.drawItem(this.meshes.cyl, c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], c.innerLinerNorm);
         }
     }
     if (this.hiMeshes) this.meshes = this.hiMeshes;

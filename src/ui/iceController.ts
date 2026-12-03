@@ -171,6 +171,10 @@ export function createIceController(onShowLauncher: () => void): IceController {
   const dynoLegendPower = byId<HTMLElement>('dyno-legend-power');
   const dynoLegendTorque = byId<HTMLElement>('dyno-legend-torque');
   const dynoLegendIce = byId<HTMLElement>('dyno-legend-ice');
+  const cylPhaseHud = byId<HTMLElement>('cyl-phase-hud');
+  const cylPhasePills = byId<HTMLElement>('cyl-phase-pills');
+  let cylPhasePillNodes: HTMLElement[] = [];
+  let cylPhaseLastSignature = '';
 
   let hybridEnabled = true;
   let savedDualExhaustJunction = 'X-Pipe';
@@ -417,7 +421,32 @@ export function createIceController(onShowLauncher: () => void): IceController {
       }
     }
 
+    syncCylinderPhaseHud();
+
     engineAudio.updateIce(lastParams || readEnginePayload(), engineSim, hybridEnabled);
+  }
+
+  function syncCylinderPhaseHud() {
+    if (!cylPhaseHud || !cylPhasePills || !motor3D) return;
+    const showHud = viewMode === 'engine' || viewMode === 'all';
+    cylPhaseHud.style.display = showHud ? 'flex' : 'none';
+    if (!showHud) return;
+
+    const states = motor3D.getUnitPhaseStates();
+    const sig = states.map((s) => s.label).join(',');
+    if (sig !== cylPhaseLastSignature) {
+      cylPhaseLastSignature = sig;
+      cylPhasePills.innerHTML = states
+        .map((s) => `<span class="cyl-pill phase-${s.phase}">${s.label}</span>`)
+        .join('');
+      cylPhasePillNodes = Array.from(cylPhasePills.children) as HTMLElement[];
+    }
+    for (let i = 0; i < states.length; i++) {
+      const node = cylPhasePillNodes[i];
+      if (!node) continue;
+      const cls = `cyl-pill phase-${states[i].phase}`;
+      if (node.className !== cls) node.className = cls;
+    }
   }
 
   const motorCanvas = byId<HTMLCanvasElement>('motor-3d-canvas');
@@ -913,6 +942,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
         turboBar: p.turbo_bar,
         scBar: p.sc_bar,
       });
+      syncCylinderPhaseHud();
     }
   }
 
@@ -1031,6 +1061,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
       btnTopAll.classList.toggle('ativo', isAll);
       btnTopAll.setAttribute('aria-pressed', isAll ? 'true' : 'false');
     }
+    syncCylinderPhaseHud();
   }
 
   function setViewAndPopover(
@@ -1064,6 +1095,11 @@ export function createIceController(onShowLauncher: () => void): IceController {
     setTxt('lbl-throttle-pos', t.throttleLabel);
     setTxt('lbl-tel-rpm', t.telRpm);
     setTxt('lbl-tel-geo', t.telGeo);
+    setTxt('lbl-cyl-phase-title', t.phaseHudTitle);
+    setTxt('lbl-phase-int', t.phaseIntake);
+    setTxt('lbl-phase-comp', t.phaseComp);
+    setTxt('lbl-phase-exp', t.phasePower);
+    setTxt('lbl-phase-exh', t.phaseExhaust);
     setTxt('dyno-title', t.dynoTitle);
     setTxt('lbl-est-power', t.estPower);
     setTxt('lbl-est-torque', t.estTorque);

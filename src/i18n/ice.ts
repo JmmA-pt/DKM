@@ -403,7 +403,12 @@ export const ICE_I18N = {
             'Biodiesel': 'Biodiesel'
         },
         warnPiston: (v: string, lim: string) => `Vel. média do pistão elevada (${v} m/s > ${lim} m/s)`,
-        warnCr: (lim: number | string) => `Taxa de compressão > ${lim}:1`
+        warnCr: (lim: number | string) => `Taxa de compressão > ${lim}:1`,
+        phaseHudTitle: 'CICLO DOS CILINDROS',
+        phaseIntake: 'Admissão',
+        phaseComp: 'Compressão',
+        phasePower: 'Expansão',
+        phaseExhaust: 'Exaustão'
     },
     en: {
         cutawayOn: 'Cutaway View',
@@ -809,7 +814,12 @@ export const ICE_I18N = {
             'Biodiesel': 'Biodiesel'
         },
         warnPiston: (v: string, lim: string) => `High mean piston speed (${v} m/s > ${lim} m/s)`,
-        warnCr: (lim: number | string) => `Compression ratio > ${lim}:1`
+        warnCr: (lim: number | string) => `Compression ratio > ${lim}:1`,
+        phaseHudTitle: 'CYLINDER CYCLES',
+        phaseIntake: 'Intake',
+        phaseComp: 'Compression',
+        phasePower: 'Power',
+        phaseExhaust: 'Exhaust'
     }
 };
 export type IceTranslations = (typeof ICE_I18N)['pt'];

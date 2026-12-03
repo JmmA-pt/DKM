@@ -4,7 +4,9 @@ import {
   computeDamperWeightStats,
   computeIceDyno,
   computeIdealDamperKg,
+  evaluateCylinderStrokePhase,
   evaluateIceLimits,
+  evaluateWankelStrokeState,
 } from '../src/physics/icePhysics';
 import type { IceConfig } from '../src/types/powertrain';
 
@@ -148,5 +150,31 @@ describe('icePhysics', () => {
     expect(overSpeed.motivos.length).toBe(2);
     expect(overSpeed.motivos[0]).toContain('piston speed');
     expect(overSpeed.motivos[1]).toContain('Compression ratio');
+  });
+
+  it('evaluates all four stroke phases across 4T, 2T, and Wankel cycles', () => {
+    // 4-stroke transitions over 0..4π
+    expect(evaluateCylinderStrokePhase(0.2, 0, 0, 0, false).phase).toBe('exp');
+    expect(evaluateCylinderStrokePhase(Math.PI * 0.85, 0, 0, 0, false).phase).toBe('exp');
+    expect(evaluateCylinderStrokePhase(Math.PI * 1.4, 0, 0, 0, false).phase).toBe('exh');
+    expect(evaluateCylinderStrokePhase(Math.PI * 2.5, 0, 0, 0, false).phase).toBe('int');
+    expect(evaluateCylinderStrokePhase(Math.PI * 3.7, 0, 0, 0, false).phase).toBe('comp');
+
+    // Compression intensity increases toward TDC
+    const compEarly = evaluateCylinderStrokePhase(Math.PI * 3.1, 0, 0, 0, false);
+    const compLate = evaluateCylinderStrokePhase(Math.PI * 3.9, 0, 0, 0, false);
+    expect(compLate.intensity).toBeGreaterThan(compEarly.intensity);
+
+    // 2-stroke wraps every 2π
+    expect(evaluateCylinderStrokePhase(0.2, 0, 0, 0, true).phase).toBe('exp');
+    expect(evaluateCylinderStrokePhase(Math.PI * 0.85, 0, 0, 0, true).phase).toBe('exh');
+    expect(evaluateCylinderStrokePhase(Math.PI * 1.15, 0, 0, 0, true).phase).toBe('int');
+    expect(evaluateCylinderStrokePhase(Math.PI * 1.75, 0, 0, 0, true).phase).toBe('comp');
+
+    // Wankel combustion state cycles through all 4 phases over 2π
+    expect(evaluateWankelStrokeState(Math.PI * 0.45, 0).phase).toBe('exp');
+    expect(evaluateWankelStrokeState(Math.PI * 1.30, 0).phase).toBe('exh');
+    expect(evaluateWankelStrokeState(Math.PI * 1.75, 0).phase).toBe('int');
+    expect(evaluateWankelStrokeState(Math.PI * 2.20, 0).phase).toBe('comp');
   });
 });
