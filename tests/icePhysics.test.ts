@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { ICE_I18N } from '../src/i18n/ice';
+import {
+  computeDamperWeightStats,
+  computeIceDyno,
+  computeIdealDamperKg,
+  evaluateIceLimits,
+} from '../src/physics/icePhysics';
+import type { IceConfig } from '../src/types/powertrain';
+
+function makeBaseIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
+  return {
+    bore: 86,
+    stroke: 86,
+    compression_ratio: 10.5,
+    max_rpm: 7500,
+    combustivel: 'Gasolina 95',
+    ciclo: '4T',
+    cilindros: 4,
+    admissao: 'Atmosférico',
+    turbo_config: 'Paralelo',
+    intake_type: 'Plenum OEM',
+    intake_material: 'Alumínio Fundido',
+    radiator_type: 'OEM Alumínio',
+    flywheel: 'Monomassa Aço',
+    damper: 'Elastómero OEM',
+    damper_weight: 3.2,
+    gearbox_type: 'Manual',
+    gearbox_speeds: 6,
+    clutch_type: 'Monodisco Orgânica',
+    final_drive: 3.73,
+    exhaust_type: 'OEM Catalisador',
+    exhaust_tips: 'Dupla',
+    exhaust_junction: 'X-Pipe',
+    exhaust_diameter: 63,
+    formato: 'I',
+    v_angle: '60',
+    material: 'Alumínio',
+    piston_material: 'Alumínio',
+    camshaft: 'DOHC',
+    valve_type: 'Molas',
+    num_valvulas: 4,
+    turbo_bar: 0,
+    sc_bar: 0,
+    hybrid_type: 'PHEV P2+P4',
+    emotor_arch: 'PMSM Radial',
+    emotor_kw: 120,
+    emotor_winding: 'Hairpin Cobre',
+    emotor_cooling: 'Glicol',
+    inverter_type: 'SiC 800V',
+    hv_voltage: 800,
+    battery_arch: 'Skateboard Planar',
+    battery_chem: 'NMC 811',
+    cell_format: 'Prismática',
+    battery_kwh: 18,
+    hybrid_mode: 'Combinado',
+    hybrid_enabled: false,
+    ...overrides,
+  };
+}
+
+describe('icePhysics', () => {
+  it('computes ideal damper weights scaling across Wankel, I4, and Diesel V8', () => {
+    const i4Ideal = computeIdealDamperKg(makeBaseIceConfig());
+    const wankelIdeal = computeIdealDamperKg(
+      makeBaseIceConfig({ formato: 'WANKEL', cilindros: 2, bore: 80, stroke: 70 })
+    );
+    const v8DieselIdeal = computeIdealDamperKg(
+      makeBaseIceConfig({
+        formato: 'V',
+        cilindros: 8,
+        bore: 95,
+        stroke: 98,
+        combustivel: 'Diesel',
+        max_rpm: 4800,
+      })
+    );
+
+    expect(i4Ideal).toBeGreaterThan(2.0);
+    expect(wankelIdeal).toBeLessThan(i4Ideal);
+    expect(v8DieselIdeal).toBeGreaterThan(i4Ideal);
+
+    const stats = computeDamperWeightStats(makeBaseIceConfig({ damper_weight: i4Ideal }));
+    expect(stats.status).toBe('ok');
+    expect(stats.wRatio).toBeCloseTo(1, 2);
+  });
+
+  it('computes consistent ICE dyno curves and scales with turbocharging and hybrid boost', () => {
+    const na = computeIceDyno(makeBaseIceConfig());
+    const turbo = computeIceDyno(
+      makeBaseIceConfig({
+        admissao: 'Turbo',
+        turbo_bar: 1.5,
+      })
+    );
+    const hybrid = computeIceDyno(
+      makeBaseIceConfig({
+        hybrid_enabled: true,
+        hybrid_type: 'PHEV P2+P4',
+        emotor_kw: 140,
+        hybrid_mode: 'Combinado',
+      })
+    );
+
+    expect(na.points.length).toBeGreaterThan(10);
+    expect(na.peakPowerKw).toBeGreaterThan(80);
+    expect(na.peakTorqueNm).toBeGreaterThan(150);
+
+    for (const pt of na.points) {
+      if (pt.rpm > 0) {
+        expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9549.2966, 2);
+      }
+    }
+
+    expect(turbo.peakTorqueNm).toBeGreaterThan(na.peakTorqueNm);
+    expect(turbo.peakPowerKw).toBeGreaterThan(na.peakPowerKw);
+    expect(hybrid.peakPowerKw).toBeGreaterThan(hybrid.icePeakPowerKw);
+    expect(hybrid.peakTorqueNm).toBeGreaterThan(hybrid.icePeakTorqueNm);
+    expect(hybrid.evPeakPowerKw).toBeGreaterThan(0);
+  });
+
+  it('handles Wankel geometry and detects piston speed and compression ratio limits', () => {
+    const wankelDyno = computeIceDyno(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        ciclo: '2T', // normalized to 4T behavior inside physics
+        max_rpm: 9500,
+      })
+    );
+    expect(wankelDyno.maxRpm).toBe(9500);
+    expect(wankelDyno.peakPowerKw).toBeGreaterThan(50);
+
+    const safeLimits = evaluateIceLimits(makeBaseIceConfig({ max_rpm: 6800 }), ICE_I18N.pt);
+    expect(safeLimits.alerta).toBe(false);
+    expect(safeLimits.motivos).toHaveLength(0);
+
+    const overSpeed = evaluateIceLimits(
+      makeBaseIceConfig({
+        stroke: 110,
+        max_rpm: 9500,
+        compression_ratio: 15.0,
+      }),
+      ICE_I18N.en
+    );
+    expect(overSpeed.alerta).toBe(true);
+    expect(overSpeed.velMediaPistao).toBeGreaterThan(overSpeed.limiteVm);
+    expect(overSpeed.motivos.length).toBe(2);
+    expect(overSpeed.motivos[0]).toContain('piston speed');
+    expect(overSpeed.motivos[1]).toContain('Compression ratio');
+  });
+});

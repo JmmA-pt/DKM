@@ -1,0 +1,856 @@
+import type { IceTranslations } from '../i18n/ice';
+import type { DamperWeightStats, DynoPoint, IceConfig } from '../types/powertrain';
+import { smoothstep } from './units';
+
+export const FORMAT_CYL_LIMITS: Record<string, number[]> = {
+  I: [3, 4, 5, 6],
+  VR: [3, 4, 5, 6],
+  V: [4, 6, 8, 10, 12, 16],
+  W: [4, 6, 8, 10, 12, 16],
+  B: [4, 6, 8],
+  WANKEL: [1, 2, 3, 4],
+};
+
+export const DEFAULT_BOOST_BY_ADM: Record<string, { turbo: number; sc: number }> = {
+  Atmosférico: { turbo: 0.0, sc: 0.0 },
+  Turbo: { turbo: 1.5, sc: 0.0 },
+  Supercompressor: { turbo: 0.0, sc: 0.8 },
+  Biturbo: { turbo: 2.0, sc: 0.0 },
+  'Quad Turbo': { turbo: 2.5, sc: 0.0 },
+  Twincharge: { turbo: 1.5, sc: 0.8 },
+};
+
+export const FORMAT_CYCLE_LIMITS: Record<string, string[]> = {
+  I: ['4T', '2T'],
+  VR: ['4T', '2T'],
+  V: ['4T', '2T'],
+  W: ['4T', '2T'],
+  B: ['4T', '2T'],
+  WANKEL: ['4T'],
+};
+
+export const EXHAUST_JUNCTION_FORMATS = ['B', 'VR', 'V', 'W'];
+export const FOUR_STROKE_VALVE_TYPES = ['Molas', 'VVT', 'Desmodrómico', 'Pneumático', 'Freevalve'];
+
+const MAT_TOL: Record<string, number> = {
+  Alumínio: 0.5,
+  'Ferro Fundido': -0.5,
+  'Alumínio Billet': 3.0,
+  Forged: 2.5,
+  'Forged Heavy': 1.5,
+  Billet: 3.8,
+  Magnésio: 1.5,
+  Titanium: 4.5,
+  'Titanium Billet': 6.0,
+  'Titanium Forged': 5.5,
+};
+
+const VAL_TOL: Record<string, number> = {
+  Molas: 0.0,
+  VVT: 0.5,
+  Desmodrómico: 2.0,
+  Pneumático: 4.0,
+  Freevalve: 4.5,
+  'Reed Valve': 3.5,
+};
+
+const PIS_TOL: Record<string, number> = {
+  Alumínio: 0.0,
+  Forged: 2.5,
+  'Forged Heavy': 1.5,
+  Titânio: 5.0,
+};
+
+const PIS_CR_TOL: Record<string, number> = {
+  Alumínio: 0.0,
+  Forged: 1.0,
+  'Forged Heavy': 3.0,
+  Titânio: 2.0,
+};
+
+const FW_TOL: Record<string, number> = {
+  'Monomassa Aço': 0.0,
+  'Dupla Massa': -0.8,
+  'Aligeirado Cromoly': 1.0,
+  'Alumínio Billet': 1.5,
+  'Carbono Multi-Disco': 2.5,
+};
+
+const DMP_TOL: Record<string, number> = {
+  'Elastómero OEM': 0.0,
+  'Fluido Viscoso': 2.0,
+  'ATI Super Damper': 3.5,
+  'Polia Sólida': -2.5,
+};
+
+export function computeIdealDamperKg(params: Partial<IceConfig>): number {
+  const isWankel = params.formato === 'WANKEL';
+  const cyl = Math.max(1, parseInt(String(params.cilindros ?? 4), 10) || 4);
+  const bore = Math.max(10.0, Math.min(1000.0, Number(params.bore) || 86.0));
+  const stroke = Math.max(10.0, Math.min(1000.0, Number(params.stroke) || 86.0));
+  const unitCc = (Math.PI / 4.0) * Math.pow(bore / 10.0, 2) * (stroke / 10.0);
+  const litros = (unitCc * (isWankel ? 1.308 : 1.0) * cyl) / 1000.0;
+  const baseMass = 1.25 + Math.pow(Math.max(0.3, litros), 0.72) * 1.1;
+
+  let fmtMult = 1.0;
+  if (isWankel) fmtMult = 0.42;
+  else if (params.formato === 'B') fmtMult = 0.82;
+  else if (params.formato === 'VR') fmtMult = 0.94;
+  else if (params.formato === 'V') fmtMult = cyl >= 10 ? 1.06 : 0.98;
+  else if (params.formato === 'W') fmtMult = 1.22;
+  else if (params.formato === 'I') fmtMult = cyl >= 5 ? 1.12 : cyl === 3 ? 1.04 : 1.0;
+
+  const comb = params.combustivel || 'Gasolina 95';
+  const isDiesel = comb === 'Diesel' || comb === 'Biodiesel';
+  let fuelMult = 1.0;
+  if (isDiesel) fuelMult = 1.38;
+  else if (comb === 'Nitrometano') fuelMult = 1.34;
+  else if (['Etanol (E85)', 'Metanol', 'Gasolina 102', 'Gasolina 110'].includes(comb)) {
+    fuelMult = 1.06;
+  }
+
+  const cycleMult = !isWankel && params.ciclo === '2T' ? 0.9 : 1.0;
+  const boostTotal =
+    Math.max(0, Math.min(100, Number(params.turbo_bar) || 0)) +
+    Math.max(0, Math.min(100, Number(params.sc_bar) || 0));
+  const boostMult = 1.0 + Math.min(0.45, boostTotal * 0.08);
+  const maxR = Math.max(1500, Number(params.max_rpm) || 7500);
+  const rpmMult = Math.max(0.75, Math.min(1.16, 1.06 - (maxR - 6500) * 0.000022));
+  const pisIdealMap: Record<string, number> = {
+    Alumínio: 1.0,
+    Forged: 1.06,
+    'Forged Heavy': 1.15,
+    Titânio: 0.88,
+  };
+  const pisMult = isWankel ? 0.92 : pisIdealMap[params.piston_material ?? 'Alumínio'] || 1.0;
+  const rawIdeal = baseMass * fmtMult * fuelMult * cycleMult * boostMult * rpmMult * pisMult;
+  return Math.round(Math.max(0.5, Math.min(2000.0, rawIdeal)) * 10) / 10;
+}
+
+export function computeDamperWeightStats(params: Partial<IceConfig>): DamperWeightStats {
+  const idealKg = computeIdealDamperKg(params);
+  const rawW = Number(params.damper_weight);
+  const damperW =
+    Number.isFinite(rawW) && rawW > 0 ? Math.max(0.1, Math.min(2000.0, rawW)) : idealKg;
+  const wRatio = damperW / Math.max(0.5, idealKg);
+  const wIn =
+    damperW >= idealKg
+      ? 1.0 + (damperW - idealKg) * 0.045
+      : Math.max(0.72, 1.0 - (1.0 - wRatio) * 0.25);
+  const wHp =
+    wRatio < 0.7
+      ? Math.max(0.95, 1.0 - (0.7 - wRatio) * 0.06)
+      : damperW > idealKg * 1.4
+        ? Math.max(0.72, 1.0 - Math.log1p(Math.max(0.0, damperW - idealKg * 1.4)) * 0.03)
+        : 1.0;
+  const wTq =
+    damperW > idealKg * 2.0
+      ? Math.max(0.84, 1.0 - Math.log1p(Math.max(0.0, damperW - idealKg * 2.0)) * 0.018)
+      : 1.0;
+
+  let wTol = 0.0;
+  let status: 'ok' | 'warn' | 'alert' = 'ok';
+  if (wRatio >= 0.75 && wRatio <= 1.35) {
+    wTol = 0.4;
+    status = 'ok';
+  } else if (wRatio < 0.75) {
+    wTol = -Math.min(3.0, (0.75 - wRatio) * 5.0);
+    status = wRatio < 0.5 ? 'alert' : 'warn';
+  } else {
+    wTol =
+      damperW > idealKg * 1.8
+        ? -Math.min(3.5, Math.log1p(Math.max(0.0, damperW - idealKg * 1.8)) * 0.55)
+        : 0.0;
+    status = wRatio > 2.2 ? 'alert' : 'warn';
+  }
+  return { idealKg, damperW, wRatio, wIn, wHp, wTq, wTol, status };
+}
+
+export interface IceDynoComputation {
+  points: DynoPoint[];
+  peakPowerKw: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
+  icePeakPowerKw: number;
+  icePeakTorqueNm: number;
+  evPeakPowerKw: number;
+  rotInertia: number;
+  inertiaFactor: number;
+  maxRpm: number;
+  idleRpm: number;
+  damperIdealKg: number;
+}
+
+export function computeIceDyno(
+  params: IceConfig,
+  hybridFallback = false
+): IceDynoComputation {
+  const fatoresComb: Record<string, { tq: number; hp: number }> = {
+    'Gasolina 91': { tq: 0.96, hp: 0.95 },
+    'Gasolina 95': { tq: 1.0, hp: 1.0 },
+    Gasolina: { tq: 1.0, hp: 1.0 },
+    'Gasolina 98': { tq: 1.03, hp: 1.04 },
+    'Gasolina 102': { tq: 1.06, hp: 1.08 },
+    'Gasolina 110': { tq: 1.09, hp: 1.12 },
+    'Etanol (E85)': { tq: 1.1, hp: 1.11 },
+    Metanol: { tq: 1.14, hp: 1.15 },
+    Nitrometano: { tq: 1.45, hp: 1.52 },
+    Diesel: { tq: 1.14, hp: 0.78 },
+    Biodiesel: { tq: 1.1, hp: 0.75 },
+  };
+  const intTypeMap: Record<string, { tq: number; hp: number; lowEnd: number; topEnd: number }> = {
+    'Plenum OEM': { tq: 1.0, hp: 1.0, lowEnd: 0.0, topEnd: 0.0 },
+    ITBs: { tq: 0.985, hp: 1.055, lowEnd: -0.05, topEnd: 0.09 },
+    'Dual-Plenum': { tq: 1.04, hp: 1.02, lowEnd: 0.06, topEnd: 0.02 },
+    'Velocity Stacks': { tq: 0.96, hp: 1.075, lowEnd: -0.08, topEnd: 0.12 },
+    'Cold Air Intake': { tq: 1.015, hp: 1.03, lowEnd: 0.02, topEnd: 0.04 },
+  };
+  const intMatMap: Record<string, { tq: number; hp: number }> = {
+    'Alumínio Fundido': { tq: 1.0, hp: 1.0 },
+    'Plástico ABS': { tq: 1.008, hp: 1.005 },
+    'Alumínio Billet': { tq: 1.005, hp: 1.02 },
+    'Fibra de Carbono': { tq: 1.02, hp: 1.035 },
+    Magnésio: { tq: 1.01, hp: 1.025 },
+    Titânio: { tq: 1.005, hp: 1.03 },
+  };
+
+  const admKey = [
+    'Atmosférico',
+    'Turbo',
+    'Supercompressor',
+    'Biturbo',
+    'Quad Turbo',
+    'Twincharge',
+  ].includes(params.admissao)
+    ? params.admissao
+    : 'Atmosférico';
+  const turboBar = Math.max(0, Math.min(100, Number(params.turbo_bar) || 0));
+  const scBar = Math.max(0, Math.min(100, Number(params.sc_bar) || 0));
+  const hasMultiTurbo = admKey === 'Biturbo' || admKey === 'Quad Turbo';
+  const turboCfg =
+    hasMultiTurbo && params.turbo_config === 'Sequencial' ? 'Sequencial' : 'Paralelo';
+  const tcfgTq = hasMultiTurbo && turboCfg === 'Sequencial' ? 1.025 : 1.0;
+  const tcfgHp = hasMultiTurbo && turboCfg === 'Sequencial' ? 0.985 : 1.0;
+  const boostDensity = (b: number) => b / (1.0 + 0.042 * b);
+  let admMb = 1.0;
+  let admMp = 1.0;
+  if (admKey === 'Turbo') {
+    const bd = boostDensity(turboBar);
+    admMb = 1.0 + bd * 0.415;
+    admMp = 1.0 + bd * 0.39;
+  } else if (admKey === 'Supercompressor') {
+    const bd = boostDensity(scBar);
+    admMb = 1.0 + bd * 0.56;
+    admMp = 1.0 + bd * 0.45;
+  } else if (admKey === 'Biturbo') {
+    const bd = boostDensity(turboBar);
+    admMb = 1.0 + bd * 0.435;
+    admMp = 1.0 + bd * 0.42;
+  } else if (admKey === 'Quad Turbo') {
+    const bd = boostDensity(turboBar);
+    admMb = 1.0 + bd * 0.45;
+    admMp = 1.0 + bd * 0.445;
+  } else if (admKey === 'Twincharge') {
+    const effB = boostDensity(turboBar) + 0.7 * boostDensity(scBar);
+    admMb = 1.0 + effB * 0.47;
+    admMp = 1.0 + effB * 0.455;
+  }
+
+  const perfilComb = fatoresComb[params.combustivel] || fatoresComb['Gasolina 95'];
+  const pInt = intTypeMap[params.intake_type] || intTypeMap['Plenum OEM'];
+  const pIMat = intMatMap[params.intake_material] || intMatMap['Alumínio Fundido'];
+  const isDiesel = params.combustivel === 'Diesel' || params.combustivel === 'Biodiesel';
+  const isWankel = params.formato === 'WANKEL';
+  const effCiclo = isWankel ? '4T' : params.ciclo === '2T' ? '2T' : '4T';
+  const is2T = !isWankel && effCiclo === '2T';
+  const effValveType = is2T ? 'Reed Valve' : params.valve_type;
+  const isFreevalve =
+    !isWankel && !is2T && (params.camshaft === 'Freevalve' || effValveType === 'Freevalve');
+
+  const effBore = Math.max(10.0, Math.min(1000.0, Number(params.bore) || 86.0));
+  const effStroke = Math.max(10.0, Math.min(1000.0, Number(params.stroke) || 86.0));
+  const effCr = Math.max(2.0, Math.min(200.0, Number(params.compression_ratio) || 10.5));
+  const unitCc = (Math.PI / 4.0) * Math.pow(effBore / 10.0, 2) * (effStroke / 10.0);
+  const litros = isWankel
+    ? (unitCc * 1.308 * params.cilindros) / 1000.0
+    : (unitCc * params.cilindros) / 1000.0;
+
+  const camMap: Record<string, { tq: number; hp: number }> = {
+    DOHC: { tq: 1.0, hp: 1.0 },
+    SOHC: { tq: 1.01, hp: 0.96 },
+    OHV: { tq: 1.04, hp: 0.91 },
+    Freevalve: { tq: 1.06, hp: 1.1 },
+  };
+  const valMap: Record<string, { tq: number; hp: number }> = {
+    Molas: { tq: 1.0, hp: 1.0 },
+    VVT: { tq: 1.03, hp: 1.03 },
+    Desmodrómico: { tq: 1.01, hp: 1.05 },
+    Pneumático: { tq: 1.0, hp: 1.08 },
+    Freevalve: { tq: 1.0, hp: 1.0 },
+    'Reed Valve': { tq: 1.0, hp: 1.0 },
+  };
+  const matHpMap: Record<string, number> = {
+    Alumínio: 1.0,
+    'Ferro Fundido': 1.0,
+    'Alumínio Billet': 1.02,
+    Forged: 1.01,
+    'Forged Heavy': 0.99,
+    Billet: 1.03,
+    Magnésio: 1.01,
+    Titanium: 1.02,
+    'Titanium Billet': 1.04,
+    'Titanium Forged': 1.03,
+  };
+  const pisMap: Record<string, { tq: number; hp: number }> = {
+    Alumínio: { tq: 1.0, hp: 1.0 },
+    Forged: { tq: 1.01, hp: 1.02 },
+    'Forged Heavy': { tq: 1.03, hp: 0.98 },
+    Titânio: { tq: 1.0, hp: 1.05 },
+  };
+  const fwMap: Record<string, { tq: number; hp: number; in: number }> = {
+    'Monomassa Aço': { tq: 1.0, hp: 1.0, in: 1.0 },
+    'Dupla Massa': { tq: 1.015, hp: 0.985, in: 1.38 },
+    'Aligeirado Cromoly': { tq: 1.0, hp: 1.015, in: 0.7 },
+    'Alumínio Billet': { tq: 0.995, hp: 1.022, in: 0.58 },
+    'Carbono Multi-Disco': { tq: 0.99, hp: 1.032, in: 0.42 },
+  };
+  const dmpMap: Record<string, { tq: number; hp: number; in: number }> = {
+    'Elastómero OEM': { tq: 1.0, hp: 1.0, in: 1.0 },
+    'Fluido Viscoso': { tq: 1.005, hp: 1.01, in: 1.04 },
+    'ATI Super Damper': { tq: 1.005, hp: 1.02, in: 0.85 },
+    'Polia Sólida': { tq: 1.0, hp: 1.006, in: 0.8 },
+  };
+  const gbMap: Record<string, { tq: number; hp: number; in: number }> = {
+    Manual: { tq: 1.0, hp: 1.0, in: 1.0 },
+    'Gated Manual': { tq: 1.005, hp: 1.012, in: 0.9 },
+    'Manual 6V': { tq: 1.0, hp: 1.0, in: 1.0 },
+    'Manual 5V': { tq: 1.005, hp: 1.005, in: 0.98 },
+    Sequencial: { tq: 1.01, hp: 1.025, in: 0.78 },
+    'Sequencial 6V': { tq: 1.01, hp: 1.025, in: 0.78 },
+    DCT: { tq: 0.995, hp: 1.015, in: 0.88 },
+    'DCT 7V': { tq: 0.995, hp: 1.015, in: 0.88 },
+    Automática: { tq: 1.015, hp: 0.975, in: 1.15 },
+    'Automática 8V': { tq: 1.015, hp: 0.975, in: 1.15 },
+    'E-CVT': { tq: 1.045, hp: 1.035, in: 0.72 },
+  };
+  const clutchMap: Record<string, { tq: number; hp: number; in: number }> = {
+    'Monodisco Orgânica': { tq: 1.0, hp: 1.0, in: 1.0 },
+    'Cerâmica Racing': { tq: 1.012, hp: 1.012, in: 0.84 },
+    'Duplo Disco Aço': { tq: 1.01, hp: 1.018, in: 0.76 },
+    'Carbono Multi-Disco': { tq: 1.0, hp: 1.028, in: 0.56 },
+    'Conversor de Binário': { tq: 1.02, hp: 0.978, in: 1.3 },
+  };
+  const exhMap: Record<string, { tq: number; hp: number }> = {
+    'OEM Catalisador': { tq: 1.0, hp: 1.0 },
+    'Sport Cat-Back': { tq: 1.01, hp: 1.025 },
+    'Inconel 4-1': { tq: 1.015, hp: 1.045 },
+    'Titânio Valvetronic': { tq: 1.02, hp: 1.038 },
+    'Straight Pipe': { tq: 0.99, hp: 1.055 },
+  };
+  const juncMap: Record<string, { tq: number; hp: number }> = {
+    'Sem União': { tq: 1.0, hp: 1.0 },
+    'X-Pipe': { tq: 1.005, hp: 1.022 },
+    'H-Pipe': { tq: 1.018, hp: 1.005 },
+    'Y-Pipe': { tq: 1.012, hp: 1.01 },
+    'Coletor Merge': { tq: 1.008, hp: 1.018 },
+  };
+  const hasRadiator = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(admKey);
+  const radMap: Record<string, { tq: number; hp: number }> = {
+    'OEM Alumínio': { tq: 1.0, hp: 1.0 },
+    'Duplo Núcleo': { tq: 1.02, hp: 1.03 },
+    'Triple-Pass Racing': { tq: 1.03, hp: 1.055 },
+    'Cobre / Latão': { tq: 1.015, hp: 1.022 },
+    'Água-Ar (Charge Cooler)': { tq: 1.04, hp: 1.045 },
+  };
+
+  const pRad = hasRadiator
+    ? radMap[params.radiator_type] || radMap['OEM Alumínio']
+    : { tq: 1.0, hp: 1.0 };
+  const pCam =
+    isWankel || is2T
+      ? { tq: 1.0, hp: 1.0 }
+      : isFreevalve
+        ? camMap.Freevalve
+        : camMap[params.camshaft] || camMap.DOHC;
+  const pVal = isWankel
+    ? { tq: 1.0, hp: 1.0 }
+    : isFreevalve
+      ? valMap.Freevalve
+      : valMap[effValveType] || valMap.Molas;
+  const pMatHp = matHpMap[params.material] || 1.0;
+  const pPis = pisMap[params.piston_material] || pisMap.Alumínio;
+  const pFw = fwMap[params.flywheel] || fwMap['Monomassa Aço'];
+  const pDmp = dmpMap[params.damper] || dmpMap['Elastómero OEM'];
+  const pGb = gbMap[params.gearbox_type] || gbMap.Manual;
+  const gbSpds = Math.max(4, Math.min(9, parseInt(String(params.gearbox_speeds), 10) || 6));
+  const gbSpdHp = params.gearbox_type === 'E-CVT' ? 1.0 : 1.0 + (gbSpds - 6) * 0.004;
+  const pCl = clutchMap[params.clutch_type] || clutchMap['Monodisco Orgânica'];
+  const pExh = exhMap[params.exhaust_type] || exhMap['OEM Catalisador'];
+  const supportsExhJunc = EXHAUST_JUNCTION_FORMATS.includes(params.formato);
+  const pJunc = supportsExhJunc
+    ? juncMap[params.exhaust_junction] || juncMap['X-Pipe']
+    : juncMap['Sem União'];
+  const exhD = Math.max(35, Math.min(140, Number(params.exhaust_diameter) || 63));
+  const dDelta = (exhD - 63.0) / 63.0;
+  const pEDiam = {
+    tq: Math.max(0.96, Math.min(1.03, 1.0 - 0.024 * dDelta)),
+    hp: Math.max(0.92, Math.min(1.06, 1.0 + 0.055 * (1.0 - Math.exp(-dDelta * 1.4)))),
+  };
+  const dmpStats = computeDamperWeightStats(params);
+  const inertiaFactor = pFw.in * pDmp.in * pGb.in * pCl.in * dmpStats.wIn;
+
+  const nVal = parseInt(String(params.num_valvulas), 10) === 2 ? 2 : 4;
+  const valTq = isWankel || is2T ? 1.0 : nVal === 2 ? 1.02 : 1.0;
+  const valHp = isWankel || is2T ? 1.0 : nVal === 2 ? 0.93 : 1.0;
+
+  const hybMap: Record<
+    string,
+    {
+      eff: number;
+      evShare: number;
+      tqMult: number;
+      baseRpmFrac: number;
+      genCap: boolean;
+      noLag: boolean;
+    }
+  > = {
+    'MHEV 48V': { eff: 0.88, evShare: 0.8, tqMult: 0.9, baseRpmFrac: 0.34, genCap: false, noLag: false },
+    'HEV Power-Split': { eff: 0.94, evShare: 0.92, tqMult: 1.02, baseRpmFrac: 0.38, genCap: false, noLag: false },
+    'HEV Paralelo P2': { eff: 0.95, evShare: 0.96, tqMult: 1.05, baseRpmFrac: 0.4, genCap: false, noLag: false },
+    'PHEV P2+P4': { eff: 0.96, evShare: 1.0, tqMult: 1.12, baseRpmFrac: 0.42, genCap: false, noLag: false },
+    'EREV Série': { eff: 0.92, evShare: 1.0, tqMult: 1.1, baseRpmFrac: 0.42, genCap: true, noLag: false },
+    'Hypercar MGU-K+H': { eff: 0.97, evShare: 1.05, tqMult: 1.16, baseRpmFrac: 0.44, genCap: false, noLag: true },
+  };
+  const emArchMap: Record<string, { tq: number; hp: number }> = {
+    'PMSM Radial': { tq: 1.0, hp: 1.0 },
+    'Axial Flux': { tq: 1.1, hp: 1.06 },
+    'EESM Bobinado': { tq: 0.96, hp: 1.02 },
+    'Motor Indução': { tq: 0.93, hp: 0.98 },
+    'In-Wheel Hub': { tq: 1.12, hp: 0.97 },
+  };
+  const windMap: Record<string, number> = {
+    'Hairpin Cobre': 1.02,
+    'Litz Alta Freq.': 1.03,
+    Concentrado: 0.99,
+    'Alumínio Leve': 0.97,
+  };
+  const coolMap: Record<string, number> = {
+    'Ar (Aletas)': 0.94,
+    'Glicol (Camisa)': 1.0,
+    'Óleo Direto': 1.03,
+    'Imersão Dielétrica': 1.05,
+  };
+  const invMap: Record<string, number> = {
+    'MOSFET 48V': 0.95,
+    'IGBT Silício': 0.97,
+    'SiC Dual 800V': 1.03,
+    'GaN Alta Freq.': 1.04,
+  };
+  const vMap: Record<string, number> = { '48': 0.93, '400': 1.0, '800': 1.04 };
+  const batArchMap: Record<string, number> = {
+    'Sub-Piso': 1.0,
+    'T-Pack Central': 1.01,
+    'Traseira Compacta': 0.98,
+    'Estrutural 800V': 1.03,
+  };
+  const batChemMap: Record<string, { c: number; m: number }> = {
+    'NMC 811': { c: 9.0, m: 1.0 },
+    'LFP (LiFePO4)': { c: 6.0, m: 0.94 },
+    'NCA Performance': { c: 12.0, m: 1.04 },
+    'NiMH Clássica': { c: 14.0, m: 0.9 },
+    Supercondensador: { c: 110.0, m: 1.08 },
+  };
+  const hybModeMap: Record<string, number> = {
+    Equilibrado: 0.95,
+    'E-Boost Máximo': 1.06,
+    'Carga / Eco': 0.78,
+  };
+
+  const useHybrid =
+    params.hybrid_enabled !== undefined ? Boolean(params.hybrid_enabled) : hybridFallback;
+  const pHyb = hybMap[params.hybrid_type] || hybMap['PHEV P2+P4'];
+  const pEm = emArchMap[params.emotor_arch] || emArchMap['PMSM Radial'];
+  const pWind = windMap[params.emotor_winding] || 1.02;
+  const pCool = coolMap[params.emotor_cooling] || 1.0;
+  const pInv = invMap[params.inverter_type] || 1.03;
+  const hvVStr = String(parseInt(String(params.hv_voltage), 10) || 400);
+  const pV = vMap[hvVStr] || 1.0;
+  const pBa = batArchMap[params.battery_arch] || 1.0;
+  const pBc = batChemMap[params.battery_chem] || batChemMap['NMC 811'];
+  const pHm = hybModeMap[params.hybrid_mode] || 0.95;
+  const mguHBoost =
+    useHybrid &&
+    pHyb.noLag &&
+    ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(admKey)
+      ? 1.03
+      : 1.0;
+
+  const mTolVal = MAT_TOL[params.material] !== undefined ? MAT_TOL[params.material] : 0.5;
+  const vTolVal = isWankel ? 6.0 : isFreevalve ? 4.5 : VAL_TOL[effValveType] || 0.0;
+  const pTolVal = PIS_TOL[params.piston_material] || 0.0;
+  const fwTolVal = FW_TOL[params.flywheel] !== undefined ? FW_TOL[params.flywheel] : 0.0;
+  const dTolVal = DMP_TOL[params.damper] !== undefined ? DMP_TOL[params.damper] : 0.0;
+  const limiteVmDyno = Math.min(
+    30.0,
+    25.0 + mTolVal + vTolVal + pTolVal + fwTolVal + dTolVal + dmpStats.wTol
+  );
+
+  const etaCr = 1.0 - Math.pow(effCr, -0.28);
+  const etaRef = 1.0 - Math.pow(10.5, -0.28);
+  const fatorCr = Math.pow(Math.max(0.25, etaCr / etaRef), 0.88);
+  const fatorCicloTq = isWankel ? 1.42 : effCiclo === '2T' ? 1.25 : 1.0;
+  const iceBaseTorqueNm =
+    litros *
+    105.0 *
+    fatorCr *
+    perfilComb.tq *
+    fatorCicloTq *
+    admMb *
+    tcfgTq *
+    pCam.tq *
+    pVal.tq *
+    valTq *
+    pPis.tq *
+    pFw.tq *
+    pDmp.tq *
+    dmpStats.wTq *
+    pInt.tq *
+    pIMat.tq *
+    pGb.tq *
+    pCl.tq *
+    pExh.tq *
+    pJunc.tq *
+    pEDiam.tq *
+    pRad.tq *
+    mguHBoost;
+
+  const hiFlowRatio =
+    (admMp / admMb) *
+    (tcfgHp / tcfgTq) *
+    (perfilComb.hp / perfilComb.tq) *
+    (pCam.hp / pCam.tq) *
+    (pVal.hp / pVal.tq) *
+    (valHp / valTq) *
+    pMatHp *
+    (pPis.hp / pPis.tq) *
+    (pFw.hp / pFw.tq) *
+    (pDmp.hp / pDmp.tq) *
+    (dmpStats.wHp / dmpStats.wTq) *
+    (pInt.hp / pInt.tq) *
+    (pIMat.hp / pIMat.tq) *
+    (pGb.hp / pGb.tq) *
+    gbSpdHp *
+    (pCl.hp / pCl.tq) *
+    (pExh.hp / pExh.tq) *
+    (pJunc.hp / pJunc.tq) *
+    (pEDiam.hp / pEDiam.tq) *
+    (pRad.hp / pRad.tq);
+
+  const emKwClamped = Math.max(5.0, Math.min(600.0, Number(params.emotor_kw) || 165.0));
+  const batKwhClamped = Math.max(0.5, Math.min(60.0, Number(params.battery_kwh) || 18.5));
+  let effEvKw = 0.0;
+  if (useHybrid) {
+    const rawEvKw =
+      emKwClamped *
+      pHyb.eff *
+      pHyb.evShare *
+      pEm.hp *
+      pWind *
+      pCool *
+      pInv *
+      pV *
+      pBa *
+      pBc.m *
+      pHm;
+    const batBurstKw = Math.max(22.0, batKwhClamped * pBc.c) * pV;
+    const batScale = Math.min(
+      1.06,
+      0.68 + 0.32 * Math.min(1.25, batBurstKw / Math.max(15.0, rawEvKw))
+    );
+    effEvKw = rawEvKw * batScale;
+  }
+
+  const maxRpm = Math.max(1000, Math.min(100000, Math.round(Number(params.max_rpm) || 7500)));
+  const maxRpmDyno = Math.max(1500, maxRpm);
+  const startRpm = Math.min(1000, Math.round(maxRpmDyno * 0.15));
+  const steps = 48;
+  const strokeRatio = Math.max(0.75, Math.min(1.25, effStroke / Math.max(1, effBore)));
+  const lowEndBias =
+    (strokeRatio - 1.0) * 0.14 +
+    (isDiesel ? 0.12 : 0.0) +
+    (!isWankel && !is2T && params.camshaft === 'OHV' ? 0.04 : 0.0) +
+    (!isWankel && !is2T && effValveType === 'VVT' ? 0.05 : 0.0) +
+    (isFreevalve ? 0.06 : 0.0) +
+    (!isWankel && !is2T && nVal === 2 ? 0.04 : 0.0) +
+    pInt.lowEnd;
+  const topFallScale = Math.max(0.6, 1.0 - pInt.topEnd * 2.5);
+
+  let rpmChoke = 12000.0;
+  if (isWankel) rpmChoke = 14500.0;
+  else if (is2T) rpmChoke = 15500.0;
+  else if (isDiesel) rpmChoke = 5600.0;
+  else if (isFreevalve) rpmChoke = 26000.0;
+  else if (effValveType === 'Pneumático') rpmChoke = 23000.0;
+  else if (effValveType === 'Desmodrómico') rpmChoke = 16500.0;
+  else if (params.camshaft === 'OHV') rpmChoke = 7400.0;
+  else if (params.camshaft === 'SOHC') rpmChoke = 9200.0;
+  else if (effValveType === 'VVT') rpmChoke = 12500.0;
+  const vpChoke = limiteVmDyno * 1.15;
+
+  const raw: { rpm: number; u: number; tShape: number }[] = [];
+  let maxRawT = 1e-6;
+  for (let i = 0; i <= steps; i++) {
+    const rpm = startRpm + (maxRpmDyno - startRpm) * (i / steps);
+    const u = rpm / maxRpmDyno;
+    let tShape = 1.0;
+
+    if (admKey === 'Atmosférico') {
+      const rise = Math.sin(Math.min(1, u / (isDiesel ? 0.48 : 0.7)) * (Math.PI * 0.5));
+      const drop =
+        Math.max(0, u - (isDiesel ? 0.58 : isWankel ? 0.78 : 0.72)) *
+        (isDiesel ? 0.76 : isWankel ? 0.42 : 0.56) *
+        topFallScale;
+      tShape = 0.7 + lowEndBias + 0.3 * rise - drop;
+    } else if (admKey === 'Turbo') {
+      const spoolRpm = Math.min(
+        maxRpmDyno * (isDiesel ? 0.34 : 0.44),
+        (isDiesel ? 2000 : 2700) + turboBar * 240
+      );
+      const spool = pHyb.noLag ? 0.88 : smoothstep(spoolRpm * 0.42, spoolRpm * 1.05, rpm);
+      tShape =
+        ((isDiesel ? 0.56 : 0.46) + (isDiesel ? 0.44 : 0.54) * spool) *
+        (1.0 -
+          Math.max(0, u - (isDiesel ? 0.62 : 0.78)) *
+            (isDiesel ? 0.78 : 0.54) *
+            topFallScale);
+    } else if (admKey === 'Biturbo') {
+      const spoolRpm = Math.min(
+        maxRpmDyno * (isDiesel ? 0.3 : 0.4),
+        (isDiesel ? 1850 : 2500) + turboBar * 180
+      );
+      if (turboCfg === 'Sequencial' || pHyb.noLag) {
+        const s1 = pHyb.noLag ? 0.9 : smoothstep(spoolRpm * 0.18, spoolRpm * 0.62, rpm);
+        const s2 = smoothstep(spoolRpm * 0.68, spoolRpm * 1.0, rpm);
+        tShape =
+          ((isDiesel ? 0.68 : 0.6) +
+            (isDiesel ? 0.24 : 0.3) * s1 +
+            (isDiesel ? 0.08 : 0.1) * s2) *
+          (1.0 -
+            Math.max(0, u - (isDiesel ? 0.68 : 0.8)) *
+              (isDiesel ? 0.68 : 0.48) *
+              topFallScale);
+      } else {
+        const spool = smoothstep(spoolRpm * 0.4, spoolRpm * 1.02, rpm);
+        tShape =
+          ((isDiesel ? 0.6 : 0.5) + (isDiesel ? 0.4 : 0.5) * spool) *
+          (1.0 -
+            Math.max(0, u - (isDiesel ? 0.68 : 0.82)) *
+              (isDiesel ? 0.62 : 0.42) *
+              topFallScale);
+      }
+    } else if (admKey === 'Quad Turbo') {
+      const spoolRpm = Math.min(
+        maxRpmDyno * (isDiesel ? 0.28 : 0.38),
+        (isDiesel ? 1750 : 2400) + turboBar * 160
+      );
+      if (turboCfg === 'Sequencial' || pHyb.noLag) {
+        const s1 = pHyb.noLag ? 0.92 : smoothstep(spoolRpm * 0.16, spoolRpm * 0.56, rpm);
+        const s2 = smoothstep(spoolRpm * 0.64, spoolRpm * 0.96, rpm);
+        tShape =
+          ((isDiesel ? 0.7 : 0.62) +
+            (isDiesel ? 0.22 : 0.28) * s1 +
+            (isDiesel ? 0.08 : 0.1) * s2) *
+          (1.0 -
+            Math.max(0, u - (isDiesel ? 0.7 : 0.82)) *
+              (isDiesel ? 0.6 : 0.4) *
+              topFallScale);
+      } else {
+        const spool = smoothstep(spoolRpm * 0.36, spoolRpm * 0.98, rpm);
+        tShape =
+          ((isDiesel ? 0.62 : 0.52) + (isDiesel ? 0.38 : 0.48) * spool) *
+          (1.0 -
+            Math.max(0, u - (isDiesel ? 0.72 : 0.86)) *
+              (isDiesel ? 0.54 : 0.32) *
+              topFallScale);
+      }
+    } else if (admKey === 'Supercompressor') {
+      const rise = Math.sin(Math.min(1, u / 0.62) * (Math.PI * 0.5));
+      tShape =
+        0.83 +
+        lowEndBias * 0.5 +
+        0.17 * rise -
+        Math.max(0, u - (isDiesel ? 0.6 : 0.72)) * (isDiesel ? 0.72 : 0.5) * topFallScale;
+    } else {
+      tShape =
+        (pHyb.noLag ? 0.94 : 0.86) +
+        (pHyb.noLag ? 0.06 : 0.14) * smoothstep(0.16, 0.54, u) -
+        Math.max(0, u - (isDiesel ? 0.7 : 0.84)) * (isDiesel ? 0.6 : 0.38) * topFallScale;
+    }
+
+    tShape = Math.max(0.25, tShape);
+    if (tShape > maxRawT) maxRawT = tShape;
+    raw.push({ rpm, u, tShape });
+  }
+
+  let bestIceTq = 0.0;
+  let bestIceKw = 0.0;
+  const ptsIce = raw.map((item) => {
+    const vpI = isWankel
+      ? (2.0 * (effStroke / 1000.0) * (item.rpm / 3.0) * 1.55) / 60.0
+      : (2.0 * (effStroke / 1000.0) * item.rpm) / 60.0;
+    const exVp = Math.max(0.0, (vpI - vpChoke) / Math.max(8.0, vpChoke));
+    const exRpm = Math.max(0.0, (item.rpm - rpmChoke) / Math.max(2000.0, rpmChoke * 0.75));
+    const mechEff = 1.0 / (1.0 + 0.58 * Math.pow(exVp, 1.65) + 0.42 * Math.pow(exRpm, 1.7));
+    const veMod = Math.max(0.25, 1.0 + (hiFlowRatio - 1.0) * smoothstep(0.22, 0.9, item.u));
+    const iceTq = Math.max(1.0, iceBaseTorqueNm * (item.tShape / maxRawT) * veMod * mechEff);
+    const iceKw = (iceTq * item.rpm) / 9549.2966;
+    if (iceTq > bestIceTq) bestIceTq = iceTq;
+    if (iceKw > bestIceKw) bestIceKw = iceKw;
+    return { rpm: item.rpm, iceTq, iceKw };
+  });
+
+  const icePeakTorqueNm = Math.round(bestIceTq);
+  const icePeakPowerKw = Math.round(bestIceKw);
+
+  const evBaseRpm = Math.max(650.0, Math.min(5200.0, maxRpmDyno * pHyb.baseRpmFrac));
+  const evTqBase = useHybrid
+    ? ((effEvKw * 9549.2966) / evBaseRpm) * pEm.tq * pHyb.tqMult
+    : 0.0;
+
+  let bestP = { val: 0, rpm: maxRpmDyno };
+  let bestT = { val: 0, rpm: startRpm };
+  const points: DynoPoint[] = ptsIce.map((p) => {
+    const iceKw = p.iceKw;
+    const iceTq = p.iceTq;
+    let evKw = 0.0;
+    let evTq = 0.0;
+    if (useHybrid) {
+      if (p.rpm <= evBaseRpm) {
+        evTq = evTqBase * (0.94 + 0.06 * smoothstep(0.0, evBaseRpm, p.rpm));
+        evKw = (evTq * p.rpm) / 9549.2966;
+      } else {
+        const hiFrac = Math.max(0.0, (p.rpm - evBaseRpm) / Math.max(1.0, maxRpmDyno - evBaseRpm));
+        evKw = effEvKw * (1.0 - 0.14 * Math.pow(hiFrac, 1.4));
+        evTq = (evKw * 9549.2966) / Math.max(1.0, p.rpm);
+      }
+    }
+    const powerKw = !useHybrid
+      ? iceKw
+      : pHyb.genCap
+        ? evKw + iceKw * 0.35
+        : iceKw + evKw;
+    const torqueNm = !useHybrid
+      ? iceTq
+      : pHyb.genCap
+        ? evTq + iceTq * 0.35
+        : iceTq + evTq;
+    if (powerKw >= bestP.val) bestP = { val: powerKw, rpm: p.rpm };
+    if (torqueNm >= bestT.val) bestT = { val: torqueNm, rpm: p.rpm };
+    return { rpm: p.rpm, torqueNm, powerKw, iceTorqueNm: iceTq, icePowerKw: iceKw };
+  });
+
+  const pisInMap: Record<string, number> = {
+    Alumínio: 1.0,
+    Forged: 1.08,
+    'Forged Heavy': 1.24,
+    Titânio: 0.82,
+  };
+  const pisInertia = isWankel ? 0.92 : pisInMap[params.piston_material] || 1.0;
+  const rotInertia = Math.max(
+    0.055,
+    (0.088 + Math.max(0.4, litros) * 0.032) *
+      pisInertia *
+      Math.max(0.32, Math.min(14.0, inertiaFactor || 1.0))
+  );
+
+  return {
+    points,
+    peakPowerKw: Math.round(bestP.val),
+    peakPowerRpm: Math.round(bestP.rpm),
+    peakTorqueNm: Math.round(bestT.val),
+    peakTorqueRpm: Math.round(bestT.rpm),
+    icePeakPowerKw,
+    icePeakTorqueNm,
+    evPeakPowerKw: Math.round(effEvKw),
+    rotInertia,
+    inertiaFactor,
+    maxRpm,
+    idleRpm: Math.min(1150, Math.max(750, Math.round(maxRpm * 0.13))),
+    damperIdealKg: dmpStats.idealKg,
+  };
+}
+
+export function evaluateIceLimits(
+  payload: IceConfig,
+  t: Pick<IceTranslations, 'warnPiston' | 'warnCr'>
+): {
+  alerta: boolean;
+  motivos: string[];
+  velMediaPistao: number;
+  limiteVm: number;
+  limiteCr: number;
+} {
+  const isWankel = payload.formato === 'WANKEL';
+  const is2T = !isWankel && payload.ciclo === '2T';
+  const effValveType = is2T ? 'Reed Valve' : payload.valve_type;
+  const isFreevalve =
+    !isWankel && !is2T && (payload.camshaft === 'Freevalve' || effValveType === 'Freevalve');
+
+  const velMediaPistao = isWankel
+    ? (2.0 * (payload.stroke / 1000.0) * (payload.max_rpm / 3.0) * 1.55) / 60.0
+    : (2.0 * (payload.stroke / 1000.0) * payload.max_rpm) / 60.0;
+
+  const matTVal = MAT_TOL[payload.material] !== undefined ? MAT_TOL[payload.material] : 0.5;
+  const valTVal = isWankel ? 6.0 : isFreevalve ? 4.5 : VAL_TOL[effValveType] || 0.0;
+  const pisTVal = PIS_TOL[payload.piston_material] || 0.0;
+  const fwTVal = FW_TOL[payload.flywheel] !== undefined ? FW_TOL[payload.flywheel] : 0.0;
+  const dmpTVal = DMP_TOL[payload.damper] !== undefined ? DMP_TOL[payload.damper] : 0.0;
+  const dmpWStats = computeDamperWeightStats(payload);
+  const limiteVm = Math.min(
+    30.0,
+    25.0 + matTVal + valTVal + pisTVal + fwTVal + dmpTVal + dmpWStats.wTol
+  );
+
+  const motivos: string[] = [];
+  if (velMediaPistao > limiteVm) {
+    motivos.push(t.warnPiston(velMediaPistao.toFixed(1), limiteVm.toFixed(1)));
+  }
+
+  const crLimMap: Record<string, number> = {
+    'Gasolina 91': 11.0,
+    'Gasolina 95': 12.5,
+    Gasolina: 12.5,
+    'Gasolina 98': 14.0,
+    'Gasolina 102': 15.5,
+    'Gasolina 110': 17.5,
+    'Etanol (E85)': 16.5,
+    Metanol: 18.0,
+    Nitrometano: 14.5,
+    Diesel: 22.0,
+    Biodiesel: 21.5,
+  };
+  const radCrTolMap: Record<string, number> = {
+    'OEM Alumínio': 0.0,
+    'Duplo Núcleo': 0.5,
+    'Triple-Pass Racing': 1.0,
+    'Cobre / Latão': 0.4,
+    'Água-Ar (Charge Cooler)': 1.2,
+  };
+  const hasRad = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(payload.admissao);
+  const radCrTol = hasRad ? radCrTolMap[payload.radiator_type] || 0.0 : 0.0;
+  const baseCrLim =
+    crLimMap[payload.combustivel] !== undefined ? crLimMap[payload.combustivel] : 12.5;
+  const limiteCr = baseCrLim + (PIS_CR_TOL[payload.piston_material] || 0.0) + radCrTol;
+  if (payload.compression_ratio > limiteCr) {
+    motivos.push(t.warnCr(Number(limiteCr.toFixed(1))));
+  }
+
+  return {
+    alerta: motivos.length > 0,
+    motivos,
+    velMediaPistao,
+    limiteVm,
+    limiteCr,
+  };
+}

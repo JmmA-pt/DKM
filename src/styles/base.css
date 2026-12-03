@@ -1,0 +1,130 @@
+:root {
+    color-scheme: dark;
+    --bg-base: #000000;
+    --bg-elevated: rgba(13, 15, 20, 0.80);
+    --bg-surface: rgba(20, 23, 31, 0.88);
+    --bg-surface-hover: rgba(28, 32, 43, 0.94);
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.24);
+    --text-primary: #f3f4f6;
+    --text-secondary: #9ca3af;
+    --text-muted: #6b7280;
+    --accent-primary: #64748b;
+    --accent-primary-soft: rgba(148, 163, 184, 0.14);
+    --accent-primary-border: rgba(148, 163, 184, 0.36);
+    --accent-warm: #d49b4b;
+    --accent-teal: #6ea8a6;
+    --accent-alert: #ef4444;
+    --btn-hover-grad: linear-gradient(135deg, #dc2626 0%, #7f1d1d 100%);
+    --radius-lg: 12px;
+    --radius-md: 8px;
+    --shadow-card: 0 14px 36px -14px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* Fundo preto em grelha sutil com o motor 3D no background */
+body {
+    background-color: var(--bg-base);
+    background-image:
+        radial-gradient(circle at 30% 42%, rgba(255, 255, 255, 0.045), transparent 56%),
+        linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
+    background-attachment: fixed;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 10px 16px 12px;
+    position: relative;
+    overflow-x: hidden;
+}
+
+/* Palco 3D em Background (ligeiramente transparente, interativo) */
+.motor-bg-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: auto;
+    overflow: hidden;
+}
+
+.motor-3d-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0.78;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.motor-3d-canvas:active {
+    cursor: grabbing;
+}
+
+body.studio-bg-active .motor-3d-canvas {
+    opacity: 1;
+}
+
+/* Modo Leve: desativa blurs em tempo real e animações decorativas para reduzir uso de GPU/CPU */
+body.perf-mode-active .dashboard-topbar,
+body.perf-mode-active .subsystem-popover,
+body.perf-mode-active .motor-3d-hint,
+body.perf-mode-active .engine-action-dock,
+body.perf-mode-active .widget-card,
+body.perf-mode-active .settings-backdrop,
+body.perf-mode-active .db-backdrop,
+body.perf-mode-active .launcher-card,
+body.perf-mode-active .launch-transition-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.perf-mode-active .dashboard-topbar,
+body.perf-mode-active .engine-action-dock,
+body.perf-mode-active .motor-3d-hint {
+    background: rgba(11, 13, 19, 0.94);
+}
+
+body.perf-mode-active .widget-card {
+    background: linear-gradient(180deg, rgba(16, 19, 27, 0.96) 0%, rgba(10, 12, 17, 0.97) 100%);
+    box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.85);
+}
+
+body.perf-mode-active .bp-ignition-pulse {
+    animation: none;
+}
+
+/* Camada de UI sobre o background (cliques fora dos painéis passam para o motor 3D) */
+.ui-layer {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    pointer-events: none;
+}
+
+.dashboard-topbar,
+.subsystem-popover,
+.widget-card,
+.engine-action-dock,
+.motor-3d-hint {
+    pointer-events: auto;
+}

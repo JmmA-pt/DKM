@@ -1,0 +1,113 @@
+import type { AppLang, PowertrainMode } from '../types/powertrain';
+
+type BoolListener = (enabled: boolean) => void;
+
+const PERF_STORAGE_KEY = 'dkm_perf_mode';
+const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
+
+class AppStateStore {
+  public activePowertrainMode: PowertrainMode = 'launcher';
+  public appLang: AppLang = 'pt';
+  private perfEnabled = false;
+  private studioEnabled = false;
+  private perfListeners = new Set<BoolListener>();
+  private studioListeners = new Set<BoolListener>();
+
+  constructor() {
+    try {
+      this.perfEnabled = localStorage.getItem(PERF_STORAGE_KEY) === '1';
+      this.studioEnabled = localStorage.getItem(STUDIO_STORAGE_KEY) === '1';
+    } catch {
+      this.perfEnabled = false;
+      this.studioEnabled = false;
+    }
+  }
+
+  public isPerfEnabled(): boolean {
+    return this.perfEnabled;
+  }
+
+  public setPerfEnabled(next: boolean): void {
+    this.perfEnabled = Boolean(next);
+    try {
+      localStorage.setItem(PERF_STORAGE_KEY, this.perfEnabled ? '1' : '0');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    this.syncPerfUI();
+    for (const cb of this.perfListeners) cb(this.perfEnabled);
+  }
+
+  public togglePerfMode(): void {
+    this.setPerfEnabled(!this.perfEnabled);
+  }
+
+  public onPerfChange(cb: BoolListener): () => void {
+    this.perfListeners.add(cb);
+    return () => this.perfListeners.delete(cb);
+  }
+
+  public syncPerfUI(): void {
+    if (document.body) {
+      document.body.classList.toggle('perf-mode-active', this.perfEnabled);
+    }
+    const lang = this.appLang === 'en' ? 'en' : 'pt';
+    const btn = document.getElementById('settings-btn-perf-toggle');
+    if (btn) {
+      btn.classList.toggle('ativo', this.perfEnabled);
+      btn.setAttribute('aria-pressed', this.perfEnabled ? 'true' : 'false');
+      btn.textContent = this.perfEnabled
+        ? lang === 'en'
+          ? 'On'
+          : 'Ativo'
+        : lang === 'en'
+          ? 'Off'
+          : 'Desativado';
+    }
+  }
+
+  public isStudioBgEnabled(): boolean {
+    return this.studioEnabled;
+  }
+
+  public setStudioBgEnabled(next: boolean): void {
+    this.studioEnabled = Boolean(next);
+    try {
+      localStorage.setItem(STUDIO_STORAGE_KEY, this.studioEnabled ? '1' : '0');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    this.syncStudioBgUI();
+    for (const cb of this.studioListeners) cb(this.studioEnabled);
+  }
+
+  public toggleStudioBg(): void {
+    this.setStudioBgEnabled(!this.studioEnabled);
+  }
+
+  public onStudioBgChange(cb: BoolListener): () => void {
+    this.studioListeners.add(cb);
+    return () => this.studioListeners.delete(cb);
+  }
+
+  public syncStudioBgUI(): void {
+    if (document.body) {
+      document.body.classList.toggle('studio-bg-active', this.studioEnabled);
+    }
+    const lang = this.appLang === 'en' ? 'en' : 'pt';
+    const btn = document.getElementById('settings-btn-bg-toggle');
+    if (btn) {
+      btn.classList.toggle('ativo', this.studioEnabled);
+      btn.setAttribute('aria-pressed', this.studioEnabled ? 'true' : 'false');
+      btn.textContent = this.studioEnabled
+        ? lang === 'en'
+          ? 'On'
+          : 'Ativo'
+        : lang === 'en'
+          ? 'Off'
+          : 'Desativado';
+    }
+  }
+}
+
+export const appState = new AppStateStore();

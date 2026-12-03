@@ -1,0 +1,285 @@
+import { engineAudio } from '../audio/engineAudio';
+import { LAUNCHER_I18N } from '../i18n/common';
+import { appState } from '../state/appState';
+import type { AppLang, EngineMode } from '../types/powertrain';
+
+export interface LauncherHooks {
+  onEnterIce: (isHybrid: boolean, lang: AppLang) => void;
+  onEnterEv: (lang: AppLang) => void;
+  onDeactivateAll: () => void;
+  onLangChanged: (lang: AppLang) => void;
+}
+
+export interface LauncherController {
+  showLauncher(): void;
+  enterPowertrainMode(mode: EngineMode): void;
+  setAppLang(lang: AppLang): void;
+  setSettingsOpen(isOpen: boolean): void;
+}
+
+export function createLauncherController(hooks: LauncherHooks): LauncherController {
+  const screenLauncher = document.getElementById('launcher-screen') as HTMLElement | null;
+  const shellIce = document.getElementById('app-ice') as HTMLElement | null;
+  const shellEv = document.getElementById('app-ev') as HTMLElement | null;
+  const btnIce = document.getElementById('btn-launch-ice');
+  const btnHybrid = document.getElementById('btn-launch-hybrid');
+  const btnElectric = document.getElementById('btn-launch-electric');
+  const launchOverlay = document.getElementById('launch-transition-overlay') as HTMLElement | null;
+  const launchOverlayTitle = document.getElementById('launch-overlay-title');
+  const launchOverlayStatus = document.getElementById('launch-overlay-status');
+  const launcherCards = [btnIce, btnHybrid, btnElectric].filter(
+    (el): el is HTMLElement => el !== null
+  );
+
+  const settingsBackdrop = document.getElementById('settings-backdrop') as HTMLElement | null;
+  const btnLauncherSettings = document.getElementById('btn-launcher-settings');
+  const btnIceSettings = document.getElementById('btn-ice-settings');
+  const btnEvSettings = document.getElementById('ev-btn-settings');
+  const btnSettingsClose = document.getElementById('btn-settings-close');
+  const btnSettingsLang = document.getElementById('settings-btn-lang-toggle');
+  const btnSettingsSound = document.getElementById('settings-btn-sound-toggle');
+  const rangeSettingsSound = document.getElementById(
+    'settings-sound-range'
+  ) as HTMLInputElement | null;
+  const btnSettingsBg = document.getElementById('settings-btn-bg-toggle');
+  const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
+  const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings];
+
+  let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+  let shellEnterTimer: ReturnType<typeof setTimeout> | null = null;
+  let isLaunchingMode = false;
+
+  function setSettingsOpen(isOpen: boolean) {
+    if (settingsBackdrop) settingsBackdrop.hidden = !isOpen;
+    settingsTriggers.forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('ativo', Boolean(isOpen));
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+  }
+
+  function applyLauncherLang(lang: AppLang) {
+    const t = LAUNCHER_I18N[lang] || LAUNCHER_I18N.pt;
+    const setTxt = (id: string, v: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v;
+    };
+    setTxt('launcher-title', t.title);
+    setTxt('launcher-subtitle', t.subtitle);
+    setTxt('launcher-ice-badge', t.iceBadge);
+    setTxt('launcher-ice-title', t.iceTitle);
+    setTxt('launcher-ice-desc', t.iceDesc);
+    setTxt('launcher-ice-cta', t.iceCta);
+    setTxt('launcher-hyb-badge', t.hybBadge);
+    setTxt('launcher-hyb-title', t.hybTitle);
+    setTxt('launcher-hyb-desc', t.hybDesc);
+    setTxt('launcher-hyb-cta', t.hybCta);
+    setTxt('launcher-ev-badge', t.evBadge);
+    setTxt('launcher-ev-title', t.evTitle);
+    setTxt('launcher-ev-desc', t.evDesc);
+    setTxt('launcher-ev-cta', t.evCta);
+    setTxt('bp-lbl-01', t.bp01);
+    setTxt('bp-lbl-02', t.bp02);
+    setTxt('bp-lbl-03', t.bp03);
+    setTxt('bp-lbl-04', t.bp04);
+    setTxt('bp-lbl-05', t.bp05);
+    setTxt('bp-lbl-06', t.bp06);
+    setTxt('bp-lbl-07', t.bp07);
+    setTxt('bp-lbl-08', t.bp08);
+    setTxt('bp-lbl-09', t.bp09);
+    setTxt('bp-lbl-10', t.bp10);
+    setTxt('bp-lbl-11', t.bp11);
+    setTxt('bp-lbl-12', t.bp12);
+    setTxt('bp-lbl-13', t.bp13);
+    setTxt('bp-lbl-14', t.bp14);
+    setTxt('bp-lbl-15', t.bp15);
+    setTxt('bp-lbl-16', t.bp16);
+    setTxt('bp-lbl-17', t.bp17);
+    setTxt('launcher-settings-lbl', t.settingsLbl);
+    setTxt('ice-settings-lbl', t.settingsLbl);
+    setTxt('ev-settings-lbl', t.settingsLbl);
+    setTxt('settings-modal-title', t.settingsHeading);
+    setTxt('settings-lang-lbl', t.settingsLangLbl);
+    setTxt('settings-lang-desc', t.settingsLangDesc);
+    setTxt('settings-sound-lbl', t.settingsSoundLbl);
+    setTxt('settings-sound-desc', t.settingsSoundDesc);
+    setTxt('settings-bg-lbl', t.settingsBgLbl);
+    setTxt('settings-bg-desc', t.settingsBgDesc);
+    setTxt('settings-perf-lbl', t.settingsPerfLbl);
+    setTxt('settings-perf-desc', t.settingsPerfDesc);
+
+    appState.syncStudioBgUI();
+    appState.syncPerfUI();
+
+    settingsTriggers.forEach((btn) => {
+      if (btn) btn.title = t.settingsTitle;
+    });
+    if (btnSettingsClose) {
+      btnSettingsClose.title = t.settingsClose;
+      btnSettingsClose.setAttribute('aria-label', t.settingsClose);
+    }
+    if (btnSettingsLang) {
+      btnSettingsLang.textContent = t.langBtn;
+      btnSettingsLang.title = t.langTitle;
+      btnSettingsLang.classList.toggle('ativo', lang === 'en');
+      btnSettingsLang.setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+    }
+    engineAudio.syncUI();
+  }
+
+  function setAppLang(lang: AppLang) {
+    const next: AppLang = lang === 'en' ? 'en' : 'pt';
+    appState.appLang = next;
+    document.documentElement.lang = next;
+    applyLauncherLang(next);
+    hooks.onLangChanged(next);
+    engineAudio.syncUI();
+  }
+
+  function resetLauncherTransition() {
+    if (launchTransitionTimer) {
+      clearTimeout(launchTransitionTimer);
+      launchTransitionTimer = null;
+    }
+    isLaunchingMode = false;
+    screenLauncher?.classList.remove('is-launching');
+    launcherCards.forEach((card) => {
+      card.classList.remove('is-selected-launch', 'is-dismissed-launch');
+    });
+    if (launchOverlay) {
+      launchOverlay.classList.remove('is-active');
+      launchOverlay.hidden = true;
+      launchOverlay.removeAttribute('data-mode');
+    }
+  }
+
+  function enterPowertrainMode(mode: EngineMode) {
+    if (!['ice', 'hybrid', 'electric'].includes(mode)) return;
+    setSettingsOpen(false);
+    engineAudio.silence();
+    hooks.onDeactivateAll();
+    appState.activePowertrainMode = mode;
+    if (screenLauncher) screenLauncher.hidden = true;
+    if (mode === 'electric') {
+      if (shellIce) shellIce.hidden = true;
+      if (shellEv) shellEv.hidden = false;
+      hooks.onEnterEv(appState.appLang);
+    } else {
+      if (shellEv) shellEv.hidden = true;
+      if (shellIce) shellIce.hidden = false;
+      hooks.onEnterIce(mode === 'hybrid', appState.appLang);
+    }
+  }
+
+  function launchWithAnimation(mode: EngineMode, selectedCard: HTMLElement | null) {
+    if (!['ice', 'hybrid', 'electric'].includes(mode) || isLaunchingMode) return;
+    isLaunchingMode = true;
+    setSettingsOpen(false);
+
+    const t = LAUNCHER_I18N[appState.appLang] || LAUNCHER_I18N.pt;
+    const modeMeta = {
+      ice: { title: t.iceTitle, status: t.launchStatusIce },
+      hybrid: { title: t.hybTitle, status: t.launchStatusHybrid },
+      electric: { title: t.evTitle, status: t.launchStatusElectric },
+    }[mode];
+
+    screenLauncher?.classList.add('is-launching');
+    launcherCards.forEach((card) => {
+      if (card === selectedCard) {
+        card.classList.add('is-selected-launch');
+        card.classList.remove('is-dismissed-launch');
+      } else {
+        card.classList.add('is-dismissed-launch');
+        card.classList.remove('is-selected-launch');
+      }
+    });
+
+    if (launchOverlay) {
+      launchOverlay.setAttribute('data-mode', mode);
+      if (launchOverlayTitle && modeMeta) launchOverlayTitle.textContent = modeMeta.title;
+      if (launchOverlayStatus && modeMeta) launchOverlayStatus.textContent = modeMeta.status;
+      launchOverlay.hidden = false;
+      launchOverlay.classList.remove('is-active');
+      void launchOverlay.offsetWidth;
+      requestAnimationFrame(() => {
+        if (launchOverlay && isLaunchingMode) launchOverlay.classList.add('is-active');
+      });
+    }
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const durationMs = reduceMotion ? 120 : 1050;
+
+    launchTransitionTimer = setTimeout(() => {
+      launchTransitionTimer = null;
+      enterPowertrainMode(mode);
+      resetLauncherTransition();
+      const activeShell = mode === 'electric' ? shellEv : shellIce;
+      if (activeShell) {
+        if (shellEnterTimer) clearTimeout(shellEnterTimer);
+        activeShell.classList.remove('is-entering');
+        void activeShell.offsetWidth;
+        activeShell.classList.add('is-entering');
+        shellEnterTimer = setTimeout(() => {
+          activeShell.classList.remove('is-entering');
+          shellEnterTimer = null;
+        }, 460);
+      }
+    }, durationMs);
+  }
+
+  function showLauncher() {
+    resetLauncherTransition();
+    setSettingsOpen(false);
+    engineAudio.silence();
+    hooks.onDeactivateAll();
+    appState.activePowertrainMode = 'launcher';
+    if (shellIce) {
+      shellIce.classList.remove('is-entering');
+      shellIce.hidden = true;
+    }
+    if (shellEv) {
+      shellEv.classList.remove('is-entering');
+      shellEv.hidden = true;
+    }
+    if (screenLauncher) screenLauncher.hidden = false;
+  }
+
+  btnIce?.addEventListener('click', () => launchWithAnimation('ice', btnIce));
+  btnHybrid?.addEventListener('click', () => launchWithAnimation('hybrid', btnHybrid));
+  btnElectric?.addEventListener('click', () => launchWithAnimation('electric', btnElectric));
+
+  btnSettingsLang?.addEventListener('click', () => {
+    setAppLang(appState.appLang === 'pt' ? 'en' : 'pt');
+  });
+  btnSettingsSound?.addEventListener('click', () => engineAudio.toggleMute());
+  btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
+  btnSettingsPerf?.addEventListener('click', () => appState.togglePerfMode());
+
+  if (rangeSettingsSound) {
+    const onVol = () => engineAudio.setVolume(rangeSettingsSound.value);
+    rangeSettingsSound.addEventListener('input', onVol);
+    rangeSettingsSound.addEventListener('change', onVol);
+  }
+
+  settingsTriggers.forEach((btn) => {
+    btn?.addEventListener('click', () =>
+      setSettingsOpen(settingsBackdrop ? settingsBackdrop.hidden : true)
+    );
+  });
+  btnSettingsClose?.addEventListener('click', () => setSettingsOpen(false));
+  settingsBackdrop?.addEventListener('click', (e) => {
+    if (e.target === settingsBackdrop) setSettingsOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && settingsBackdrop && !settingsBackdrop.hidden) setSettingsOpen(false);
+  });
+
+  return {
+    showLauncher,
+    enterPowertrainMode,
+    setAppLang,
+    setSettingsOpen,
+  };
+}
