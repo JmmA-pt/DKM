@@ -999,3 +999,72 @@ export function evaluateWankelStrokeState(
     intensity: 0.30 + 0.70 * Math.pow(progress, 1.3),
   };
 }
+
+const INLINE_FIRING_ORDERS: Record<number, number[]> = {
+  1: [1],
+  2: [1, 2],
+  3: [1, 2, 3],
+  4: [1, 3, 4, 2],
+  5: [1, 2, 4, 5, 3],
+  6: [1, 5, 3, 6, 2, 4],
+};
+
+const V_FIRING_ORDERS: Record<number, number[]> = {
+  4: [1, 3, 2, 4],
+  6: [1, 4, 2, 5, 3, 6],
+  8: [1, 5, 4, 8, 6, 3, 7, 2],
+  10: [1, 6, 5, 10, 2, 7, 3, 8, 4, 9],
+  12: [1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9],
+  16: [1, 16, 5, 12, 4, 13, 8, 9, 6, 11, 3, 14, 7, 10, 2, 15],
+};
+
+const BOXER_FIRING_ORDERS: Record<number, number[]> = {
+  4: [1, 4, 3, 2],
+  6: [1, 6, 2, 4, 3, 5],
+  8: [1, 6, 3, 8, 5, 2, 7, 4],
+};
+
+const WANKEL_FIRING_ORDERS: Record<number, number[]> = {
+  1: [1],
+  2: [1, 2],
+  3: [1, 2, 3],
+  4: [1, 3, 2, 4],
+};
+
+/**
+ * Returns the canonical 1-based firing order for the given engine layout and unit count.
+ */
+export function getEngineFiringOrder(fmt: string, count: number): number[] {
+  const n = Math.max(1, Math.round(count));
+  if (fmt === 'WANKEL') {
+    return WANKEL_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
+  }
+  if (fmt === 'B') {
+    return BOXER_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
+  }
+  if (fmt === 'V' || fmt === 'W') {
+    return V_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
+  }
+  return INLINE_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
+}
+
+/**
+ * Computes the crank angle [0, cycleLen) at which each 0-based unit (C1..Cn or R1..Rn) fires.
+ */
+export function computeUnitFireAngles(
+  fmt: string,
+  count: number,
+  isTwoStroke = false
+): number[] {
+  const order = getEngineFiringOrder(fmt, count);
+  const effective2T = fmt === 'WANKEL' ? true : isTwoStroke;
+  const cycleLen = effective2T ? Math.PI * 2 : Math.PI * 4;
+  const fireAngles = new Array<number>(order.length).fill(0);
+  for (let stepIdx = 0; stepIdx < order.length; stepIdx++) {
+    const unitIdx = order[stepIdx] - 1;
+    if (unitIdx >= 0 && unitIdx < order.length) {
+      fireAngles[unitIdx] = (stepIdx / order.length) * cycleLen;
+    }
+  }
+  return fireAngles;
+}

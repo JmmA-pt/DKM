@@ -104,9 +104,7 @@ body.perf-mode-active .widget-card {
     box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.85);
 }
 
-body.perf-mode-active .bp-ignition-pulse {
-    animation: none;
-}
+/* Sem animações decorativas no blueprint */
 
 /* Camada de UI sobre o background (cliques fora dos painéis passam para o motor 3D) */
 .ui-layer {

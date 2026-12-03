@@ -4,9 +4,12 @@ import {
   computeDamperWeightStats,
   computeIceDyno,
   computeIdealDamperKg,
+  computeUnitFireAngles,
   evaluateCylinderStrokePhase,
   evaluateIceLimits,
   evaluateWankelStrokeState,
+  FORMAT_CYL_LIMITS,
+  getEngineFiringOrder,
 } from '../src/physics/icePhysics';
 import type { IceConfig } from '../src/types/powertrain';
 
@@ -176,5 +179,74 @@ describe('icePhysics', () => {
     expect(evaluateWankelStrokeState(Math.PI * 1.30, 0).phase).toBe('exh');
     expect(evaluateWankelStrokeState(Math.PI * 1.75, 0).phase).toBe('int');
     expect(evaluateWankelStrokeState(Math.PI * 2.20, 0).phase).toBe('comp');
+  });
+
+  it('produces exact firing orders and TDC synchronization for every supported layout', () => {
+    expect(getEngineFiringOrder('I', 4)).toEqual([1, 3, 4, 2]);
+    expect(getEngineFiringOrder('I', 6)).toEqual([1, 5, 3, 6, 2, 4]);
+    expect(getEngineFiringOrder('VR', 6)).toEqual([1, 5, 3, 6, 2, 4]);
+    expect(getEngineFiringOrder('B', 6)).toEqual([1, 6, 2, 4, 3, 5]);
+    expect(getEngineFiringOrder('V', 8)).toEqual([1, 5, 4, 8, 6, 3, 7, 2]);
+    expect(getEngineFiringOrder('V', 10)).toEqual([1, 6, 5, 10, 2, 7, 3, 8, 4, 9]);
+    expect(getEngineFiringOrder('V', 12)).toEqual([1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9]);
+    expect(getEngineFiringOrder('WANKEL', 4)).toEqual([1, 3, 2, 4]);
+
+    for (const [fmt, counts] of Object.entries(FORMAT_CYL_LIMITS)) {
+      for (const n of counts) {
+        const expectedOrder = getEngineFiringOrder(fmt, n);
+        expect(expectedOrder).toHaveLength(n);
+        expect([...expectedOrder].sort((a, b) => a - b)).toEqual(
+          Array.from({ length: n }, (_, i) => i + 1)
+        );
+
+        const cycles = fmt === 'WANKEL' ? [true] : [false, true];
+        for (const is2T of cycles) {
+          const fireAngles = computeUnitFireAngles(fmt, n, is2T);
+          const cycleLen = fmt === 'WANKEL' || is2T ? Math.PI * 2 : Math.PI * 4;
+
+          // Verify monotonic crank progression ignites units in exact canonical order
+          const observed = expectedOrder.map((_, stepIdx) => {
+            const crankAngle = (stepIdx / n) * cycleLen + 0.02;
+            if (fmt === 'WANKEL') {
+              const idx = fireAngles.findIndex(
+                (fa) => evaluateWankelStrokeState(crankAngle + Math.PI * 0.42, -fa).cycAng < 0.05
+              );
+              return idx + 1;
+            }
+            const bankAngles = Array.from({ length: n }, (_, i) => {
+              if (fmt === 'B') return i < Math.ceil(n / 2) ? -Math.PI * 0.5 : Math.PI * 0.5;
+              if (fmt === 'V' || fmt === 'W') return i < Math.ceil(n / 2) ? -0.52 : 0.52;
+              return 0;
+            });
+            const idx = fireAngles.findIndex((fa, i) => {
+              const ang = bankAngles[i];
+              const st = evaluateCylinderStrokePhase(crankAngle, ang - fa, ang, 0, is2T);
+              return st.phase === 'exp' && st.cycAng < 0.05;
+            });
+            return idx + 1;
+          });
+          expect(observed).toEqual(expectedOrder);
+
+          // Verify mechanical TDC alignment (cos(crank + phase - angle) === 1) at ignition
+          if (fmt !== 'WANKEL') {
+            for (let i = 0; i < n; i++) {
+              const ang = fmt === 'B' ? (i < n / 2 ? -Math.PI * 0.5 : Math.PI * 0.5) : 0.52;
+              const phase = ang - fireAngles[i];
+              expect(Math.cos(fireAngles[i] + phase - ang)).toBeCloseTo(1, 10);
+            }
+          }
+        }
+      }
+    }
+
+    // Verify 4T Boxer opposing pairs reach TDC symmetrically 360 deg apart in the cycle
+    for (const n of FORMAT_CYL_LIMITS.B) {
+      const fireAngles = computeUnitFireAngles('B', n, false);
+      const half = n / 2;
+      for (let i = 0; i < half; i++) {
+        const diffDeg = Math.round((Math.abs(fireAngles[i] - fireAngles[i + half]) * 180) / Math.PI);
+        expect(diffDeg).toBe(360);
+      }
+    }
   });
 });

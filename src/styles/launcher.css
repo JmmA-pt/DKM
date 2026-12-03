@@ -112,16 +112,7 @@
     dominant-baseline: central;
 }
 
-@keyframes bpSparkPulse {
-    0%, 100% { opacity: 0.35; transform: scale(0.96); }
-    50% { opacity: 0.75; transform: scale(1.04); }
-}
-
-.bp-ignition-pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: bpSparkPulse 2.4s ease-in-out infinite;
-}
+/* Sem animação de combustão no blueprint do ecrã inicial */
 
 .launcher-corner-actions {
     position: fixed;
