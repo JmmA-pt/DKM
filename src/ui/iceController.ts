@@ -84,6 +84,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
   const inputDamperWeight = byId<HTMLInputElement>('input-damper-weight');
   const btnDamperIdeal = byId<HTMLButtonElement>('btn-damper-ideal');
   const selectTurboConfig = byId<HTMLSelectElement>('select-turbo-config');
+  const selectFuelSystem = byId<HTMLSelectElement>('select-fuel-system');
   const selectIntakeType = byId<HTMLSelectElement>('select-intake-type');
   const selectIntakeMaterial = byId<HTMLSelectElement>('select-intake-material');
   const selectRadiatorType = byId<HTMLSelectElement>('select-radiator-type');
@@ -182,6 +183,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
   let saved4tCamshaft = 'DOHC';
   let saved4tValveType = 'Molas';
   let saved4tNumValves = '4';
+  let savedGasFuelSystem = 'Injeção';
   let viewMode: IceViewMode = 'engine';
   let activeTopPopover: 'gearbox' | 'exhaust' | 'electric' | null = null;
   let currentPageIdx = 0;
@@ -269,6 +271,13 @@ export function createIceController(onShowLauncher: () => void): IceController {
         hasMultiTurbo && selectTurboConfig && selectTurboConfig.value === 'Sequencial'
           ? 'Sequencial'
           : 'Paralelo',
+      fuel_system:
+        selectCombustivel &&
+        (selectCombustivel.value === 'Diesel' || selectCombustivel.value === 'Biodiesel')
+          ? 'Injeção'
+          : selectFuelSystem?.value === 'Carburador'
+            ? 'Carburador'
+            : 'Injeção',
       intake_type: selectIntakeType ? selectIntakeType.value : 'Plenum OEM',
       intake_material: selectIntakeMaterial ? selectIntakeMaterial.value : 'Alumínio Fundido',
       radiator_type: selectRadiatorType ? selectRadiatorType.value : 'OEM Alumínio',
@@ -686,6 +695,29 @@ export function createIceController(onShowLauncher: () => void): IceController {
     }
   }
 
+  function syncFuelSystemUI() {
+    if (!selectFuelSystem) return;
+    const t = ICE_I18N[currentLang];
+    const fuel = selectCombustivel?.value || 'Gasolina 95';
+    const isDiesel = fuel === 'Diesel' || fuel === 'Biodiesel';
+    if (isDiesel) {
+      if (!selectFuelSystem.disabled && selectFuelSystem.value) {
+        savedGasFuelSystem = selectFuelSystem.value;
+      }
+      selectFuelSystem.value = 'Injeção';
+      selectFuelSystem.disabled = true;
+      selectFuelSystem.title = t.dieselFuelSystemTitle || '';
+    } else {
+      if (selectFuelSystem.disabled) {
+        selectFuelSystem.disabled = false;
+        selectFuelSystem.value = savedGasFuelSystem === 'Carburador' ? 'Carburador' : 'Injeção';
+      } else if (selectFuelSystem.value) {
+        savedGasFuelSystem = selectFuelSystem.value;
+      }
+      selectFuelSystem.title = '';
+    }
+  }
+
   function setActivePage(pageIdx: number) {
     const clamped = Math.max(0, Math.min(3, pageIdx | 0));
     currentPageIdx = clamped;
@@ -871,6 +903,9 @@ export function createIceController(onShowLauncher: () => void): IceController {
       (t.intakeTypeShort as Record<string, string>)[p.intake_type] || p.intake_type;
     const intMatShort =
       (t.intakeMatShort as Record<string, string>)[p.intake_material] || p.intake_material;
+    const fuelSysKey = p.fuel_system === 'Carburador' ? 'Carburador' : 'Injeção';
+    const fuelSysShort =
+      (t.fuelSystemShort as Record<string, string>)[fuelSysKey] || fuelSysKey;
     const hasRadiator = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(p.admissao);
     const radShort =
       (t.radiatorShort as Record<string, string>)[p.radiator_type] || p.radiator_type;
@@ -883,7 +918,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
       } else if (p.admissao !== 'Atmosférico') {
         pTxt = `+${p.turbo_bar.toFixed(1)} bar`;
       }
-      sumAdmSub.textContent = `${pTxt} · ${intTypeShort} (${intMatShort})${hasRadiator ? ` · ${radShort}` : ''}`;
+      sumAdmSub.textContent = `${pTxt} · ${fuelSysShort} · ${intTypeShort} (${intMatShort})${hasRadiator ? ` · ${radShort}` : ''}`;
     }
     if (sumBuildVal) sumBuildVal.textContent = hybridEnabled ? `${matLabel} · ${batArchShort}` : matLabel;
     if (sumBuildSub) {
@@ -900,6 +935,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
         formato: p.formato,
         admissao: p.admissao,
         turboConfig: p.turbo_config,
+        fuelSystem: p.fuel_system,
         intakeType: p.intake_type,
         intakeMaterial: p.intake_material,
         flywheel: p.flywheel,
@@ -1134,6 +1170,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
     if (inputDamperWeight) inputDamperWeight.setAttribute('aria-label', t.damperWeightAria);
     setTxt('lbl-admissao', t.lblAdmissao);
     setTxt('lbl-turbo-config', t.lblTurboConfig);
+    setTxt('lbl-fuel-system', t.lblFuelSystem);
     setTxt('lbl-intake-type', t.lblIntakeType);
     setTxt('lbl-intake-material', t.lblIntakeMaterial);
     setTxt('lbl-radiator-type', t.lblRadiatorType);
@@ -1183,6 +1220,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
     mapOpts(selectDamper, t.damperOpts as Record<string, string>);
     mapOpts(selectAdmissao, t.admOpts as Record<string, string>);
     mapOpts(selectTurboConfig, t.turboCfgOpts as Record<string, string>);
+    mapOpts(selectFuelSystem, t.fuelSystemOpts as Record<string, string>);
     mapOpts(selectIntakeType, t.intakeTypeOpts as Record<string, string>);
     mapOpts(selectIntakeMaterial, t.intakeMatOpts as Record<string, string>);
     mapOpts(selectRadiatorType, t.radiatorOpts as Record<string, string>);
@@ -1241,6 +1279,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
 
     syncSubsystemUI();
     syncBoostControls(false);
+    syncFuelSystemUI();
     syncCylinderOptionsForFormat();
     if (selectValves) {
       Array.from(selectValves.options).forEach((opt) => {
@@ -1563,7 +1602,6 @@ export function createIceController(onShowLauncher: () => void): IceController {
   bindNumericBounds(inputRpm, 1000, 100000, 7500, 0, false);
 
   [
-    selectCombustivel,
     selectVAngle,
     selectMaterial,
     selectPistonMaterial,
@@ -1580,6 +1618,25 @@ export function createIceController(onShowLauncher: () => void): IceController {
     el?.addEventListener('change', atualizarDados);
   });
 
+  if (selectCombustivel) {
+    const onFuelChange = () => {
+      syncFuelSystemUI();
+      atualizarDados();
+    };
+    selectCombustivel.addEventListener('input', onFuelChange);
+    selectCombustivel.addEventListener('change', onFuelChange);
+  }
+  if (selectFuelSystem) {
+    const onFuelSysChange = () => {
+      if (!selectFuelSystem.disabled && selectFuelSystem.value) {
+        savedGasFuelSystem = selectFuelSystem.value;
+      }
+      atualizarDados();
+    };
+    selectFuelSystem.addEventListener('input', onFuelSysChange);
+    selectFuelSystem.addEventListener('change', onFuelSysChange);
+  }
+
   btnPagePrev?.addEventListener('click', () => setActivePage(currentPageIdx - 1));
   btnPageNext?.addEventListener('click', () => setActivePage(currentPageIdx + 1));
   for (let pi = 0; pi < 4; pi++) {
@@ -1590,6 +1647,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
 
   syncCylinderOptionsForFormat();
   syncBoostControls(false);
+  syncFuelSystemUI();
   syncSubsystemUI();
   syncEnginePowerUI();
   setActivePage(0);
@@ -1709,6 +1767,12 @@ export function createIceController(onShowLauncher: () => void): IceController {
       }
       if (inputRpm && cfg.max_rpm !== undefined) inputRpm.value = String(cfg.max_rpm);
       if (selectCombustivel && cfg.combustivel) selectCombustivel.value = String(cfg.combustivel);
+      if (selectFuelSystem) {
+        const fsVal = cfg.fuel_system === 'Carburador' ? 'Carburador' : 'Injeção';
+        savedGasFuelSystem = fsVal;
+        selectFuelSystem.value = fsVal;
+      }
+      syncFuelSystemUI();
       if (selectVAngle && cfg.v_angle !== undefined) selectVAngle.value = String(cfg.v_angle);
       if (selectMaterial && cfg.material) selectMaterial.value = String(cfg.material);
       if (selectPistonMaterial && cfg.piston_material) {

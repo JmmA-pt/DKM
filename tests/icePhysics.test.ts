@@ -24,6 +24,7 @@ function makeBaseIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
     cilindros: 4,
     admissao: 'Atmosférico',
     turbo_config: 'Paralelo',
+    fuel_system: 'Injeção',
     intake_type: 'Plenum OEM',
     intake_material: 'Alumínio Fundido',
     radiator_type: 'OEM Alumínio',
@@ -248,5 +249,33 @@ describe('icePhysics', () => {
         expect(diffDeg).toBe(360);
       }
     }
+  });
+
+  it('models carburetor vs fuel injection behavior and Diesel injection enforcement', () => {
+    const efi = computeIceDyno(makeBaseIceConfig({ fuel_system: 'Injeção' }));
+    const carb = computeIceDyno(makeBaseIceConfig({ fuel_system: 'Carburador' }));
+    const omitted = computeIceDyno(makeBaseIceConfig({ fuel_system: undefined }));
+
+    expect(omitted.peakPowerKw).toBe(efi.peakPowerKw);
+    expect(omitted.peakTorqueNm).toBe(efi.peakTorqueNm);
+    expect(carb.peakPowerKw).toBeLessThan(efi.peakPowerKw);
+    expect(carb.peakTorqueNm).toBeLessThan(efi.peakTorqueNm);
+
+    // Diesel ignores carburetor setting and stays on injection limits
+    const dieselEfi = computeIceDyno(
+      makeBaseIceConfig({ combustivel: 'Diesel', fuel_system: 'Injeção' })
+    );
+    const dieselCarb = computeIceDyno(
+      makeBaseIceConfig({ combustivel: 'Diesel', fuel_system: 'Carburador' })
+    );
+    expect(dieselCarb.peakPowerKw).toBe(dieselEfi.peakPowerKw);
+    expect(dieselCarb.peakTorqueNm).toBe(dieselEfi.peakTorqueNm);
+
+    const efiLimits = evaluateIceLimits(makeBaseIceConfig({ fuel_system: 'Injeção' }), ICE_I18N.en);
+    const carbLimits = evaluateIceLimits(
+      makeBaseIceConfig({ fuel_system: 'Carburador' }),
+      ICE_I18N.en
+    );
+    expect(carbLimits.limiteCr).toBeLessThan(efiLimits.limiteCr);
   });
 });

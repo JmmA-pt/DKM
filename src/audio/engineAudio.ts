@@ -348,6 +348,7 @@ class EngineAudioSynthesizer {
     const isWankel = fmt === 'WANKEL';
     const is2T = !isWankel && String(p.ciclo || '4T').toUpperCase() === '2T';
     const isDiesel = p.combustivel === 'Diesel' || p.combustivel === 'Biodiesel';
+    const isCarb = !isDiesel && p.fuel_system === 'Carburador';
     const adm = String(p.admissao || 'Atmosférico');
     const turboB = Math.max(0, Number(p.turbo_bar) || 0);
     const scB = Math.max(0, Number(p.sc_bar) || 0);
@@ -410,6 +411,13 @@ class EngineAudioSynthesizer {
       this.nodes.oscMainG.gain.value = 0.48;
       harmRatio = 2.5;
       harmAmt = 0.3;
+    }
+    if (isCarb) {
+      subAmt = Math.min(0.55, subAmt + 0.045);
+      if (!isWankel && rpm < 1650) {
+        lfoHz = Math.max(7.5, lfoHz);
+        lfoAmt = Math.max(lfoAmt, 0.055 * (1.0 - Math.max(0, rpm - 850) / 800));
+      }
     }
 
     this.ramp(this.nodes.oscMain.frequency, f0, 0.018);
@@ -512,7 +520,7 @@ class EngineAudioSynthesizer {
         // Ignore AudioParam error
       }
     } else if (
-      exh === 'Straight Pipe' &&
+      (exh === 'Straight Pipe' || isCarb) &&
       thr < 0.05 &&
       rpm > maxR * 0.35 &&
       this.prevThr > 0.45 &&

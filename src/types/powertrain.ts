@@ -27,6 +27,7 @@ export interface IceConfig {
   cilindros: number;
   admissao: string;
   turbo_config: string;
+  fuel_system?: string;
   intake_type: string;
   intake_material: string;
   radiator_type: string;

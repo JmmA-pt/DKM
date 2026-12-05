@@ -28,6 +28,7 @@ export interface IceViewerConfig {
   valveType: string;
   numValvulas: number;
   turboConfig: string;
+  fuelSystem?: string;
   intakeType: string;
   intakeMaterial: string;
   flywheel: string;
@@ -88,6 +89,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     valveType: 'Molas',
     numValvulas: 4,
     turboConfig: 'Paralelo',
+    fuelSystem: 'Injeção',
     intakeType: 'Plenum OEM',
     intakeMaterial: 'Alumínio Fundido',
     flywheel: 'Monomassa Aço',
@@ -1283,6 +1285,24 @@ buildStandaloneBatteryScene() {
     this.baseDist = 3.8;
 }
 
+addCarburetorUnit(x: number, y: number, z: number, scale = 1.0, rotX = 0) {
+    const s = Math.max(0.55, Math.min(1.45, scale));
+    const C_ZINC  = [0.64, 0.66, 0.69, 1.0];
+    const C_BOWL  = [0.76, 0.72, 0.56, 1.0];
+    const C_BRASS = [0.84, 0.65, 0.24, 1.0];
+    const C_DARK  = [0.16, 0.18, 0.22, 1.0];
+    // Venturi throat barrel + flange
+    this.addPart(this.staticOpaque, 'cyl', this.matTRS(x, y, z, rotX, 0, 0, 0.068 * s, 0.16 * s, 0.068 * s), C_ZINC, [0.58, 44]);
+    this.addPart(this.staticOpaque, 'box', this.matTRS(x, y - 0.05 * s, z, rotX, 0, 0, 0.16 * s, 0.036 * s, 0.16 * s), C_ZINC, [0.52, 36]);
+    // Float bowl chamber (cuba) + brass sight plug
+    this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(x, y - 0.01 * s, z + 0.088 * s, rotX, 0, 0, 0.13 * s, 0.12 * s, 0.095 * s), C_BOWL, [0.62, 46]);
+    this.addPart(this.staticOpaque, 'hex', this.matTRS(x, y - 0.02 * s, z + 0.142 * s, rotX + Math.PI * 0.5, 0, 0, 0.022 * s, 0.022 * s, 0.022 * s), C_BRASS, [0.80, 62]);
+    // Air horn / choke collar on top + brass throttle linkage lever
+    this.addPart(this.staticOpaque, 'torus', this.matTRS(x, y + 0.085 * s, z, rotX + Math.PI * 0.5, 0, 0, 0.062 * s, 0.062 * s, 0.062 * s), C_ZINC, [0.78, 60]);
+    this.addPart(this.staticOpaque, 'cyl', this.matTRS(x + 0.078 * s, y - 0.02 * s, z, rotX, 0, Math.PI * 0.5, 0.016 * s, 0.06 * s, 0.016 * s), C_BRASS, [0.78, 60]);
+    this.addPart(this.staticOpaque, 'cyl', this.matTRS(x, y + 0.02 * s, z, rotX, 0, 0, 0.054 * s, 0.02 * s, 0.054 * s), C_DARK, [0.22, 16]);
+}
+
 addSequentialCrossover(pA: Vec3, pB: Vec3, dropY = -0.14, rad = 0.052) {
     const mx = (pA[0] + pB[0]) * 0.5;
     const my = (pA[1] + pB[1]) * 0.5 + dropY;
@@ -1675,6 +1695,7 @@ rebuildScene() {
     const intMat = this.config.intakeMaterial || 'Alumínio Fundido';
     const intApp = this.getIntakeAppearance(intMat);
     const isDiesel = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
+    const isCarb = !isDiesel && this.config.fuelSystem === 'Carburador';
     const vAngOpt = this.config.vAngle === '90' ? '90' : '60';
     const matOpt = this.config.material || 'Alumínio';
     const pMatOpt = this.config.pistonMaterial || 'Alumínio';
@@ -1977,8 +1998,13 @@ rebuildScene() {
                 [cx, portY + 0.11, intZ * 0.84],
                 [cx, portY + 0.02, intZ]
             ], 0.072 * boreScale, C_RUNNER, intApp.rSpec);
-            // Injetor de combustível
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, portY + 0.16, blockZ * 0.58, -0.45, 0, 0, 0.028, 0.14, 0.028), C_BOLT, [0.6, 48]);
+            if (isCarb) {
+                // Corpo do carburador & cuba no coletor de admissão
+                this.addCarburetorUnit(cx, portY + 0.14, blockZ * 0.56, 0.92 * boreScale, -0.35);
+            } else {
+                // Injetor de combustível
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, portY + 0.16, blockZ * 0.58, -0.45, 0, 0, 0.028, 0.14, 0.028), C_BOLT, [0.6, 48]);
+            }
             // Escape com flange
             this.addPart(this.staticOpaque, 'box', this.matTRS(cx, portY, -blockZ * 0.50, 0, 0, 0, 0.16, 0.14, 0.05), C_EXHAUST, [0.45, 32]);
             this.addPipe(this.staticOpaque, [
@@ -1987,8 +2013,13 @@ rebuildScene() {
                 [cx, portY - 0.42, exhZ]
             ], 0.068 * boreScale, C_EXHAUST, [0.4, 28]);
         }
-        // Rampa de injeção (Fuel rail)
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY + 0.23, blockZ * 0.62, 0, 0, Math.PI * 0.5, 0.042, halfLenX * 1.85, 0.042), C_RAIL, [0.65, 52]);
+        if (isCarb) {
+            // Linha de combustível em latão + tirante de sincronização dos carburadores
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY + 0.21, blockZ * 0.65, 0, 0, Math.PI * 0.5, 0.018, halfLenX * 1.85, 0.018), C_BRASS, [0.80, 62]);
+        } else {
+            // Rampa de injeção (Fuel rail)
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY + 0.23, blockZ * 0.62, 0, 0, Math.PI * 0.5, 0.042, halfLenX * 1.85, 0.042), C_RAIL, [0.65, 52]);
+        }
         // Coletor de escape + cone de união + tubo de saída
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY - 0.44, exhZ, 0, 0, Math.PI * 0.5, 0.115, halfLenX * 1.92, 0.115), C_EXHAUST, [0.4, 28]);
         this.addPart(this.staticOpaque, 'cone', this.matTRS(halfLenX * 0.96, portY - 0.44, exhZ, 0, 0, -Math.PI * 0.5, 0.145, 0.18, 0.145), C_EXHAUST, [0.48, 36]);
@@ -2249,8 +2280,16 @@ rebuildScene() {
                 [c.x, intTopY, 0]
             ], 0.064 * boreScale, C_RUNNER, intApp.rSpec);
         }
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.52 + 0.08, -deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.52 + 0.08,  deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+        if (isCarb) {
+            for (const c of cylSpecs) {
+                this.addCarburetorUnit(c.x, bankH * 0.56 + 0.08, c.bank * (deckDist * 0.72), 0.86 * boreScale, 0);
+            }
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.56 + 0.10, -deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.018, plenumW * 0.94, 0.018), C_BRASS, [0.80, 62]);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.56 + 0.10,  deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.018, plenumW * 0.94, 0.018), C_BRASS, [0.80, 62]);
+        } else {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.52 + 0.08, -deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, bankH * 0.52 + 0.08,  deckDist * 0.78, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+        }
 
         if (adm === 'Atmosférico') {
             this.addValleyIntakeAssembly({ halfLenX, topY: intTopY + 0.12, plenumW, cylSpecs, isBoosted: false, intType, app: intApp, boreScale });
@@ -2508,9 +2547,20 @@ rebuildScene() {
             }
             this.addPipe(this.staticOpaque, [[c.x, valleyY, 0], [c.x, portY, portZ]], 0.064 * boreScale, C_RUNNER, intApp.rSpec);
         }
-        // Rampas de injeção no vale central
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, valleyY + 0.06, -0.32, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, valleyY + 0.06,  0.32, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+        if (isCarb) {
+            // Carburadores & linha de latão no vale central
+            const carbCount = Math.max(1, Math.min(4, Math.round(cylSpecs.length / 2)));
+            const carbSpan = plenumW * 0.65;
+            for (let ci = 0; ci < carbCount; ci++) {
+                const cxCarb = carbCount === 1 ? 0 : -carbSpan * 0.5 + (ci / (carbCount - 1)) * carbSpan;
+                this.addCarburetorUnit(cxCarb, valleyY + 0.08, 0, 0.95 * boreScale, 0);
+            }
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, valleyY + 0.12, 0.14, 0, 0, Math.PI * 0.5, 0.018, plenumW * 0.88, 0.018), C_BRASS, [0.80, 62]);
+        } else {
+            // Rampas de injeção no vale central
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, valleyY + 0.06, -0.32, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, valleyY + 0.06,  0.32, 0, 0, Math.PI * 0.5, 0.036, plenumW * 0.94, 0.036), C_RAIL, [0.65, 52]);
+        }
 
         if (adm === 'Atmosférico') {
             this.addValleyIntakeAssembly({ halfLenX, topY: valleyY + 0.14, plenumW, cylSpecs, isBoosted: false, intType, app: intApp, boreScale });
@@ -2681,10 +2731,18 @@ rebuildScene() {
             rotorRunnersX.push(rx);
             this.addPipe(this.staticOpaque, [[rx, -0.35 * rotorR, -0.98 * rotorR], [rx, exhY, exhZ]], 0.088 * wScale, C_EXHAUST, [0.4, 28]);
             this.addPipe(this.staticOpaque, [[rx, 0.48 * rotorR, -0.96 * rotorR], [rx, 1.15 * rotorR, -0.82 * rotorR], [rx, intY, intZ]], 0.082 * wScale, C_RUNNER, intApp.rSpec);
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(rx, 0.95 * rotorR, -0.58 * rotorR, -0.45, 0, 0, 0.030, 0.14, 0.030), C_BOLT, [0.6, 48]);
+            if (isCarb) {
+                this.addCarburetorUnit(rx, 1.02 * rotorR, -0.58 * rotorR, 0.94 * wScale, -0.38);
+            } else {
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(rx, 0.95 * rotorR, -0.58 * rotorR, -0.45, 0, 0, 0.030, 0.14, 0.030), C_BOLT, [0.6, 48]);
+            }
         }
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, exhY, exhZ, 0, 0, Math.PI * 0.5, 0.12, plenW, 0.12), C_EXHAUST, [0.4, 28]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 1.04 * rotorR, -0.54 * rotorR, 0, 0, Math.PI * 0.5, 0.040, plenW, 0.040), C_RAIL, [0.65, 52]);
+        if (isCarb) {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 1.06 * rotorR, -0.48 * rotorR, 0, 0, Math.PI * 0.5, 0.018, plenW, 0.018), C_BRASS, [0.80, 62]);
+        } else {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 1.04 * rotorR, -0.54 * rotorR, 0, 0, Math.PI * 0.5, 0.040, plenW, 0.040), C_RAIL, [0.65, 52]);
+        }
         this.addPipe(this.staticOpaque, [[halfLenX * 0.88, exhY, exhZ], [halfLenX + 0.42, exhY - 0.12, exhZ]], 0.105, C_EXHAUST, [0.4, 28]);
         exhaustAnchors = [[halfLenX + 0.42, exhY - 0.12, exhZ]];
 

@@ -261,6 +261,16 @@ export function computeIceDyno(
   const pInt = intTypeMap[params.intake_type] || intTypeMap['Plenum OEM'];
   const pIMat = intMatMap[params.intake_material] || intMatMap['Alumínio Fundido'];
   const isDiesel = params.combustivel === 'Diesel' || params.combustivel === 'Biodiesel';
+  const isCarburetor = !isDiesel && params.fuel_system === 'Carburador';
+  const isBoostedAdm = admKey !== 'Atmosférico';
+  const pFuelSys = isCarburetor
+    ? {
+        tq: isBoostedAdm ? 0.94 : 0.965,
+        hp: isBoostedAdm ? 0.95 : 0.975,
+        lowEnd: -0.025,
+        topEnd: -0.015,
+      }
+    : { tq: 1.0, hp: 1.0, lowEnd: 0.0, topEnd: 0.0 };
   const isWankel = params.formato === 'WANKEL';
   const effCiclo = isWankel ? '4T' : params.ciclo === '2T' ? '2T' : '4T';
   const is2T = !isWankel && effCiclo === '2T';
@@ -517,6 +527,7 @@ export function computeIceDyno(
     dmpStats.wTq *
     pInt.tq *
     pIMat.tq *
+    pFuelSys.tq *
     pGb.tq *
     pCl.tq *
     pExh.tq *
@@ -539,6 +550,7 @@ export function computeIceDyno(
     (dmpStats.wHp / dmpStats.wTq) *
     (pInt.hp / pInt.tq) *
     (pIMat.hp / pIMat.tq) *
+    (pFuelSys.hp / pFuelSys.tq) *
     (pGb.hp / pGb.tq) *
     gbSpdHp *
     (pCl.hp / pCl.tq) *
@@ -583,8 +595,9 @@ export function computeIceDyno(
     (!isWankel && !is2T && effValveType === 'VVT' ? 0.05 : 0.0) +
     (isFreevalve ? 0.06 : 0.0) +
     (!isWankel && !is2T && nVal === 2 ? 0.04 : 0.0) +
-    pInt.lowEnd;
-  const topFallScale = Math.max(0.6, 1.0 - pInt.topEnd * 2.5);
+    pInt.lowEnd +
+    pFuelSys.lowEnd;
+  const topFallScale = Math.max(0.6, 1.0 - (pInt.topEnd + pFuelSys.topEnd) * 2.5);
 
   let rpmChoke = 12000.0;
   if (isWankel) rpmChoke = 14500.0;
@@ -837,11 +850,14 @@ export function evaluateIceLimits(
     'Cobre / Latão': 0.4,
     'Água-Ar (Charge Cooler)': 1.2,
   };
+  const isDiesel = payload.combustivel === 'Diesel' || payload.combustivel === 'Biodiesel';
+  const isCarb = !isDiesel && payload.fuel_system === 'Carburador';
+  const carbCrPenalty = isCarb ? 0.5 : 0.0;
   const hasRad = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(payload.admissao);
   const radCrTol = hasRad ? radCrTolMap[payload.radiator_type] || 0.0 : 0.0;
   const baseCrLim =
     crLimMap[payload.combustivel] !== undefined ? crLimMap[payload.combustivel] : 12.5;
-  const limiteCr = baseCrLim + (PIS_CR_TOL[payload.piston_material] || 0.0) + radCrTol;
+  const limiteCr = baseCrLim + (PIS_CR_TOL[payload.piston_material] || 0.0) + radCrTol - carbCrPenalty;
   if (payload.compression_ratio > limiteCr) {
     motivos.push(t.warnCr(Number(limiteCr.toFixed(1))));
   }
