@@ -253,6 +253,8 @@ export function createIceController(onShowLauncher: () => void): IceController {
     const rawDamperWeight = inputDamperWeight ? parseFloat(inputDamperWeight.value) : 3.2;
     const adm = selectAdmissao?.value || 'Atmosférico';
     const hasMultiTurbo = adm === 'Biturbo' || adm === 'Quad Turbo';
+    const isTwincharge = adm === 'Twincharge';
+    const hasBoostLayout = hasMultiTurbo || isTwincharge;
     const fmtVal = selectFormato?.value || 'I';
     const isWankelFmt = fmtVal === 'WANKEL';
     const cicloVal = isWankelFmt ? '4T' : selectCiclo?.value === '2T' ? '2T' : '4T';
@@ -268,9 +270,11 @@ export function createIceController(onShowLauncher: () => void): IceController {
       cilindros: parseInt(selectCilindros?.value ?? '4', 10) || 4,
       admissao: adm,
       turbo_config:
-        hasMultiTurbo && selectTurboConfig && selectTurboConfig.value === 'Sequencial'
-          ? 'Sequencial'
-          : 'Paralelo',
+        isTwincharge && selectTurboConfig?.value === 'Compound'
+          ? 'Compound'
+          : hasBoostLayout && selectTurboConfig?.value === 'Sequencial'
+            ? 'Sequencial'
+            : 'Paralelo',
       fuel_system:
         selectCombustivel &&
         (selectCombustivel.value === 'Diesel' || selectCombustivel.value === 'Biodiesel')
@@ -669,10 +673,26 @@ export function createIceController(onShowLauncher: () => void): IceController {
     const adm = selectAdmissao.value || 'Atmosférico';
     const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(adm);
     const hasMultiTurbo = adm === 'Biturbo' || adm === 'Quad Turbo';
+    const isTwincharge = adm === 'Twincharge';
+    const hasBoostLayout = hasMultiTurbo || isTwincharge;
     const hasSc = ['Supercompressor', 'Twincharge'].includes(adm);
     const defs = DEFAULT_BOOST_BY_ADM[adm] || DEFAULT_BOOST_BY_ADM.Atmosférico;
     const t = ICE_I18N[currentLang];
-    if (selectTurboConfig) selectTurboConfig.disabled = !hasMultiTurbo;
+    if (selectTurboConfig) {
+      const compOpt = Array.from(selectTurboConfig.options).find((o) => o.value === 'Compound');
+      if (compOpt) {
+        compOpt.hidden = !isTwincharge;
+        compOpt.disabled = !isTwincharge;
+      }
+      if (!isTwincharge && selectTurboConfig.value === 'Compound') {
+        selectTurboConfig.value = 'Paralelo';
+      }
+      selectTurboConfig.disabled = !hasBoostLayout;
+    }
+    const lblTurboCfg = byId('lbl-turbo-config');
+    if (lblTurboCfg) {
+      lblTurboCfg.textContent = isTwincharge ? t.lblTwinchargeConfig : t.lblTurboConfig;
+    }
     if (selectRadiatorType) {
       selectRadiatorType.disabled = !hasTurbo;
       selectRadiatorType.title = !hasTurbo ? t.radiatorLockedTitle || '' : '';
@@ -838,9 +858,10 @@ export function createIceController(onShowLauncher: () => void): IceController {
     const admDict = t.admOpts as Record<string, string>;
     const turboCfgDict = t.turboCfgOpts as Record<string, string>;
     const admLabel = admDict[p.admissao] || p.admissao;
-    const hasMultiTurbo = p.admissao === 'Biturbo' || p.admissao === 'Quad Turbo';
+    const hasBoostLayout =
+      p.admissao === 'Biturbo' || p.admissao === 'Quad Turbo' || p.admissao === 'Twincharge';
     const turboCfgLabel = turboCfgDict[p.turbo_config] || p.turbo_config;
-    const fullAdmLabel = hasMultiTurbo ? `${admLabel} · ${turboCfgLabel}` : admLabel;
+    const fullAdmLabel = hasBoostLayout ? `${admLabel} · ${turboCfgLabel}` : admLabel;
     const isWankel = p.formato === 'WANKEL';
     const fmtDisplay = isWankel
       ? `WANKEL ${p.cilindros}R`
@@ -1169,7 +1190,10 @@ export function createIceController(onShowLauncher: () => void): IceController {
     setTxt('lbl-damper-weight', t.lblDamperWeight);
     if (inputDamperWeight) inputDamperWeight.setAttribute('aria-label', t.damperWeightAria);
     setTxt('lbl-admissao', t.lblAdmissao);
-    setTxt('lbl-turbo-config', t.lblTurboConfig);
+    setTxt(
+      'lbl-turbo-config',
+      selectAdmissao?.value === 'Twincharge' ? t.lblTwinchargeConfig : t.lblTurboConfig
+    );
     setTxt('lbl-fuel-system', t.lblFuelSystem);
     setTxt('lbl-intake-type', t.lblIntakeType);
     setTxt('lbl-intake-material', t.lblIntakeMaterial);
@@ -1780,8 +1804,13 @@ export function createIceController(onShowLauncher: () => void): IceController {
       }
 
       if (selectAdmissao && cfg.admissao) selectAdmissao.value = String(cfg.admissao);
+      syncBoostControls(false);
       if (selectTurboConfig && cfg.turbo_config) {
-        selectTurboConfig.value = String(cfg.turbo_config);
+        const cfgStr = String(cfg.turbo_config);
+        const hasOpt = Array.from(selectTurboConfig.options).some(
+          (o) => o.value === cfgStr && !o.disabled
+        );
+        if (hasOpt) selectTurboConfig.value = cfgStr;
       }
       if (selectIntakeType && cfg.intake_type) selectIntakeType.value = String(cfg.intake_type);
       if (selectIntakeMaterial && cfg.intake_material) {
@@ -1790,7 +1819,6 @@ export function createIceController(onShowLauncher: () => void): IceController {
       if (selectRadiatorType && cfg.radiator_type) {
         selectRadiatorType.value = String(cfg.radiator_type);
       }
-      syncBoostControls(false);
       if (inputTurboBoost && !inputTurboBoost.disabled && cfg.turbo_bar !== undefined) {
         inputTurboBoost.value = Number(cfg.turbo_bar).toFixed(1);
       }

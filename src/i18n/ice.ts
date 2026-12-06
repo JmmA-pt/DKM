@@ -180,6 +180,7 @@ export const ICE_I18N = {
         damperStatusHeavy: 'acima do ideal',
         lblAdmissao: 'TIPO DE ADMISSÃO',
         lblTurboConfig: 'MULTI-TURBO',
+        lblTwinchargeConfig: 'CONFIG. TWINCHARGE',
         lblFuelSystem: 'ALIMENTAÇÃO',
         lblIntakeType: 'TIPO DE INTAKE',
         lblIntakeMaterial: 'MATERIAL DA INTAKE',
@@ -345,7 +346,7 @@ export const ICE_I18N = {
             'Polia Sólida': 'Sem Damper'
         },
         admOpts: { 'Atmosférico': 'Atmosférico', 'Turbo': 'Turbo', 'Supercompressor': 'Supercompressor', 'Biturbo': 'Biturbo', 'Quad Turbo': 'Quad Turbo', 'Twincharge': 'Twincharge' },
-        turboCfgOpts: { 'Paralelo': 'Paralelo', 'Sequencial': 'Sequencial' },
+        turboCfgOpts: { 'Paralelo': 'Paralelo', 'Sequencial': 'Sequencial', 'Compound': 'Compound (Série)' },
         fuelSystemOpts: { 'Injeção': 'Injeção', 'Carburador': 'Carburador' },
         fuelSystemShort: { 'Injeção': 'Injeção', 'Carburador': 'Carburador' },
         dieselFuelSystemTitle: 'Motores Diesel utilizam sistema de injeção',
@@ -595,6 +596,7 @@ export const ICE_I18N = {
         damperStatusHeavy: 'heavier than ideal',
         lblAdmissao: 'INDUCTION',
         lblTurboConfig: 'TURBO LAYOUT',
+        lblTwinchargeConfig: 'TWINCHARGE LAYOUT',
         lblFuelSystem: 'FUEL SYSTEM',
         lblIntakeType: 'INTAKE TYPE',
         lblIntakeMaterial: 'INTAKE MATERIAL',
@@ -760,7 +762,7 @@ export const ICE_I18N = {
             'Polia Sólida': 'No Damper'
         },
         admOpts: { 'Atmosférico': 'Nat. Aspirated', 'Turbo': 'Turbocharged', 'Supercompressor': 'Supercharged', 'Biturbo': 'Twin-Turbo', 'Quad Turbo': 'Quad-Turbo', 'Twincharge': 'Twincharged' },
-        turboCfgOpts: { 'Paralelo': 'Parallel', 'Sequencial': 'Sequential' },
+        turboCfgOpts: { 'Paralelo': 'Parallel', 'Sequencial': 'Sequential', 'Compound': 'Compound (Series)' },
         fuelSystemOpts: { 'Injeção': 'Injector', 'Carburador': 'Carburetor' },
         fuelSystemShort: { 'Injeção': 'Injector', 'Carburador': 'Carburetor' },
         dieselFuelSystemTitle: 'Diesel engines require fuel injection',

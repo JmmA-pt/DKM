@@ -278,4 +278,46 @@ describe('icePhysics', () => {
     );
     expect(carbLimits.limiteCr).toBeLessThan(efiLimits.limiteCr);
   });
+
+  it('models Twincharge Parallel, Sequential, and Compound layouts', () => {
+    const parallel = computeIceDyno(
+      makeBaseIceConfig({
+        admissao: 'Twincharge',
+        turbo_config: 'Paralelo',
+        turbo_bar: 1.5,
+        sc_bar: 0.8,
+      })
+    );
+    const sequential = computeIceDyno(
+      makeBaseIceConfig({
+        admissao: 'Twincharge',
+        turbo_config: 'Sequencial',
+        turbo_bar: 1.5,
+        sc_bar: 0.8,
+      })
+    );
+    const compound = computeIceDyno(
+      makeBaseIceConfig({
+        admissao: 'Twincharge',
+        turbo_config: 'Compound',
+        turbo_bar: 1.5,
+        sc_bar: 0.8,
+      })
+    );
+
+    expect(compound.peakTorqueNm).toBeGreaterThan(parallel.peakTorqueNm);
+    expect(compound.peakPowerKw).toBeGreaterThan(parallel.peakPowerKw);
+    expect(sequential.peakPowerKw).toBeGreaterThanOrEqual(parallel.peakPowerKw);
+
+    // Compound charge temperature slightly tightens CR knock limit compared to parallel
+    const parLim = evaluateIceLimits(
+      makeBaseIceConfig({ admissao: 'Twincharge', turbo_config: 'Paralelo', turbo_bar: 1.5, sc_bar: 0.8 }),
+      ICE_I18N.en
+    );
+    const cmpLim = evaluateIceLimits(
+      makeBaseIceConfig({ admissao: 'Twincharge', turbo_config: 'Compound', turbo_bar: 1.5, sc_bar: 0.8 }),
+      ICE_I18N.en
+    );
+    expect(cmpLim.limiteCr).toBeLessThan(parLim.limiteCr);
+  });
 });

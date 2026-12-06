@@ -228,8 +228,14 @@ export function computeIceDyno(
   const turboBar = Math.max(0, Math.min(100, Number(params.turbo_bar) || 0));
   const scBar = Math.max(0, Math.min(100, Number(params.sc_bar) || 0));
   const hasMultiTurbo = admKey === 'Biturbo' || admKey === 'Quad Turbo';
+  const isTwincharge = admKey === 'Twincharge';
+  const hasBoostLayout = hasMultiTurbo || isTwincharge;
   const turboCfg =
-    hasMultiTurbo && params.turbo_config === 'Sequencial' ? 'Sequencial' : 'Paralelo';
+    isTwincharge && params.turbo_config === 'Compound'
+      ? 'Compound'
+      : hasBoostLayout && params.turbo_config === 'Sequencial'
+        ? 'Sequencial'
+        : 'Paralelo';
   const tcfgTq = hasMultiTurbo && turboCfg === 'Sequencial' ? 1.025 : 1.0;
   const tcfgHp = hasMultiTurbo && turboCfg === 'Sequencial' ? 0.985 : 1.0;
   const boostDensity = (b: number) => b / (1.0 + 0.042 * b);
@@ -252,9 +258,19 @@ export function computeIceDyno(
     admMb = 1.0 + bd * 0.45;
     admMp = 1.0 + bd * 0.445;
   } else if (admKey === 'Twincharge') {
-    const effB = boostDensity(turboBar) + 0.7 * boostDensity(scBar);
-    admMb = 1.0 + effB * 0.47;
-    admMp = 1.0 + effB * 0.455;
+    if (turboCfg === 'Compound') {
+      const compB = boostDensity(turboBar + scBar + 0.35 * turboBar * scBar);
+      admMb = 1.0 + compB * 0.5;
+      admMp = 1.0 + compB * 0.485;
+    } else if (turboCfg === 'Sequencial') {
+      const effB = boostDensity(turboBar) + 0.72 * boostDensity(scBar);
+      admMb = 1.0 + effB * 0.455;
+      admMp = 1.0 + effB * 0.475;
+    } else {
+      const effB = boostDensity(turboBar) + 0.7 * boostDensity(scBar);
+      admMb = 1.0 + effB * 0.47;
+      admMp = 1.0 + effB * 0.455;
+    }
   }
 
   const perfilComb = fatoresComb[params.combustivel] || fatoresComb['Gasolina 95'];
@@ -695,10 +711,23 @@ export function computeIceDyno(
         0.17 * rise -
         Math.max(0, u - (isDiesel ? 0.6 : 0.72)) * (isDiesel ? 0.72 : 0.5) * topFallScale;
     } else {
-      tShape =
-        (pHyb.noLag ? 0.94 : 0.86) +
-        (pHyb.noLag ? 0.06 : 0.14) * smoothstep(0.16, 0.54, u) -
-        Math.max(0, u - (isDiesel ? 0.7 : 0.84)) * (isDiesel ? 0.6 : 0.38) * topFallScale;
+      if (turboCfg === 'Compound') {
+        tShape =
+          (pHyb.noLag ? 0.94 : 0.89) +
+          (pHyb.noLag ? 0.06 : 0.14) * smoothstep(0.22, 0.62, u) -
+          Math.max(0, u - (isDiesel ? 0.68 : 0.82)) * (isDiesel ? 0.64 : 0.42) * topFallScale;
+      } else if (turboCfg === 'Sequencial') {
+        const handoff = smoothstep(0.24, 0.54, u);
+        tShape =
+          (pHyb.noLag ? 0.95 : 0.9) +
+          (pHyb.noLag ? 0.05 : 0.1) * handoff -
+          Math.max(0, u - (isDiesel ? 0.72 : 0.86)) * (isDiesel ? 0.56 : 0.33) * topFallScale;
+      } else {
+        tShape =
+          (pHyb.noLag ? 0.94 : 0.86) +
+          (pHyb.noLag ? 0.06 : 0.14) * smoothstep(0.16, 0.54, u) -
+          Math.max(0, u - (isDiesel ? 0.7 : 0.84)) * (isDiesel ? 0.6 : 0.38) * topFallScale;
+      }
     }
 
     tShape = Math.max(0.25, tShape);
@@ -852,12 +881,20 @@ export function evaluateIceLimits(
   };
   const isDiesel = payload.combustivel === 'Diesel' || payload.combustivel === 'Biodiesel';
   const isCarb = !isDiesel && payload.fuel_system === 'Carburador';
+  const isTwinCompound =
+    payload.admissao === 'Twincharge' && payload.turbo_config === 'Compound';
   const carbCrPenalty = isCarb ? 0.5 : 0.0;
+  const compoundCrPenalty = isTwinCompound ? 0.5 : 0.0;
   const hasRad = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(payload.admissao);
   const radCrTol = hasRad ? radCrTolMap[payload.radiator_type] || 0.0 : 0.0;
   const baseCrLim =
     crLimMap[payload.combustivel] !== undefined ? crLimMap[payload.combustivel] : 12.5;
-  const limiteCr = baseCrLim + (PIS_CR_TOL[payload.piston_material] || 0.0) + radCrTol - carbCrPenalty;
+  const limiteCr =
+    baseCrLim +
+    (PIS_CR_TOL[payload.piston_material] || 0.0) +
+    radCrTol -
+    carbCrPenalty -
+    compoundCrPenalty;
   if (payload.compression_ratio > limiteCr) {
     motivos.push(t.warnCr(Number(limiteCr.toFixed(1))));
   }

@@ -1303,6 +1303,195 @@ addCarburetorUnit(x: number, y: number, z: number, scale = 1.0, rotX = 0) {
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(x, y + 0.02 * s, z, rotX, 0, 0, 0.054 * s, 0.02 * s, 0.054 * s), C_DARK, [0.22, 16]);
 }
 
+addTwinchargeChargePiping(opts: {
+    icOut: Vec3;
+    scY: number;
+    scZ: number;
+    scFeedX: number;
+    plenumEntry: Vec3;
+    halfLenX: number;
+    routeZ: number;
+    turboCfg: string;
+    C_PIPE: Color4;
+}) {
+    const { icOut, scY, scZ, scFeedX, plenumEntry, halfLenX, routeZ, turboCfg, C_PIPE } = opts;
+    const rearElbowX = halfLenX + 0.30;
+
+    if (turboCfg === 'Compound') {
+        // Série Compound: Turbo -> Intercooler -> Entrada traseira do Supercompressor -> Ponte para o Coletor
+        this.addPipe(
+            this.staticOpaque,
+            [
+                icOut,
+                [icOut[0] + 0.24, icOut[1] + 0.08, routeZ],
+                [-halfLenX * 0.42, scY - 0.04, routeZ],
+                [rearElbowX - 0.04, scY, routeZ],
+                [rearElbowX, scY, scZ],
+                [scFeedX, scY, scZ]
+            ],
+            0.076,
+            C_PIPE,
+            [0.62, 52],
+            [0, 2, 4]
+        );
+        this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(scFeedX + 0.03, scY, scZ, 0, 0, Math.PI * 0.5, 0.105, 0.09, 0.105),
+            [0.80, 0.42, 0.20, 1.0],
+            [0.72, 56]
+        );
+        return;
+    }
+
+    if (turboCfg === 'Sequencial') {
+        // Sequencial: Válvula desviadora montada à entrada do coletor (bypass dourado direto + linha prata ao SC)
+        const divPos: Vec3 = [
+            plenumEntry[0] - 0.28,
+            plenumEntry[1] + 0.08,
+            Math.max(plenumEntry[2] + 0.04, icOut[2])
+        ];
+        this.addPipe(
+            this.staticOpaque,
+            [icOut, [icOut[0] + 0.22, icOut[1] + 0.05, divPos[2]], divPos],
+            0.076,
+            C_PIPE,
+            [0.62, 52],
+            [0, 1]
+        );
+        // Corpo da válvula desviadora + atuador superior dourado
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(divPos[0], divPos[1], divPos[2], 0, 0, 0, 0.19, 0.18, 0.19), [0.22, 0.25, 0.30, 1.0], [0.55, 40]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(divPos[0], divPos[1] + 0.12, divPos[2], 0, 0, 0, 0.092, 0.13, 0.092), [0.80, 0.62, 0.24, 1.0], [0.74, 58]);
+        // Bypass direto para a entrada do coletor
+        this.addPipe(
+            this.staticOpaque,
+            [divPos, [plenumEntry[0] - 0.10, plenumEntry[1] + 0.02, plenumEntry[2]], plenumEntry],
+            0.068,
+            [0.76, 0.54, 0.22, 1.0],
+            [0.64, 50],
+            [1]
+        );
+        // Linha secundária que contorna o exterior (routeZ) até à traseira do supercompressor
+        this.addPipe(
+            this.staticOpaque,
+            [
+                divPos,
+                [divPos[0] + 0.26, scY + 0.02, routeZ],
+                [rearElbowX - 0.04, scY + 0.02, routeZ],
+                [rearElbowX, scY, scZ],
+                [scFeedX, scY, scZ]
+            ],
+            0.064,
+            C_PIPE,
+            [0.62, 52],
+            [1, 3]
+        );
+        this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(scFeedX + 0.03, scY, scZ, 0, 0, Math.PI * 0.5, 0.096, 0.08, 0.096),
+            [0.74, 0.78, 0.84, 1.0],
+            [0.70, 56]
+        );
+        return;
+    }
+
+    // Paralelo: Turbo -> Intercooler -> Entrada do Coletor + Supercompressor com filtro traseiro próprio
+    this.addPipe(
+        this.staticOpaque,
+        [
+            icOut,
+            [icOut[0] + 0.24, icOut[1] + 0.04, plenumEntry[2]],
+            [plenumEntry[0] - 0.22, plenumEntry[1], plenumEntry[2]],
+            plenumEntry
+        ],
+        0.074,
+        C_PIPE,
+        [0.62, 52],
+        [0, 2]
+    );
+    this.addPipe(
+        this.staticOpaque,
+        [[scFeedX, scY, scZ], [halfLenX + 0.26, scY, scZ]],
+        0.094,
+        C_PIPE,
+        [0.62, 52],
+        [0]
+    );
+    this.addConeFilter(halfLenX + 0.46, scY, scZ, 1);
+}
+
+addSideSuperchargerPlenum(opts: {
+    halfLenX: number;
+    py: number;
+    pz: number;
+    scY: number;
+    scZ: number;
+    plenumW: number;
+    runnersX: number[];
+    intType: string;
+    app: any;
+    boreScale: number;
+    C_PIPE: Color4;
+    capFront: boolean;
+}) {
+    const { halfLenX, py, pz, scY, scZ, plenumW, runnersX, intType, app, boreScale, C_PIPE, capFront } = opts;
+    this.addSideIntakeAssembly({ halfLenX, py, pz, plenumW, runnersX, feedDirX: -1, isBoosted: true, intType, app, boreScale });
+    if (capFront) {
+        this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(-halfLenX * 0.96, py, pz, 0, 0, Math.PI * 0.5, 0.135, 0.08, 0.135),
+            app.accent,
+            app.spec
+        );
+    }
+    // Duas pontes curvas de descarga do Supercompressor para o plenum lateral (acima da rampa/carburadores)
+    for (const bx of [-halfLenX * 0.34, halfLenX * 0.34]) {
+        this.addPipe(
+            this.staticOpaque,
+            [
+                [bx, scY - 0.10, scZ + 0.20],
+                [bx, scY - 0.06, pz * 0.72],
+                [bx, py + 0.14, pz]
+            ],
+            0.068,
+            C_PIPE,
+            [0.62, 52],
+            [0, 1]
+        );
+        this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(bx, py + 0.11, pz, 0, 0, 0, 0.092, 0.06, 0.092),
+            app.accent,
+            app.rSpec
+        );
+    }
+}
+
+addValleySuperchargerCollector(halfLenX: number, baseTopY: number, app: any, includePort = true): Vec3 {
+    const colW = Math.max(halfLenX * 1.62, 1.25);
+    this.addPart(
+        this.staticOpaque,
+        'bevelBox',
+        this.matTRS(0, baseTopY, 0, 0, 0, 0, colW, 0.16, 0.56),
+        app.col,
+        app.spec
+    );
+    const portPos: Vec3 = [-halfLenX * 0.56, baseTopY, 0.38];
+    if (includePort) {
+        this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(portPos[0], portPos[1], portPos[2] - 0.06, Math.PI * 0.5, 0, 0, 0.115, 0.18, 0.115),
+            app.accent,
+            app.spec
+        );
+    }
+    return portPos;
+}
+
 addSequentialCrossover(pA: Vec3, pB: Vec3, dropY = -0.14, rad = 0.052) {
     const mx = (pA[0] + pB[0]) * 0.5;
     const my = (pA[1] + pB[1]) * 0.5 + dropY;
@@ -1705,7 +1894,13 @@ rebuildScene() {
     const isFreevalve = fmt !== 'WANKEL' && !is2Stroke && (camMode === 'Freevalve' || vType === 'Freevalve');
     const valvesCount = parseInt(String(this.config.numValvulas), 10) === 2 ? 2 : 4;
     const hasMultiTurbo = adm === 'Biturbo' || adm === 'Quad Turbo';
-    const turboCfg = (hasMultiTurbo && this.config.turboConfig === 'Sequencial') ? 'Sequencial' : 'Paralelo';
+    const isTwincharge = adm === 'Twincharge';
+    const turboCfg =
+        isTwincharge && this.config.turboConfig === 'Compound'
+            ? 'Compound'
+            : (hasMultiTurbo || isTwincharge) && this.config.turboConfig === 'Sequencial'
+              ? 'Sequencial'
+              : 'Paralelo';
     const fwType = this.config.flywheel || 'Monomassa Aço';
     const dmpType = this.config.damper || 'Elastómero OEM';
     
@@ -2047,6 +2242,7 @@ rebuildScene() {
             this.addPipe(this.staticOpaque, [t.compOut, [t.compOut[0] - 0.25, 0.25, exhZ - 0.45], [icX, 0.15, -0.58]], 0.075, C_PIPE, [0.62, 52], [0, 1]);
             this.addPipe(this.staticOpaque, [[icX, 0.15, 0.58], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.08, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
+            this.addSideSuperchargerPlenum({ halfLenX, py: portY + 0.02, pz: intZ + 0.10, scY: deckDist + 0.68, scZ: 0.05, plenumW, runnersX, intType, app: intApp, boreScale, C_PIPE, capFront: true });
             this.addSuperchargerUnit(0, deckDist + 0.68, 0.05, halfLenX * 1.55, 0.58, -halfLenX - 0.24, intApp, intType);
             this.addPipe(this.staticOpaque, [[halfLenX * 0.78, deckDist + 0.68, 0.05], [halfLenX + 0.28, deckDist + 0.68, 0.05]], 0.11, C_PIPE, [0.62, 52], [0]);
             if (intType === 'Cold Air Intake') {
@@ -2091,13 +2287,37 @@ rebuildScene() {
             }
             this.addPipe(this.staticOpaque, [[icX, 0.15, 0.64], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
         } else {
+            this.addSideSuperchargerPlenum({
+                halfLenX,
+                py: portY + 0.02,
+                pz: intZ + 0.10,
+                scY: deckDist + 0.68,
+                scZ: 0.05,
+                plenumW,
+                runnersX,
+                intType,
+                app: intApp,
+                boreScale,
+                C_PIPE,
+                capFront: turboCfg === 'Compound'
+            });
             this.addSuperchargerUnit(0, deckDist + 0.68, 0.05, halfLenX * 1.55, 0.58, -halfLenX - 0.24, intApp, intType);
             const t = this.addTurboUnit(0.15, portY - 0.45, exhZ - 0.44, 1.0, -1);
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.15;
             this.addIntercooler(icX, 0.05, 0, 0.24, 0.72, 1.25);
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.4, 0.22, exhZ - 0.42], [icX, 0.15, -0.58]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.58], [icX + 0.25, deckDist + 0.68, 0.65], [halfLenX * 0.85, deckDist + 0.68, 0.65], [halfLenX * 0.85, deckDist + 0.68, 0.05], [halfLenX * 0.76, deckDist + 0.68, 0.05]], 0.076, C_PIPE, [0.62, 52], [0, 2]);
+            this.addTwinchargeChargePiping({
+                icOut: [icX, 0.15, 0.58],
+                scY: deckDist + 0.68,
+                scZ: 0.05,
+                scFeedX: halfLenX * 0.775,
+                plenumEntry: [-halfLenX * 0.94, portY + 0.02, intZ + 0.10],
+                halfLenX,
+                routeZ: intZ + 0.40,
+                turboCfg,
+                C_PIPE
+            });
         }
     } else if (fmt === 'B') {
         const nBankA = Math.ceil(n / 2);
@@ -2302,6 +2522,7 @@ rebuildScene() {
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.28], [icX, 0.12, -0.62]], 0.076, C_PIPE, [0.62, 52], [0, 1]);
             this.addPipe(this.staticOpaque, [[icX, 0.12, 0.62], [icX + 0.30, intTopY + 0.12, 0.36], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intTopY + 0.04, 0, 0, 0, 0, Math.max(halfLenX * 1.62, 1.25), 0.16, 0.56), intApp.col, intApp.spec);
             this.addSuperchargerUnit(0, intTopY + 0.28, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
             this.addPipe(this.staticOpaque, [[halfLenX * 0.78, intTopY + 0.28, 0], [halfLenX + 0.30, intTopY + 0.28, 0]], 0.11, C_PIPE, [0.62, 52], [0]);
             if (intType === 'Cold Air Intake') {
@@ -2346,13 +2567,24 @@ rebuildScene() {
             }
             this.addPipe(this.staticOpaque, [[icX, 0.26, 0], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
         } else {
+            const boxPort = this.addValleySuperchargerCollector(halfLenX, intTopY + 0.04, intApp, turboCfg !== 'Compound');
             this.addSuperchargerUnit(0, intTopY + 0.28, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
             const t = this.addTurboUnit(0, exhY - 0.04, -exhZOut - 0.36, 0.96, -1);
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.08, 0, 0.24, 0.72, 1.38);
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.26], [icX, 0.12, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.12, 0.62], [icX + 0.28, intTopY + 0.28, 0.72], [halfLenX * 0.88, intTopY + 0.28, 0.72], [halfLenX * 0.88, intTopY + 0.28, 0], [halfLenX * 0.78, intTopY + 0.28, 0]], 0.076, C_PIPE, [0.62, 52], [0, 2]);
+            this.addTwinchargeChargePiping({
+                icOut: [icX, 0.12, 0.62],
+                scY: intTopY + 0.28,
+                scZ: 0,
+                scFeedX: halfLenX * 0.775,
+                plenumEntry: boxPort,
+                halfLenX,
+                routeZ: 0.78,
+                turboCfg,
+                C_PIPE
+            });
         }
     } else if (fmt === 'V' || fmt === 'W') {
         const isW = fmt === 'W';
@@ -2576,6 +2808,7 @@ rebuildScene() {
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.35], [icX, 0.15, -0.68]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
             this.addPipe(this.staticOpaque, [[icX, 0.15, 0.68], [icX + 0.32, valleyY + 0.14, 0.40], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, valleyY + 0.06, 0, 0, 0, 0, Math.max(halfLenX * 1.62, 1.25), 0.16, 0.56), intApp.col, intApp.spec);
             this.addSuperchargerUnit(0, valleyY + 0.30, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
             this.addPipe(this.staticOpaque, [[halfLenX * 0.78, valleyY + 0.30, 0], [halfLenX + 0.30, valleyY + 0.30, 0]], 0.11, C_PIPE, [0.62, 52], [0]);
             if (intType === 'Cold Air Intake') {
@@ -2620,6 +2853,7 @@ rebuildScene() {
             }
             this.addPipe(this.staticOpaque, [[icX, 0.30, 0], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
         } else {
+            const vPort = this.addValleySuperchargerCollector(halfLenX, valleyY + 0.06, intApp, turboCfg !== 'Compound');
             this.addSuperchargerUnit(0, valleyY + 0.30, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
             const t = this.addTurboUnit(0, exhY - 0.20, -exhZOut - 0.40, 0.98, -1);
             exhaustAnchors = [
@@ -2629,7 +2863,17 @@ rebuildScene() {
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.45);
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.3], [icX, 0.15, -0.68]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.68], [icX + 0.30, valleyY + 0.30, 0.78], [halfLenX * 0.88, valleyY + 0.30, 0.78], [halfLenX * 0.88, valleyY + 0.30, 0], [halfLenX * 0.78, valleyY + 0.30, 0]], 0.076, C_PIPE, [0.62, 52], [0, 2]);
+            this.addTwinchargeChargePiping({
+                icOut: [icX, 0.15, 0.68],
+                scY: valleyY + 0.30,
+                scZ: 0,
+                scFeedX: halfLenX * 0.775,
+                plenumEntry: vPort,
+                halfLenX,
+                routeZ: 0.78,
+                turboCfg,
+                C_PIPE
+            });
         }
     } else {
         // Motor Wankel Rotativo (1 a 4 rotores epitrocoidais)
@@ -2757,8 +3001,10 @@ rebuildScene() {
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.34, 0.16, exhZ - 0.35], [icX, 0.15, -0.62]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
             this.addPipe(this.staticOpaque, [[icX, 0.15, 0.62], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
-            this.addSuperchargerUnit(0, intY + 0.24, intZ, Math.max(0.95, plenW * 0.85), 0.58, -halfLenX - 0.24, intApp, intType);
-            this.addPipe(this.staticOpaque, [[plenW * 0.46, intY + 0.24, intZ], [halfLenX + 0.30, intY + 0.24, intZ]], 0.11, C_PIPE, [0.62, 52], [0]);
+            const scLen = Math.max(0.95, plenW * 0.85);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intY, intZ, 0, 0, 0, Math.max(plenW, scLen * 1.04), 0.18, 0.38), intApp.col, intApp.spec);
+            this.addSuperchargerUnit(0, intY + 0.24, intZ, scLen, 0.58, -halfLenX - 0.24, intApp, intType);
+            this.addPipe(this.staticOpaque, [[scLen * 0.5, intY + 0.24, intZ], [halfLenX + 0.30, intY + 0.24, intZ]], 0.11, C_PIPE, [0.62, 52], [0]);
             if (intType === 'Cold Air Intake') {
                 this.addPart(this.staticTrans, 'bevelBox', this.matTRS(halfLenX + 0.52, intY + 0.24, intZ, 0, 0, 0, 0.54, 0.54, 0.54), intApp.col, intApp.spec);
             }
@@ -2798,13 +3044,29 @@ rebuildScene() {
             }
             this.addPipe(this.staticOpaque, [[icX, 0.15, 0.66], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
         } else {
-            this.addSuperchargerUnit(0, intY + 0.24, intZ, Math.max(0.95, plenW * 0.85), 0.58, -halfLenX - 0.24, intApp, intType);
+            const scLen = Math.max(0.95, plenW * 0.85);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intY, intZ, 0, 0, 0, Math.max(plenW, scLen * 1.04), 0.18, 0.38), intApp.col, intApp.spec);
+            const wPort: Vec3 = [-halfLenX * 0.54, intY, intZ + 0.26];
+            if (turboCfg !== 'Compound') {
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(wPort[0], wPort[1], wPort[2] - 0.04, Math.PI * 0.5, 0, 0, 0.11, 0.16, 0.11), intApp.accent, intApp.spec);
+            }
+            this.addSuperchargerUnit(0, intY + 0.24, intZ, scLen, 0.58, -halfLenX - 0.24, intApp, intType);
             const t = this.addTurboUnit(0.10, exhY, exhZ - 0.42, 1.0, -1);
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.38);
             this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.36, 0.18, exhZ - 0.38], [icX, 0.15, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.62], [icX + 0.28, intY + 0.24, 0.72], [halfLenX * 0.86, intY + 0.24, 0.72], [halfLenX * 0.86, intY + 0.24, intZ], [plenW * 0.45, intY + 0.24, intZ]], 0.076, C_PIPE, [0.62, 52], [0, 2]);
+            this.addTwinchargeChargePiping({
+                icOut: [icX, 0.15, 0.62],
+                scY: intY + 0.24,
+                scZ: intZ,
+                scFeedX: scLen * 0.5,
+                plenumEntry: wPort,
+                halfLenX,
+                routeZ: intZ + 0.44,
+                turboCfg,
+                C_PIPE
+            });
         }
     }
 
