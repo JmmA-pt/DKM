@@ -20,18 +20,3 @@ Whether you’re tuning a naturally aspirated flat-six, stress-testing a twin-ch
 - **Procedural Engine & Motor Audio** — Real-time synthesized sound shaped by firing order, cylinder count, induction whine, exhaust resonance, and inverter/motor pitch.
 - **Live Dyno & Telemetry** — Rev the throttle under load and track real-time horsepower, torque curves, RPM, and thermal/mechanical response.
 *(Put on headphones for the best audio experience.)*
-
----
-
-## Development & Static Deployment
-
-Built with **Vanilla TypeScript + Vite** for zero-backend static web deployment (including GitHub Pages via `.github/workflows/deploy.yml`).
-
-```bash
-npm install
-npm run dev        # Start local Vite dev server
-npm run typecheck  # Strict TypeScript check
-npm test           # Run Vitest unit tests
-npm run build      # Build static site into dist/
-npm run preview    # Preview production build locally
-```
