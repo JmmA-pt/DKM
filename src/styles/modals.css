@@ -867,21 +867,7 @@
     font-family: var(--font-mono);
     font-size: 0.64rem;
     color: #e2e8f0;
-}
-
-.ft-apply-btn {
-    width: 100%;
-    padding: 7px 10px;
-    font-size: 0.68rem;
-    border-color: rgba(245, 158, 11, 0.55);
-    background: rgba(245, 158, 11, 0.14);
-    color: #fde68a;
-}
-
-.ft-apply-btn:hover {
-    border-color: #fbbf24;
-    background: linear-gradient(135deg, #d97706 0%, #92400e 100%);
-    color: #ffffff;
+    line-height: 1.35;
 }
 
 @media (max-width: 900px) {

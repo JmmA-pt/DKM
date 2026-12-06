@@ -11,7 +11,6 @@ import { appState } from '../state/appState';
 import type {
   AppLang,
   EvConfig,
-  FineTunerAdvisorResult,
   FineTunerGoal,
   IceConfig,
   VehicleArchetypeId,
@@ -40,8 +39,6 @@ export interface FineTunerHooks {
     hasRedlineAlert?: boolean;
     viewer?: FineTunerAssemblyViewer | null;
   };
-  applyIcePatch: (patch: Partial<IceConfig>) => void;
-  applyEvPatch: (patch: Partial<EvConfig>) => void;
 }
 
 export interface FineTunerController {
@@ -81,8 +78,7 @@ const FT_I18N = {
     engSizeLbl: 'TAMANHO (C × L × P)',
     dynamicsLbl: 'DINÂMICA & CARGA',
     aiBadge: 'ASSISTENTE IA',
-    aiRecLbl: 'SPECS SUGERIDAS:',
-    applyAiBtn: 'Aplicar Specs Sugeridas (IA)',
+    aiRecLbl: 'O QUE AJUSTAR (RECOMENDAÇÕES):',
     rangePrefix: 'Alcance',
     withBoxPrefix: 'Conjunto c/ caixa',
   },
@@ -114,8 +110,7 @@ const FT_I18N = {
     engSizeLbl: 'ENGINE SIZE (L × W × D)',
     dynamicsLbl: 'DYNAMICS & LOAD',
     aiBadge: 'AI TUNING ADVISOR',
-    aiRecLbl: 'SUGGESTED SPECS:',
-    applyAiBtn: 'Apply AI Suggested Specs',
+    aiRecLbl: 'RECOMMENDED ADJUSTMENTS:',
     rangePrefix: 'Est. Range',
     withBoxPrefix: 'Full assembly',
   },
@@ -155,12 +150,10 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const aiHeadline = byId<HTMLElement>('ft-ai-headline');
   const aiTips = byId<HTMLElement>('ft-ai-tips');
   const aiRecText = byId<HTMLElement>('ft-ai-rec-text');
-  const btnApplyAi = byId<HTMLButtonElement>('ft-btn-apply-ai');
 
   let archetypeId: VehicleArchetypeId = 'gt';
   let goal: FineTunerGoal = 'balanced';
   let vehicleWeightTonnes = VEHICLE_ARCHETYPES.gt.defaultWeightT;
-  let lastAiResult: FineTunerAdvisorResult | null = null;
   let isIntroPlaying = false;
   let activeIntroViewer: FineTunerAssemblyViewer | null = null;
 
@@ -240,8 +233,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       hasRedlineAlert: ctx.hasRedlineAlert,
       lang,
     });
-    lastAiResult = ai;
-
     if (aiScore) aiScore.textContent = `${ai.score} / 100`;
     if (aiHeadline) aiHeadline.textContent = ai.headline;
     if (aiRecText) aiRecText.textContent = ai.recommendedSummary;
@@ -280,7 +271,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       btnReplay.title = t.replayTitle;
     }
     if (btnIntroSkip) btnIntroSkip.textContent = t.skip;
-    if (btnApplyAi) btnApplyAi.textContent = t.applyAiBtn;
     if (btnPromptGo) btnPromptGo.textContent = t.promptGo;
     if (inputPrompt) inputPrompt.placeholder = t.promptPlaceholder;
 
@@ -421,20 +411,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   btnClose?.addEventListener('click', () => {
     stopIntroAnimation();
     appState.setFineTunerEnabled(false);
-  });
-
-  btnApplyAi?.addEventListener('click', () => {
-    if (!lastAiResult) return;
-    const ctx = hooks.getContext();
-    if (lastAiResult.suggestedWeightTonnes) {
-      syncWeightInputs(lastAiResult.suggestedWeightTonnes);
-    }
-    if (ctx.mode === 'electric' && lastAiResult.recommendedEvPatch) {
-      hooks.applyEvPatch(lastAiResult.recommendedEvPatch);
-    } else if (lastAiResult.recommendedIcePatch) {
-      hooks.applyIcePatch(lastAiResult.recommendedIcePatch);
-    }
-    render();
   });
 
   syncWeightInputs(vehicleWeightTonnes);

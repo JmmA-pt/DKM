@@ -1584,10 +1584,74 @@ export function evaluateFineTunerAi(params: {
 
   const archName = en ? arch.labelEn : arch.labelPt;
   const weightTag = `${effectiveWeightT.toFixed(1)}T`;
-  const recommendedSummary =
+  const diffs: string[] = [];
+  if (params.mode === 'electric' && evPatch) {
+    const cur = params.evConfig;
+    if (cur && evPatch.topology && evPatch.topology !== cur.topology) {
+      diffs.push(`${en ? 'Topology' : 'Topologia'}: ${cur.topology} → ${evPatch.topology}`);
+    }
+    if (cur && evPatch.motor_type && evPatch.motor_type !== cur.motor_type) {
+      diffs.push(`${en ? 'Motor' : 'Motor'}: ${cur.motor_type} → ${evPatch.motor_type}`);
+    }
+    if (cur && evPatch.battery_kwh && Math.abs(evPatch.battery_kwh - cur.battery_kwh) >= 5) {
+      diffs.push(`${en ? 'Battery' : 'Bateria'}: ${cur.battery_kwh} → ${evPatch.battery_kwh} kWh (${evPatch.battery_chem})`);
+    }
+    if (cur && evPatch.voltage && evPatch.voltage !== cur.voltage) {
+      diffs.push(`${en ? 'Voltage' : 'Tensão'}: ${cur.voltage}V → ${evPatch.voltage}V`);
+    }
+    if (cur && evPatch.cooling && evPatch.cooling !== cur.cooling) {
+      diffs.push(`${en ? 'Cooling' : 'Arref.'}: ${cur.cooling} → ${evPatch.cooling}`);
+    }
+    if (cur && evPatch.max_rpm && Math.abs(evPatch.max_rpm - cur.max_rpm) >= 500) {
+      diffs.push(`RPM: ${cur.max_rpm} → ${evPatch.max_rpm}`);
+    }
+    if (cur && evPatch.drive_mode && evPatch.drive_mode !== cur.drive_mode) {
+      diffs.push(`${en ? 'Mode' : 'Modo'}: ${cur.drive_mode} → ${evPatch.drive_mode}`);
+    }
+  } else if (icePatch) {
+    const cur = params.iceConfig;
+    const curFmt = cur ? `${cur.formato}${cur.cilindros}` : '';
+    const tgtFmt = `${icePatch.formato}${icePatch.cilindros}`;
+    if (cur && curFmt !== tgtFmt) {
+      diffs.push(`${en ? 'Layout' : 'Formato'}: ${curFmt} → ${tgtFmt}`);
+    }
+    if (cur && icePatch.bore && icePatch.stroke && (cur.bore !== icePatch.bore || cur.stroke !== icePatch.stroke)) {
+      diffs.push(`${en ? 'Bore×Stroke' : 'Diâm.×Curso'}: ${cur.bore}×${cur.stroke} → ${icePatch.bore}×${icePatch.stroke} mm`);
+    }
+    if (cur && icePatch.admissao && icePatch.admissao !== cur.admissao) {
+      const boostTxt =
+        icePatch.admissao === 'Atmosférico'
+          ? ''
+          : icePatch.admissao === 'Supercompressor'
+            ? ` (${icePatch.sc_bar} bar)`
+            : ` (${icePatch.turbo_bar} bar)`;
+      diffs.push(`${en ? 'Intake' : 'Admissão'}: ${cur.admissao} → ${icePatch.admissao}${boostTxt}`);
+    }
+    if (cur && icePatch.combustivel && icePatch.combustivel !== cur.combustivel) {
+      diffs.push(`${en ? 'Fuel' : 'Combustível'}: ${cur.combustivel} → ${icePatch.combustivel}`);
+    }
+    if (cur && icePatch.fuel_system && icePatch.fuel_system !== cur.fuel_system) {
+      diffs.push(`${en ? 'Fuel System' : 'Alimentação'}: ${cur.fuel_system} → ${icePatch.fuel_system}`);
+    }
+    if (cur && icePatch.max_rpm && Math.abs(icePatch.max_rpm - cur.max_rpm) >= 300) {
+      diffs.push(`RPM: ${cur.max_rpm} → ${icePatch.max_rpm}`);
+    }
+    if (cur && icePatch.compression_ratio && Math.abs(icePatch.compression_ratio - cur.compression_ratio) >= 0.4) {
+      diffs.push(`CR: ${cur.compression_ratio}:1 → ${icePatch.compression_ratio}:1`);
+    }
+  }
+
+  const baseTargetSummary =
     params.mode === 'electric' && evPatch
       ? `${evPatch.topology || 'Single'} · ${evPatch.motor_type || 'PMSM'} · ${evPatch.battery_kwh || 85} kWh (${evPatch.battery_chem || 'NMC 811'}) · ${evPatch.max_rpm || 16000} RPM · ${evPatch.drive_mode || 'Normal'}`
       : `${icePatch?.formato || 'I'}${icePatch?.cilindros || 4} ${icePatch?.bore || 86}×${icePatch?.stroke || 86} mm · ${icePatch?.admissao || 'Turbo'} · ${icePatch?.combustivel || 'Gasolina 98'} · ${icePatch?.max_rpm || 7500} RPM`;
+
+  const recommendedSummary =
+    diffs.length > 0
+      ? diffs.slice(0, 5).join(' · ')
+      : en
+        ? `No major changes needed (${baseTargetSummary})`
+        : `Sem ajustes necessários (${baseTargetSummary})`;
 
   const clampedScore = Math.max(15, Math.min(100, Math.round(score)));
   const headline = intent.hasCustomIntent
@@ -1600,8 +1664,8 @@ export function evaluateFineTunerAi(params: {
         : `Afinação sólida para ${archName}`
       : clampedScore >= 65
         ? en
-          ? `Good base — apply AI tweaks for ${archName}`
-          : `Boa base — aplica os ajustes IA para ${archName}`
+          ? `Good base — check AI adjustments for ${archName}`
+          : `Boa base — vê os ajustes recomendados para ${archName}`
         : en
           ? `Mismatch detected for ${archName} (${m.vehicleWeightTonnes.toFixed(1)}T)`
           : `Desajuste detetado para ${archName} (${m.vehicleWeightTonnes.toFixed(1)}T)`;

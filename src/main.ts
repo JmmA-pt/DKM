@@ -99,8 +99,6 @@ fineTunerCtrl = createFineTunerPanel({
       viewer: null,
     };
   },
-  applyIcePatch: (patch) => iceCtrl.applyPartialConfig(patch),
-  applyEvPatch: (patch) => evCtrl.applyPartialConfig(patch),
 });
 
 garageCtrl = createGarageModal({
