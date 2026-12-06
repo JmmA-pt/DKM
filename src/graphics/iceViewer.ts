@@ -249,11 +249,25 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
       }
     }
 
+    const isRunningNow = this.hooks.isOn() || curRpm > 5;
+    const animActive = this.stepAssemblySequence(now, dt, isRunningNow);
+    if (animActive && !isRunningNow) {
+      for (const r of this.dynamicRotors) {
+        r.angle = ((r.angle || 0) + dt * 3.8 * (r.speedMult || 1)) % (Math.PI * 2);
+      }
+      for (const er of this.dynamicEvRotors) {
+        er.angle = ((er.angle || 0) + dt * 3.8 * (er.speedMult || 1)) % (Math.PI * 2);
+      }
+      this.gasFlowPhase = (this.gasFlowPhase + dt * 0.65) % 1000.0;
+      this.energyPhase = (this.energyPhase + dt * 0.65) % 1000.0;
+    }
+
     const camMoving = this.stepCamera(dt);
     const vm = this.config.viewMode || 'engine';
     const hasIdleFlow = vm === 'exhaust' || vm === 'all' || vm === 'electric' || vm === 'emotor' || vm === 'battery';
     const shouldRender =
       this._needsRender ||
+      animActive ||
       camMoving ||
       this.hooks.isOn() ||
       curRpm > 5 ||
@@ -3326,10 +3340,7 @@ renderGL() {
         this._staticSorted = true;
     }
 
-    for (const item of this.staticOpaque) {
-        const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-    }
+    this.drawPartListWithAssembly(this.staticOpaque);
 
     if (this.envOpaque && this.envOpaque.length) {
         for (const item of this.envOpaque) {
@@ -3468,9 +3479,12 @@ renderGL() {
 
     // Came rotativo interno + Válvulas animadas de admissão e escape
     const camMult = this.config.ciclo === '2T' ? 1.0 : 0.5;
+    const valveRev = this.getAssemblyReveal(0.28, 0.56);
+    if (valveRev > 0.001) {
+    const valveDrop = (1.0 - valveRev) * 0.95;
     for (const cam of this.dynamicCams) {
         const ang = this.crankAngle * camMult + cam.phase;
-        const lobeM = this.matTRS(cam.x, cam.y, cam.z, ang - Math.PI * 0.5, 0, 0, 0.054, 0.165, 0.165);
+        const lobeM = this.matTRS(cam.x, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.054, 0.165, 0.165);
         this.drawItem(this.meshes.camLobe, lobeM, [0.78, 0.82, 0.88, 1.0], [0.76, 62], viewProj);
     }
     for (const v of this.dynamicValves) {
@@ -3483,9 +3497,9 @@ renderGL() {
         const dHead = v.deckDist + 0.035 - lift;
         const dStem = v.deckDist + 0.15 - lift;
         const vRadius = v.cylR * (v.vHeadScale || 0.22);
-        const vHeadM = this.matTRS(v.x, dHead * axY + latOff * latY, v.zOff + dHead * axZ + latOff * latZ, tilt, 0, 0, vRadius, 0.022, vRadius);
+        const vHeadM = this.matTRS(v.x, dHead * axY + latOff * latY + valveDrop, v.zOff + dHead * axZ + latOff * latZ, tilt, 0, 0, vRadius, 0.022, vRadius);
         this.drawItem(this.meshes.cyl, vHeadM, [0.85, 0.88, 0.92, 1.0], [0.82, 68], viewProj);
-        const vStemM = this.matTRS(v.x, dStem * axY + latOff * latY, v.zOff + dStem * axZ + latOff * latZ, tilt, 0, 0, 0.019, 0.22, 0.019);
+        const vStemM = this.matTRS(v.x, dStem * axY + latOff * latY + valveDrop, v.zOff + dStem * axZ + latOff * latZ, tilt, 0, 0, 0.019, 0.22, 0.019);
         this.drawItem(this.meshes.cyl, vStemM, [0.72, 0.76, 0.82, 1.0], [0.75, 60], viewProj);
         if (v.showSpring) {
             const retD = v.deckDist + 0.21 - lift;
@@ -3497,17 +3511,22 @@ renderGL() {
                 ? [0.62, 0.78, 0.86, 1.0]
                 : (v.vType === 'Desmodrómico' ? [0.72, 0.56, 0.32, 1.0] : [0.78, 0.82, 0.88, 1.0]);
             const spRad = v.vType === 'Pneumático' ? 0.048 : 0.044;
-            const spM = this.matTRS(v.x, spMidD * axY + latOff * latY, v.zOff + spMidD * axZ + latOff * latZ, tilt, 0, 0, spRad, spH, spRad);
+            const spM = this.matTRS(v.x, spMidD * axY + latOff * latY + valveDrop, v.zOff + spMidD * axZ + latOff * latZ, tilt, 0, 0, spRad, spH, spRad);
             this.drawItem(spMesh, spM, spCol, [0.74, 58], viewProj);
             if (lowPerf < 0.5) {
-                const retM = this.matTRS(v.x, retD * axY + latOff * latY, v.zOff + retD * axZ + latOff * latZ, tilt, 0, 0, spRad * 1.18, 0.016, spRad * 1.18);
+                const retM = this.matTRS(v.x, retD * axY + latOff * latY + valveDrop, v.zOff + retD * axZ + latOff * latZ, tilt, 0, 0, spRad * 1.18, 0.016, spRad * 1.18);
                 this.drawItem(this.meshes.cyl, retM, [0.78, 0.82, 0.88, 1.0], [0.80, 64], viewProj);
             }
         }
     }
+    }
 
     // Rodas/polias multi-raios e compressor 7 pás estáticos na posição e a rodar apenas num sentido em torno do eixo X
+    const coreRotorRev = this.getAssemblyReveal(0.06, 0.34);
+    const auxRotorRev = this.getAssemblyReveal(0.46, 0.80);
     for (const r of this.dynamicRotors) {
+        const isCoreRotor = r.type === 'pulley' || r.type === 'flywheel' || r.type === 'clutchAssembly';
+        if ((isCoreRotor ? coreRotorRev : auxRotorRev) <= 0.001) continue;
         const ang = r.angle !== undefined ? r.angle : this.crankAngle * r.speedMult;
         if (r.type === 'pulley') {
             const rimM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
@@ -4029,6 +4048,7 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
+    const sleeveRev = this.getAssemblyReveal(0.22, 0.50);
     if (this.cutaway) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -4036,29 +4056,26 @@ renderGL() {
         const cullFaces = lowPerf > 0.5 ? [gl.BACK] : [gl.FRONT, gl.BACK];
         for (const cullFace of cullFaces) {
             gl.cullFace(cullFace);
-            for (const item of this.staticTrans) {
-                const col = [item.color[0], item.color[1], item.color[2], 0.25];
-                const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-                this.drawItem(this.meshes[item.type], item.model, col, item.spec, nMat);
-            }
-            for (const c of this.dynamicCyls) {
-                const outerCol: Color4 = [c.cBlock[0], c.cBlock[1], c.cBlock[2], 0.25];
-                const innerCol: Color4 = [0.34, 0.37, 0.43, 0.25];
-                this.drawItem(this.meshes.cyl, c.outerSleeveM, outerCol, c.blkSpec, c.outerSleeveNorm);
-                this.drawItem(this.meshes.cyl, c.innerLinerM, innerCol, [0.64, 52], c.innerLinerNorm);
+            this.drawPartListWithAssembly(this.staticTrans, 0.25);
+            if (sleeveRev > 0.001) {
+                for (const c of this.dynamicCyls) {
+                    const outerCol: Color4 = [c.cBlock[0], c.cBlock[1], c.cBlock[2], 0.25 * sleeveRev];
+                    const innerCol: Color4 = [0.34, 0.37, 0.43, 0.25 * sleeveRev];
+                    this.drawItem(this.meshes.cyl, c.outerSleeveM, outerCol, c.blkSpec, c.outerSleeveNorm);
+                    this.drawItem(this.meshes.cyl, c.innerLinerM, innerCol, [0.64, 52], c.innerLinerNorm);
+                }
             }
         }
         gl.cullFace(gl.BACK);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
     } else {
-        for (const item of this.staticTrans) {
-            const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-            this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-        }
-        for (const c of this.dynamicCyls) {
-            this.drawItem(this.meshes.cyl, c.outerSleeveM, c.cBlock, c.blkSpec, c.outerSleeveNorm);
-            this.drawItem(this.meshes.cyl, c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], c.innerLinerNorm);
+        this.drawPartListWithAssembly(this.staticTrans);
+        if (sleeveRev > 0.001) {
+            for (const c of this.dynamicCyls) {
+                this.drawItem(this.meshes.cyl, c.outerSleeveM, c.cBlock, c.blkSpec, c.outerSleeveNorm);
+                this.drawItem(this.meshes.cyl, c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], c.innerLinerNorm);
+            }
         }
     }
     if (this.hiMeshes) this.meshes = this.hiMeshes;

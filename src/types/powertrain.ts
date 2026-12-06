@@ -195,6 +195,63 @@ export interface SavedEngine {
   updated_at: string;
 }
 
+export type VehicleArchetypeId =
+  | 'city'
+  | 'track'
+  | 'gt'
+  | 'supercar'
+  | 'offroad'
+  | 'truck_light'
+  | 'truck_heavy';
+
+export type FineTunerGoal = 'balanced' | 'performance' | 'economy' | 'towing';
+
+export interface EngineDimensionsMm {
+  lengthMm: number;
+  widthMm: number;
+  depthMm: number;
+  volumeLiters: number;
+}
+
+export interface FineTunerMetrics {
+  vehicleWeightTonnes: number;
+  totalWeightKg: number;
+  engineCoreWeightKg: number;
+  powertrainWeightKg: number;
+  dimensions: EngineDimensionsMm;
+  bayFits: boolean;
+  bayFitLabel: string;
+  powerToWeightKwPerT: number;
+  powerToWeightHpPerT: number;
+  torqueToWeightNmPerT: number;
+  lPer100Km: number;
+  mpgUs: number;
+  mpgUk: number;
+  kwhPer100Km: number | null;
+  tankOrBatteryLabel: string;
+  rangeKm: number;
+  rangeMi: number;
+  zeroTo100Sec: number;
+  topSpeedKmh: number;
+  maxGradePct: number;
+}
+
+export interface FineTunerTip {
+  severity: 'good' | 'tip' | 'warn';
+  text: string;
+}
+
+export interface FineTunerAdvisorResult {
+  score: number;
+  detectedIntentLabel: string;
+  headline: string;
+  tips: FineTunerTip[];
+  recommendedSummary: string;
+  recommendedIcePatch?: Partial<IceConfig>;
+  recommendedEvPatch?: Partial<EvConfig>;
+  suggestedWeightTonnes: number;
+}
+
 export interface ActiveModeController {
   deactivate(): void;
   setLang(lang: AppLang): void;

@@ -45,6 +45,8 @@ export const LAUNCHER_I18N = {
         settingsBgDesc: 'Sala fechada, piso preto, porta de garagem, vigas e objetos',
         settingsPerfLbl: 'Modo Leve',
         settingsPerfDesc: 'Simplifica modelos 3D, blurs e resolução mantendo 40–60 FPS',
+        settingsFineTunerLbl: 'Fine Tuner Mode',
+        settingsFineTunerDesc: 'Assistente IA, peso do veículo (1T–30T), autonomia (L/100km e MPG), peso e dimensões',
         launchStatusIce: 'IGNIÇÃO · COMBUSTÃO INTERNA',
         launchStatusHybrid: 'SINCRONIZAÇÃO · SISTEMA HÍBRIDO',
         launchStatusElectric: 'ALTA TENSÃO · TRAÇÃO ELÉTRICA'
@@ -95,6 +97,8 @@ export const LAUNCHER_I18N = {
         settingsBgDesc: 'Enclosed bay, black floor, garage door, steel beams & props',
         settingsPerfLbl: 'Lightweight Mode',
         settingsPerfDesc: 'Simplifies 3D models, glass blur and resolution targeting 40–60 FPS',
+        settingsFineTunerLbl: 'Fine Tuner Mode',
+        settingsFineTunerDesc: 'AI vehicle advisor, weight (1T–30T), autonomy (L/100km & MPG), engine weight & size',
         launchStatusIce: 'IGNITION · INTERNAL COMBUSTION',
         launchStatusHybrid: 'POWER-SPLIT SYNC · HYBRID',
         launchStatusElectric: 'HIGH VOLTAGE · ELECTRIC DRIVE'

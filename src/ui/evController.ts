@@ -29,11 +29,22 @@ import { updateRpmRedlineVisual } from './redlineVisual';
 
 export interface EvController extends ActiveModeController {
   activate(lang: AppLang): void;
+  getFineTunerData(): {
+    peakPowerKw: number;
+    peakTorqueNm: number;
+    maxRpm: number;
+    config: EvConfig;
+    effPct: number;
+    hasAlert: boolean;
+    viewer: EvMotor3DViewer | null;
+  };
+  applyPartialConfig(patch: Partial<EvConfig>): void;
 }
 
 export function createEvController(
   onShowLauncher: () => void,
-  onOpenGarage: () => void
+  onOpenGarage: () => void,
+  onStateUpdated?: () => void
 ): EvController {
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -657,6 +668,7 @@ export function createEvController(
   function atualizarDados() {
     atualizarMotor3D();
     atualizarWidget3();
+    onStateUpdated?.();
   }
 
   function syncSubsystemUI() {
@@ -1183,6 +1195,22 @@ export function createEvController(
       syncSubsystemUI();
       atualizarDados();
       redrawDyno();
+    },
+    getFineTunerData() {
+      const cfg = lastParams || readEnginePayload();
+      return {
+        peakPowerKw: Math.round(engineSim.peakPowerKw || 0),
+        peakTorqueNm: Math.round(engineSim.peakTorqueNm || 0),
+        maxRpm: Math.round(cfg.max_rpm || 16000),
+        config: cfg,
+        effPct: engineSim.effPct || 94,
+        hasAlert: Boolean(rpmAlertaMsg && rpmAlertaMsg.classList.contains('ativo')),
+        viewer: motor3D,
+      };
+    },
+    applyPartialConfig(patch: Partial<EvConfig>) {
+      const merged = { ...(lastParams || readEnginePayload()), ...patch };
+      this.loadConfig(merged as unknown as Record<string, unknown>);
     },
   };
 }

@@ -161,10 +161,23 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
       this.energyPhase = (this.energyPhase + dt * 0.22) % 1000.0;
     }
 
+    const isRunningNow = this.hooks.isOn() || curRpm > 5;
+    const animActive = this.stepAssemblySequence(now, dt, isRunningNow);
+    if (animActive && !isRunningNow) {
+      for (const er of this.dynamicEvRotors) {
+        er.angle = ((((er.angle || 0) + dt * 3.8 * (er.speedMult || 1)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      }
+      for (const r of this.dynamicRotors) {
+        r.angle = ((((r.angle || 0) + dt * 3.8 * (r.speedMult || 1)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      }
+      this.energyPhase = (this.energyPhase + dt * 0.75) % 1000.0;
+    }
+
     const camMoving = this.stepCamera(dt);
     const hasIdleFlow = (this.config.viewMode || 'engine') === 'all';
     const shouldRender =
       this._needsRender ||
+      animActive ||
       camMoving ||
       this.hooks.isOn() ||
       curRpm > 5 ||
@@ -1081,10 +1094,7 @@ renderGL() {
         this._staticSorted = true;
     }
 
-    for (const item of this.staticOpaque) {
-        const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-    }
+    this.drawPartListWithAssembly(this.staticOpaque);
 
     if (this.envOpaque && this.envOpaque.length) {
         for (const item of this.envOpaque) {
@@ -1293,20 +1303,13 @@ renderGL() {
         const cullFaces = lowPerf > 0.5 ? [gl.BACK] : [gl.FRONT, gl.BACK];
         for (const cullFace of cullFaces) {
             gl.cullFace(cullFace);
-            for (const item of this.staticTrans) {
-                const col = [item.color[0], item.color[1], item.color[2], 0.24];
-                const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-                this.drawItem(this.meshes[item.type], item.model, col, item.spec, nMat);
-            }
+            this.drawPartListWithAssembly(this.staticTrans, 0.24);
         }
         gl.cullFace(gl.BACK);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
     } else {
-        for (const item of this.staticTrans) {
-            const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-            this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-        }
+        this.drawPartListWithAssembly(this.staticTrans);
     }
     if (this.hiMeshes) this.meshes = this.hiMeshes;
 }

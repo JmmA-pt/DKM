@@ -4,22 +4,27 @@ type BoolListener = (enabled: boolean) => void;
 
 const PERF_STORAGE_KEY = 'dkm_perf_mode';
 const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
+const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 
 class AppStateStore {
   public activePowertrainMode: PowertrainMode = 'launcher';
   public appLang: AppLang = 'pt';
   private perfEnabled = false;
   private studioEnabled = false;
+  private fineTunerEnabled = false;
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
+  private fineTunerListeners = new Set<BoolListener>();
 
   constructor() {
     try {
       this.perfEnabled = localStorage.getItem(PERF_STORAGE_KEY) === '1';
       this.studioEnabled = localStorage.getItem(STUDIO_STORAGE_KEY) === '1';
+      this.fineTunerEnabled = localStorage.getItem(FINE_TUNER_STORAGE_KEY) === '1';
     } catch {
       this.perfEnabled = false;
       this.studioEnabled = false;
+      this.fineTunerEnabled = false;
     }
   }
 
@@ -100,6 +105,49 @@ class AppStateStore {
       btn.classList.toggle('ativo', this.studioEnabled);
       btn.setAttribute('aria-pressed', this.studioEnabled ? 'true' : 'false');
       btn.textContent = this.studioEnabled
+        ? lang === 'en'
+          ? 'On'
+          : 'Ativo'
+        : lang === 'en'
+          ? 'Off'
+          : 'Desativado';
+    }
+  }
+
+  public isFineTunerEnabled(): boolean {
+    return this.fineTunerEnabled;
+  }
+
+  public setFineTunerEnabled(next: boolean): void {
+    this.fineTunerEnabled = Boolean(next);
+    try {
+      localStorage.setItem(FINE_TUNER_STORAGE_KEY, this.fineTunerEnabled ? '1' : '0');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    this.syncFineTunerUI();
+    for (const cb of this.fineTunerListeners) cb(this.fineTunerEnabled);
+  }
+
+  public toggleFineTunerMode(): void {
+    this.setFineTunerEnabled(!this.fineTunerEnabled);
+  }
+
+  public onFineTunerChange(cb: BoolListener): () => void {
+    this.fineTunerListeners.add(cb);
+    return () => this.fineTunerListeners.delete(cb);
+  }
+
+  public syncFineTunerUI(): void {
+    if (document.body) {
+      document.body.classList.toggle('fine-tuner-active', this.fineTunerEnabled);
+    }
+    const lang = this.appLang === 'en' ? 'en' : 'pt';
+    const btn = document.getElementById('settings-btn-fine-tuner');
+    if (btn) {
+      btn.classList.toggle('ativo', this.fineTunerEnabled);
+      btn.setAttribute('aria-pressed', this.fineTunerEnabled ? 'true' : 'false');
+      btn.textContent = this.fineTunerEnabled
         ? lang === 'en'
           ? 'On'
           : 'Ativo'

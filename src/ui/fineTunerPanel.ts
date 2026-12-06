@@ -1,0 +1,416 @@
+import {
+  clampVehicleWeightTonnes,
+  computeFineTunerMetrics,
+  evaluateFineTunerAi,
+  MAX_VEHICLE_WEIGHT_T,
+  MIN_VEHICLE_WEIGHT_T,
+  VEHICLE_ARCHETYPES,
+} from '../physics/fineTunerPhysics';
+import { appState } from '../state/appState';
+import type {
+  AppLang,
+  EvConfig,
+  FineTunerAdvisorResult,
+  FineTunerGoal,
+  IceConfig,
+  VehicleArchetypeId,
+} from '../types/powertrain';
+
+export interface FineTunerAssemblyViewer {
+  startAssemblySequence(
+    durationMs?: number,
+    callbacks?: {
+      onProgress?: (progress: number, stage: number) => void;
+      onComplete?: () => void;
+    }
+  ): void;
+  stopAssemblySequence(snapCamera?: boolean): void;
+}
+
+export interface FineTunerHooks {
+  getContext: () => {
+    mode: 'launcher' | 'ice' | 'hybrid' | 'electric';
+    peakPowerKw: number;
+    peakTorqueNm: number;
+    maxRpm: number;
+    iceConfig?: IceConfig;
+    evConfig?: EvConfig;
+    evEffPct?: number;
+    hasRedlineAlert?: boolean;
+    viewer?: FineTunerAssemblyViewer | null;
+  };
+  applyIcePatch: (patch: Partial<IceConfig>) => void;
+  applyEvPatch: (patch: Partial<EvConfig>) => void;
+}
+
+export interface FineTunerController {
+  refresh(): void;
+  syncLang(lang: AppLang): void;
+  onModeVisibilityChange(): void;
+  playIntroAnimation(): void;
+  stopIntroAnimation(): void;
+}
+
+const FT_I18N = {
+  pt: {
+    panelTitle: 'FINE TUNER MODE',
+    replay: '▶ 3D Intro',
+    replayTitle: 'Repetir animação de montagem 3D',
+    skip: 'Saltar Intro',
+    introBadge: 'FINE TUNER · SEQUÊNCIA DE MONTAGEM',
+    stages: [
+      '01 · CAMBOTA & PISTÕES',
+      '02 · BLOCO & DISTRIBUIÇÃO',
+      '03 · ADMISSÃO, TURBOS & ESCAPE',
+      '04 · FINE TUNER CALIBRADO',
+    ],
+    archetype: 'TIPO DE CARRO',
+    goal: 'OBJETIVO / FOCO',
+    goals: {
+      balanced: 'Equilibrado',
+      performance: 'Potência & Pista',
+      economy: 'Autonomia Máx.',
+      towing: 'Binário & Carga Pesada',
+    },
+    promptPlaceholder: 'IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)',
+    weightLbl: 'PESO DO VEÍCULO (1T – 30T)',
+    autonomyLbl: 'AUTONOMIA & CONSUMO',
+    engWeightLbl: 'PESO DO MOTOR',
+    engSizeLbl: 'TAMANHO (C × L × P)',
+    dynamicsLbl: 'DINÂMICA & CARGA',
+    aiBadge: 'ASSISTENTE IA',
+    aiRecLbl: 'SPECS SUGERIDAS:',
+    applyAiBtn: 'Aplicar Specs Sugeridas (IA)',
+    rangePrefix: 'Alcance',
+    withBoxPrefix: 'Conjunto c/ caixa',
+  },
+  en: {
+    panelTitle: 'FINE TUNER MODE',
+    replay: '▶ 3D Intro',
+    replayTitle: 'Replay 3D assembly animation',
+    skip: 'Skip Intro',
+    introBadge: 'FINE TUNER · ASSEMBLY SEQUENCE',
+    stages: [
+      '01 · CRANKSHAFT & PISTONS',
+      '02 · BLOCK & VALVETRAIN',
+      '03 · INDUCTION, TURBOS & EXHAUST',
+      '04 · FINE TUNER READY',
+    ],
+    archetype: 'CAR TYPE',
+    goal: 'TARGET GOAL',
+    goals: {
+      balanced: 'Balanced',
+      performance: 'Max Power & Track',
+      economy: 'Max Autonomy',
+      towing: 'Heavy Torque & Haulage',
+    },
+    promptPlaceholder: 'AI: describe your build (e.g. drift 1.3T, 28T eco semi...)',
+    weightLbl: 'VEHICLE WEIGHT (1T – 30T)',
+    autonomyLbl: 'AUTONOMY & ECONOMY',
+    engWeightLbl: 'ENGINE WEIGHT',
+    engSizeLbl: 'ENGINE SIZE (L × W × D)',
+    dynamicsLbl: 'DYNAMICS & LOAD',
+    aiBadge: 'AI TUNING ADVISOR',
+    aiRecLbl: 'SUGGESTED SPECS:',
+    applyAiBtn: 'Apply AI Suggested Specs',
+    rangePrefix: 'Est. Range',
+    withBoxPrefix: 'Full assembly',
+  },
+} as const;
+
+export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController {
+  const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  const panel = byId<HTMLElement>('fine-tuner-panel');
+  const introBanner = byId<HTMLElement>('ft-intro-banner');
+  const introStage = byId<HTMLElement>('ft-intro-stage');
+  const introFill = byId<HTMLElement>('ft-intro-fill');
+  const btnIntroSkip = byId<HTMLButtonElement>('ft-intro-skip');
+
+  const btnReplay = byId<HTMLButtonElement>('ft-btn-replay');
+  const btnCollapse = byId<HTMLButtonElement>('ft-btn-collapse');
+  const btnClose = byId<HTMLButtonElement>('ft-btn-close');
+
+  const selectArchetype = byId<HTMLSelectElement>('ft-select-archetype');
+  const selectGoal = byId<HTMLSelectElement>('ft-select-goal');
+  const inputPrompt = byId<HTMLInputElement>('ft-input-prompt');
+  const rangeWeight = byId<HTMLInputElement>('ft-range-weight');
+  const inputWeight = byId<HTMLInputElement>('ft-input-weight');
+  const weightReadout = byId<HTMLElement>('ft-weight-readout');
+
+  const valAutonomy = byId<HTMLElement>('ft-val-autonomy');
+  const subAutonomy = byId<HTMLElement>('ft-sub-autonomy');
+  const valEngWeight = byId<HTMLElement>('ft-val-eng-weight');
+  const subEngWeight = byId<HTMLElement>('ft-sub-eng-weight');
+  const valEngSize = byId<HTMLElement>('ft-val-eng-size');
+  const subEngSize = byId<HTMLElement>('ft-sub-eng-size');
+  const valDynamics = byId<HTMLElement>('ft-val-dynamics');
+  const subDynamics = byId<HTMLElement>('ft-sub-dynamics');
+
+  const aiScore = byId<HTMLElement>('ft-ai-score');
+  const aiHeadline = byId<HTMLElement>('ft-ai-headline');
+  const aiTips = byId<HTMLElement>('ft-ai-tips');
+  const aiRecText = byId<HTMLElement>('ft-ai-rec-text');
+  const btnApplyAi = byId<HTMLButtonElement>('ft-btn-apply-ai');
+
+  let archetypeId: VehicleArchetypeId = 'gt';
+  let goal: FineTunerGoal = 'balanced';
+  let vehicleWeightTonnes = VEHICLE_ARCHETYPES.gt.defaultWeightT;
+  let lastAiResult: FineTunerAdvisorResult | null = null;
+  let isIntroPlaying = false;
+  let activeIntroViewer: FineTunerAssemblyViewer | null = null;
+
+  function syncWeightInputs(nextT: number) {
+    vehicleWeightTonnes = clampVehicleWeightTonnes(nextT);
+    const strVal = vehicleWeightTonnes.toFixed(1);
+    if (rangeWeight) rangeWeight.value = strVal;
+    if (inputWeight) inputWeight.value = strVal;
+    if (weightReadout) {
+      const kgStr = Math.round(vehicleWeightTonnes * 1000).toLocaleString();
+      weightReadout.textContent = `${strVal} T · ${kgStr} kg`;
+    }
+  }
+
+  function render() {
+    const ctx = hooks.getContext();
+    const enabled = appState.isFineTunerEnabled() && ctx.mode !== 'launcher';
+    if (panel) {
+      panel.hidden = !enabled || isIntroPlaying;
+    }
+    if (!enabled) return;
+
+    const lang = appState.appLang === 'en' ? 'en' : 'pt';
+    const t = FT_I18N[lang];
+    syncWeightInputs(vehicleWeightTonnes);
+
+    const metrics = computeFineTunerMetrics({
+      mode: ctx.mode as 'ice' | 'hybrid' | 'electric',
+      archetypeId,
+      vehicleWeightTonnes,
+      peakPowerKw: ctx.peakPowerKw,
+      peakTorqueNm: ctx.peakTorqueNm,
+      maxRpm: ctx.maxRpm,
+      iceConfig: ctx.iceConfig,
+      evConfig: ctx.evConfig,
+      evEffPct: ctx.evEffPct,
+      lang,
+    });
+
+    if (valAutonomy) {
+      valAutonomy.textContent =
+        metrics.kwhPer100Km !== null
+          ? `${metrics.kwhPer100Km.toFixed(1)} kWh/100km · ${metrics.mpgUs} MPGe`
+          : `${metrics.lPer100Km.toFixed(1)} L/100km · ${metrics.mpgUs} MPG`;
+    }
+    if (subAutonomy) {
+      subAutonomy.textContent = `${t.rangePrefix}: ${metrics.rangeKm} km (${metrics.rangeMi} mi) · ${metrics.tankOrBatteryLabel}`;
+    }
+    if (valEngWeight) {
+      valEngWeight.textContent = `${metrics.engineCoreWeightKg} kg (${Math.round(metrics.engineCoreWeightKg * 2.20462)} lb)`;
+    }
+    if (subEngWeight) {
+      subEngWeight.textContent = `${t.withBoxPrefix}: ${metrics.powertrainWeightKg} kg`;
+    }
+    if (valEngSize) {
+      const d = metrics.dimensions;
+      valEngSize.textContent = `${d.lengthMm} × ${d.widthMm} × ${d.depthMm} mm`;
+    }
+    if (subEngSize) {
+      subEngSize.textContent = `${metrics.dimensions.volumeLiters} L · ${metrics.bayFitLabel}`;
+    }
+    if (valDynamics) {
+      valDynamics.textContent = `${metrics.powerToWeightKwPerT} kW/T (${metrics.powerToWeightHpPerT} hp/T) · ${metrics.torqueToWeightNmPerT} Nm/T`;
+    }
+    if (subDynamics) {
+      subDynamics.textContent = `0–100: ${metrics.zeroTo100Sec}s · Max: ${metrics.topSpeedKmh} km/h · ${metrics.maxGradePct}%`;
+    }
+
+    const ai = evaluateFineTunerAi({
+      mode: ctx.mode as 'ice' | 'hybrid' | 'electric',
+      archetypeId,
+      goal,
+      customPrompt: inputPrompt?.value || '',
+      metrics,
+      iceConfig: ctx.iceConfig,
+      evConfig: ctx.evConfig,
+      hasRedlineAlert: ctx.hasRedlineAlert,
+      lang,
+    });
+    lastAiResult = ai;
+
+    if (aiScore) aiScore.textContent = `${ai.score} / 100`;
+    if (aiHeadline) aiHeadline.textContent = ai.headline;
+    if (aiRecText) aiRecText.textContent = ai.recommendedSummary;
+
+    if (aiTips) {
+      aiTips.innerHTML = '';
+      for (const tip of ai.tips) {
+        const li = document.createElement('li');
+        li.className = tip.severity === 'good' ? 'is-good' : tip.severity === 'warn' ? 'is-warn' : '';
+        li.textContent = tip.text;
+        aiTips.appendChild(li);
+      }
+    }
+  }
+
+  function syncLang(lang: AppLang) {
+    const t = FT_I18N[lang === 'en' ? 'en' : 'pt'];
+    const setTxt = (id: string, v: string) => {
+      const el = byId(id);
+      if (el) el.textContent = v;
+    };
+    setTxt('ft-panel-title', t.panelTitle);
+    setTxt('ft-intro-badge', t.introBadge);
+    setTxt('ft-lbl-archetype', t.archetype);
+    setTxt('ft-lbl-goal', t.goal);
+    setTxt('ft-lbl-weight', t.weightLbl);
+    setTxt('ft-lbl-autonomy', t.autonomyLbl);
+    setTxt('ft-lbl-eng-weight', t.engWeightLbl);
+    setTxt('ft-lbl-eng-size', t.engSizeLbl);
+    setTxt('ft-lbl-dynamics', t.dynamicsLbl);
+    setTxt('ft-ai-badge', t.aiBadge);
+    setTxt('ft-ai-rec-lbl', t.aiRecLbl);
+
+    if (btnReplay) {
+      btnReplay.textContent = t.replay;
+      btnReplay.title = t.replayTitle;
+    }
+    if (btnIntroSkip) btnIntroSkip.textContent = t.skip;
+    if (btnApplyAi) btnApplyAi.textContent = t.applyAiBtn;
+    if (inputPrompt) inputPrompt.placeholder = t.promptPlaceholder;
+
+    if (selectArchetype) {
+      for (const opt of Array.from(selectArchetype.options)) {
+        const spec = VEHICLE_ARCHETYPES[opt.value as VehicleArchetypeId];
+        if (spec) opt.textContent = lang === 'en' ? spec.labelEn : spec.labelPt;
+      }
+    }
+    if (selectGoal) {
+      for (const opt of Array.from(selectGoal.options)) {
+        const gLabel = t.goals[opt.value as FineTunerGoal];
+        if (gLabel) opt.textContent = gLabel;
+      }
+    }
+    render();
+  }
+
+  function stopIntroAnimation() {
+    if (!isIntroPlaying) return;
+    isIntroPlaying = false;
+    activeIntroViewer?.stopAssemblySequence(true);
+    activeIntroViewer = null;
+    if (introBanner) introBanner.hidden = true;
+    render();
+  }
+
+  function playIntroAnimation() {
+    const ctx = hooks.getContext();
+    if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher') {
+      render();
+      return;
+    }
+    const viewer = ctx.viewer;
+    if (!viewer) {
+      render();
+      return;
+    }
+    const lang = appState.appLang === 'en' ? 'en' : 'pt';
+    const t = FT_I18N[lang];
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const durationMs = reduceMotion ? 1300 : 8200;
+
+    isIntroPlaying = true;
+    activeIntroViewer = viewer;
+    if (panel) panel.hidden = true;
+    if (introBanner) introBanner.hidden = false;
+    if (introFill) introFill.style.width = '0%';
+    if (introStage) introStage.textContent = t.stages[0];
+
+    viewer.startAssemblySequence(durationMs, {
+      onProgress: (p, stage) => {
+        if (introFill) introFill.style.width = `${Math.round(p * 100)}%`;
+        if (introStage) introStage.textContent = t.stages[stage] || t.stages[0];
+      },
+      onComplete: () => {
+        isIntroPlaying = false;
+        activeIntroViewer = null;
+        if (introBanner) introBanner.hidden = true;
+        render();
+      },
+    });
+  }
+
+  function onModeVisibilityChange() {
+    const ctx = hooks.getContext();
+    if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher') {
+      stopIntroAnimation();
+      if (panel) panel.hidden = true;
+      return;
+    }
+    render();
+  }
+
+  selectArchetype?.addEventListener('change', () => {
+    archetypeId = (selectArchetype.value as VehicleArchetypeId) || 'gt';
+    const spec = VEHICLE_ARCHETYPES[archetypeId];
+    if (spec) syncWeightInputs(spec.defaultWeightT);
+    render();
+  });
+
+  selectGoal?.addEventListener('change', () => {
+    goal = (selectGoal.value as FineTunerGoal) || 'balanced';
+    render();
+  });
+
+  inputPrompt?.addEventListener('input', () => render());
+
+  const onWeightChange = (raw: string) => {
+    const parsed = parseFloat(raw);
+    if (Number.isFinite(parsed)) {
+      syncWeightInputs(Math.max(MIN_VEHICLE_WEIGHT_T, Math.min(MAX_VEHICLE_WEIGHT_T, parsed)));
+      render();
+    }
+  };
+  rangeWeight?.addEventListener('input', () => onWeightChange(rangeWeight.value));
+  inputWeight?.addEventListener('change', () => onWeightChange(inputWeight.value));
+
+  btnCollapse?.addEventListener('click', () => {
+    if (!panel || !btnCollapse) return;
+    const collapsed = panel.classList.toggle('is-collapsed');
+    btnCollapse.textContent = collapsed ? '▸' : '▾';
+  });
+
+  btnReplay?.addEventListener('click', () => playIntroAnimation());
+  btnIntroSkip?.addEventListener('click', () => stopIntroAnimation());
+  btnClose?.addEventListener('click', () => {
+    stopIntroAnimation();
+    appState.setFineTunerEnabled(false);
+  });
+
+  btnApplyAi?.addEventListener('click', () => {
+    if (!lastAiResult) return;
+    const ctx = hooks.getContext();
+    if (lastAiResult.suggestedWeightTonnes) {
+      syncWeightInputs(lastAiResult.suggestedWeightTonnes);
+    }
+    if (ctx.mode === 'electric' && lastAiResult.recommendedEvPatch) {
+      hooks.applyEvPatch(lastAiResult.recommendedEvPatch);
+    } else if (lastAiResult.recommendedIcePatch) {
+      hooks.applyIcePatch(lastAiResult.recommendedIcePatch);
+    }
+    render();
+  });
+
+  syncWeightInputs(vehicleWeightTonnes);
+  syncLang(appState.appLang);
+
+  return {
+    refresh: render,
+    syncLang,
+    onModeVisibilityChange,
+    playIntroAnimation,
+    stopIntroAnimation,
+  };
+}

@@ -7,6 +7,7 @@ import './styles/ev.css';
 import { appState } from './state/appState';
 import type { EngineSnapshot, SavedEngine } from './types/powertrain';
 import { createEvController, type EvController } from './ui/evController';
+import { createFineTunerPanel, type FineTunerController } from './ui/fineTunerPanel';
 import { createGarageModal, type GarageModalController } from './ui/garageModal';
 import { createIceController, type IceController } from './ui/iceController';
 import { createLauncherController, type LauncherController } from './ui/launcher';
@@ -15,10 +16,17 @@ let iceCtrl!: IceController;
 let evCtrl!: EvController;
 let garageCtrl!: GarageModalController;
 let launcherCtrl!: LauncherController;
+let fineTunerCtrl!: FineTunerController;
 
 launcherCtrl = createLauncherController({
-  onEnterIce: (isHybrid, lang) => iceCtrl.activate(isHybrid, lang),
-  onEnterEv: (lang) => evCtrl.activate(lang),
+  onEnterIce: (isHybrid, lang) => {
+    iceCtrl.activate(isHybrid, lang);
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
+  onEnterEv: (lang) => {
+    evCtrl.activate(lang);
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
   onDeactivateAll: () => {
     iceCtrl.deactivate();
     evCtrl.deactivate();
@@ -27,14 +35,73 @@ launcherCtrl = createLauncherController({
     iceCtrl.setLang(lang);
     evCtrl.setLang(lang);
     garageCtrl.syncLang();
+    fineTunerCtrl?.syncLang(lang);
+  },
+  onFineTunerActivated: () => {
+    if (appState.activePowertrainMode === 'launcher') {
+      launcherCtrl.enterPowertrainMode('ice');
+    }
+    fineTunerCtrl?.playIntroAnimation();
   },
 });
 
-iceCtrl = createIceController(() => launcherCtrl.showLauncher());
-evCtrl = createEvController(
-  () => launcherCtrl.showLauncher(),
-  () => garageCtrl.open('browse')
+iceCtrl = createIceController(
+  () => {
+    fineTunerCtrl?.stopIntroAnimation();
+    launcherCtrl.showLauncher();
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
+  () => fineTunerCtrl?.refresh()
 );
+evCtrl = createEvController(
+  () => {
+    fineTunerCtrl?.stopIntroAnimation();
+    launcherCtrl.showLauncher();
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
+  () => garageCtrl.open('browse'),
+  () => fineTunerCtrl?.refresh()
+);
+
+fineTunerCtrl = createFineTunerPanel({
+  getContext: () => {
+    const mode = appState.activePowertrainMode;
+    if (mode === 'electric') {
+      const d = evCtrl.getFineTunerData();
+      return {
+        mode: 'electric',
+        peakPowerKw: d.peakPowerKw,
+        peakTorqueNm: d.peakTorqueNm,
+        maxRpm: d.maxRpm,
+        evConfig: d.config,
+        evEffPct: d.effPct,
+        hasRedlineAlert: d.hasAlert,
+        viewer: d.viewer,
+      };
+    }
+    if (mode === 'ice' || mode === 'hybrid') {
+      const d = iceCtrl.getFineTunerData();
+      return {
+        mode,
+        peakPowerKw: d.peakPowerKw,
+        peakTorqueNm: d.peakTorqueNm,
+        maxRpm: d.maxRpm,
+        iceConfig: d.config,
+        hasRedlineAlert: d.hasAlert,
+        viewer: d.viewer,
+      };
+    }
+    return {
+      mode: 'launcher',
+      peakPowerKw: 0,
+      peakTorqueNm: 0,
+      maxRpm: 0,
+      viewer: null,
+    };
+  },
+  applyIcePatch: (patch) => iceCtrl.applyPartialConfig(patch),
+  applyEvPatch: (patch) => evCtrl.applyPartialConfig(patch),
+});
 
 garageCtrl = createGarageModal({
   captureSnapshot: (): EngineSnapshot | null => {
@@ -64,5 +131,10 @@ appState.onPerfChange(() => {
   evCtrl.refreshPerfMode();
 });
 
+appState.onFineTunerChange(() => {
+  fineTunerCtrl.onModeVisibilityChange();
+});
+
 launcherCtrl.setAppLang('pt');
 launcherCtrl.showLauncher();
+fineTunerCtrl.onModeVisibilityChange();

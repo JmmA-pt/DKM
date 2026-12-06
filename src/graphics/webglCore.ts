@@ -108,6 +108,18 @@ export abstract class BaseMotor3DViewer {
   public _loopPaused = false;
   public _lastDynoRpm = -999;
 
+  public assemblyAnimActive = false;
+  public assemblyProgress = 1.0;
+  public assemblyStage = 3;
+  private assemblyStartMs = 0;
+  private assemblyDurationMs = 8200;
+  private _animModelTmp = new Float32Array(16);
+  private _animNormTmp = new Float32Array(9);
+  private assemblyCallbacks?: {
+    onProgress?: (progress: number, stage: number) => void;
+    onComplete?: () => void;
+  };
+
   private readonly stageId: string;
   private readonly dashboardMainId: string;
 
@@ -1316,6 +1328,9 @@ export abstract class BaseMotor3DViewer {
     targetEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
     targetEl.addEventListener('pointerdown', (e) => {
+      if (this.assemblyAnimActive) {
+        this.stopAssemblySequence(false);
+      }
       try {
         targetEl.setPointerCapture(e.pointerId);
       } catch {
@@ -1382,6 +1397,9 @@ export abstract class BaseMotor3DViewer {
     targetEl.addEventListener(
       'wheel',
       (e) => {
+        if (this.assemblyAnimActive) {
+          this.stopAssemblySequence(false);
+        }
         e.preventDefault();
         const factor = Math.exp(-e.deltaY * 0.0011);
         this.targetCam.zoom = Math.max(0.45, Math.min(2.6, this.targetCam.zoom * factor));
@@ -1578,6 +1596,159 @@ export abstract class BaseMotor3DViewer {
       const nMat =
         item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
       this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
+    }
+  }
+
+  public startAssemblySequence(
+    durationMs = 8200,
+    callbacks?: {
+      onProgress?: (progress: number, stage: number) => void;
+      onComplete?: () => void;
+    }
+  ): void {
+    this.assemblyAnimActive = true;
+    this.assemblyProgress = 0;
+    this.assemblyStage = 0;
+    this.assemblyStartMs = performance.now();
+    this.assemblyDurationMs = Math.max(1200, durationMs);
+    this.assemblyCallbacks = callbacks;
+    this.autoRotate = false;
+    this.cam.yaw = -1.16;
+    this.cam.pitch = 0.14;
+    this.cam.zoom = 1.44;
+    this.targetCam = {
+      ...this.defaultCam,
+      yaw: -1.16,
+      pitch: 0.14,
+      zoom: 1.44,
+    };
+    this._needsRender = true;
+    callbacks?.onProgress?.(0, 0);
+  }
+
+  public stopAssemblySequence(snapCamera = false): void {
+    if (!this.assemblyAnimActive) return;
+    this.assemblyAnimActive = false;
+    this.assemblyProgress = 1.0;
+    this.assemblyStage = 3;
+    if (snapCamera) {
+      this.resetView();
+    }
+    const cb = this.assemblyCallbacks;
+    this.assemblyCallbacks = undefined;
+    this._needsRender = true;
+    cb?.onComplete?.();
+  }
+
+  protected stepAssemblySequence(now: number, dt: number, isEngineRunning: boolean): boolean {
+    if (!this.assemblyAnimActive) return false;
+    const p = Math.max(0, Math.min(1, (now - this.assemblyStartMs) / this.assemblyDurationMs));
+    this.assemblyProgress = p;
+    const stage = p < 0.26 ? 0 : p < 0.56 ? 1 : p < 0.84 ? 2 : 3;
+    this.assemblyStage = stage;
+
+    const kfs = [
+      { p: 0.0, yaw: -1.16, pitch: 0.14, zoom: 1.44 },
+      { p: 0.26, yaw: -0.52, pitch: 0.24, zoom: 1.3 },
+      { p: 0.56, yaw: 0.34, pitch: 0.44, zoom: 1.18 },
+      { p: 0.82, yaw: -0.22, pitch: 0.5, zoom: 1.08 },
+      { p: 1.0, yaw: this.defaultCam.yaw, pitch: this.defaultCam.pitch, zoom: this.defaultCam.zoom },
+    ];
+    let idx = 0;
+    while (idx < kfs.length - 2 && p > kfs[idx + 1].p) idx++;
+    const a = kfs[idx];
+    const b = kfs[idx + 1];
+    const span = Math.max(1e-4, b.p - a.p);
+    const u = Math.max(0, Math.min(1, (p - a.p) / span));
+    const su = u * u * (3 - 2 * u);
+
+    this.targetCam.yaw = a.yaw + (b.yaw - a.yaw) * su;
+    this.targetCam.pitch = a.pitch + (b.pitch - a.pitch) * su;
+    this.targetCam.zoom = a.zoom + (b.zoom - a.zoom) * su;
+    this.targetCam.panX = this.defaultCam.panX;
+    this.targetCam.panY = this.defaultCam.panY;
+
+    if (!isEngineRunning) {
+      const spinGain = Math.sin(Math.min(1, p * 1.15) * Math.PI * 0.5);
+      this.crankAngle += dt * (4.2 * spinGain);
+    }
+
+    this._needsRender = true;
+    this.assemblyCallbacks?.onProgress?.(p, stage);
+
+    if (p >= 1) {
+      this.assemblyAnimActive = false;
+      this.assemblyProgress = 1.0;
+      this.targetCam = { ...this.defaultCam };
+      const cb = this.assemblyCallbacks;
+      this.assemblyCallbacks = undefined;
+      cb?.onComplete?.();
+    }
+    return true;
+  }
+
+  protected getAssemblyReveal(startP: number, endP: number): number {
+    if (!this.assemblyAnimActive || this.assemblyProgress >= 0.999) return 1.0;
+    const t = (this.assemblyProgress - startP) / Math.max(0.01, endP - startP);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  protected drawPartListWithAssembly(parts: ScenePart[], overrideAlpha?: number): void {
+    const animating = this.assemblyAnimActive && this.assemblyProgress < 0.999;
+    for (const item of parts) {
+      const color =
+        overrideAlpha !== undefined
+          ? [item.color[0], item.color[1], item.color[2], overrideAlpha]
+          : item.color;
+      if (!animating) {
+        const nMat =
+          item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
+        this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+        continue;
+      }
+
+      const px = item.model[12];
+      const py = item.model[13];
+      const pz = item.model[14];
+      let startP = 0.48;
+      let endP = 0.84;
+      let ox = px * 0.3;
+      let oy = 0.35;
+      let oz = pz >= 0 ? 1.25 : -1.25;
+
+      if (Math.abs(pz) < 0.7 && py < 0.35 && Math.abs(px) < 1.35) {
+        startP = 0.04;
+        endP = 0.32;
+        ox = 0;
+        oy = -0.45;
+        oz = 0;
+      } else if (Math.abs(pz) < 0.96 && Math.abs(px) < 1.45) {
+        startP = 0.24;
+        endP = 0.54;
+        ox = 0;
+        oy = 0.95;
+        oz = pz * 0.35;
+      }
+
+      const localT = (this.assemblyProgress - startP) / Math.max(0.01, endP - startP);
+      if (localT <= 0.001) continue;
+
+      if (localT >= 1.0) {
+        const nMat =
+          item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
+        this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+        continue;
+      }
+
+      const easeInv = Math.pow(1.0 - localT, 3);
+      this._animModelTmp.set(item.model);
+      this._animModelTmp[12] = px + ox * easeInv;
+      this._animModelTmp[13] = py + oy * easeInv;
+      this._animModelTmp[14] = pz + oz * easeInv;
+      const nMat = this.normalMat3(this._animModelTmp, this._animNormTmp);
+      this.drawItem(this.meshes[item.type], this._animModelTmp, color, item.spec, nMat);
     }
   }
 }

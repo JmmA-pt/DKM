@@ -1835,9 +1835,121 @@
                     </div>
                     <button type="button" class="btn-3d-ctrl" id="settings-btn-perf-toggle" aria-pressed="false">Desativado</button>
                 </div>
+                <div class="settings-row settings-row-highlight" id="settings-fine-tuner-row">
+                    <div class="settings-row-info">
+                        <span class="settings-row-label" id="settings-fine-tuner-lbl">Fine Tuner Mode</span>
+                        <small class="settings-row-desc" id="settings-fine-tuner-desc">Assistente IA, peso do veículo (1T–30T), autonomia (L/100km e MPG), peso e dimensões</small>
+                    </div>
+                    <button type="button" class="btn-3d-ctrl" id="settings-btn-fine-tuner" aria-pressed="false">Desativado</button>
+                </div>
             </div>
         </div>
     </div>
+
+    <!-- Fine Tuner Cinematic Assembly HUD -->
+    <div id="ft-intro-banner" class="ft-intro-banner" hidden aria-live="polite">
+        <div class="ft-intro-top">
+            <span class="ft-intro-badge" id="ft-intro-badge">FINE TUNER · ASSEMBLY SEQUENCE</span>
+            <span class="ft-intro-stage" id="ft-intro-stage">01 · CRANKSHAFT &amp; PISTONS</span>
+            <button type="button" class="btn-3d-ctrl ft-intro-skip" id="ft-intro-skip">Saltar Intro</button>
+        </div>
+        <div class="ft-intro-track">
+            <div class="ft-intro-fill" id="ft-intro-fill"></div>
+        </div>
+    </div>
+
+    <!-- Fine Tuner Mode Panel (AI Advisor + Weight 1T-30T + Autonomy + Engine Weight & Size) -->
+    <aside id="fine-tuner-panel" class="fine-tuner-panel" hidden aria-label="Fine Tuner Mode">
+        <div class="ft-header">
+            <div class="ft-title-wrap">
+                <span class="ft-dot" aria-hidden="true"></span>
+                <span class="ficha-titulo" id="ft-panel-title">FINE TUNER MODE</span>
+            </div>
+            <div class="ft-header-actions">
+                <button type="button" class="btn-3d-ctrl ft-mini-btn" id="ft-btn-replay" title="Repetir animação de montagem 3D">▶ 3D Intro</button>
+                <button type="button" class="btn-3d-ctrl ft-mini-btn" id="ft-btn-collapse" title="Minimizar / Expandir">▾</button>
+                <button type="button" class="btn-popover-close" id="ft-btn-close" aria-label="Desativar Fine Tuner Mode">×</button>
+            </div>
+        </div>
+
+        <div class="ft-body" id="ft-panel-body">
+            <div class="ft-controls-grid">
+                <div class="campo-grupo">
+                    <label for="ft-select-archetype" id="ft-lbl-archetype">TIPO DE CARRO</label>
+                    <select id="ft-select-archetype" class="input-cyber">
+                        <option value="city">Citadino / Compacto</option>
+                        <option value="track">Desportivo / Track Day</option>
+                        <option value="gt" selected>Berlina GT / Muscle</option>
+                        <option value="supercar">Supercarro / Hypercar</option>
+                        <option value="offroad">Pickup / Off-Road 4×4</option>
+                        <option value="truck_light">Camião Médio / Autocarro</option>
+                        <option value="truck_heavy">Camião Pesado TIR (até 30T)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="ft-select-goal" id="ft-lbl-goal">OBJETIVO / FOCO</label>
+                    <select id="ft-select-goal" class="input-cyber">
+                        <option value="balanced" selected>Equilibrado</option>
+                        <option value="performance">Potência &amp; Pista</option>
+                        <option value="economy">Autonomia Máx.</option>
+                        <option value="towing">Binário &amp; Carga Pesada</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="ft-prompt-row">
+                <input type="text" id="ft-input-prompt" class="db-input ft-prompt-input" maxlength="120" placeholder="IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)">
+            </div>
+
+            <div class="ft-weight-box">
+                <div class="ft-weight-head">
+                    <label for="ft-range-weight" id="ft-lbl-weight">PESO DO VEÍCULO (1T – 30T)</label>
+                    <strong class="ft-weight-readout" id="ft-weight-readout">1.8 T · 1 800 kg</strong>
+                </div>
+                <div class="ft-weight-inputs">
+                    <input type="range" id="ft-range-weight" min="1.0" max="30.0" step="0.1" value="1.8" aria-label="Peso do veículo em toneladas">
+                    <input type="number" id="ft-input-weight" class="input-cyber ft-num-weight" min="1.0" max="30.0" step="0.1" value="1.8" aria-label="Peso do veículo (T)">
+                </div>
+            </div>
+
+            <div class="ft-metrics-grid">
+                <div class="ft-metric-card">
+                    <span class="ft-m-lbl" id="ft-lbl-autonomy">AUTONOMIA &amp; CONSUMO</span>
+                    <strong class="ft-m-val" id="ft-val-autonomy">11.4 L/100km · 20.6 MPG</strong>
+                    <small class="ft-m-sub" id="ft-sub-autonomy">Alcance ~630 km (391 mi)</small>
+                </div>
+                <div class="ft-metric-card">
+                    <span class="ft-m-lbl" id="ft-lbl-eng-weight">PESO DO MOTOR</span>
+                    <strong class="ft-m-val" id="ft-val-eng-weight">148 kg</strong>
+                    <small class="ft-m-sub" id="ft-sub-eng-weight">Conjunto c/ caixa: 192 kg</small>
+                </div>
+                <div class="ft-metric-card">
+                    <span class="ft-m-lbl" id="ft-lbl-eng-size">TAMANHO (C × L × P)</span>
+                    <strong class="ft-m-val" id="ft-val-eng-size">685 × 590 × 540 mm</strong>
+                    <small class="ft-m-sub" id="ft-sub-eng-size">218 L · Cabe no cofre</small>
+                </div>
+                <div class="ft-metric-card">
+                    <span class="ft-m-lbl" id="ft-lbl-dynamics">DINÂMICA &amp; CARGA</span>
+                    <strong class="ft-m-val" id="ft-val-dynamics">81 kW/T · 118 Nm/T</strong>
+                    <small class="ft-m-sub" id="ft-sub-dynamics">0–100: 5.4s · Máx: 245 km/h · Rampa 38%</small>
+                </div>
+            </div>
+
+            <div class="ft-ai-box">
+                <div class="ft-ai-head">
+                    <span class="ft-ai-badge" id="ft-ai-badge">ASSISTENTE IA</span>
+                    <span class="ft-ai-score" id="ft-ai-score">88 / 100</span>
+                </div>
+                <div class="ft-ai-headline" id="ft-ai-headline">Afinação equilibrada</div>
+                <ul class="ft-ai-tips" id="ft-ai-tips"></ul>
+                <div class="ft-ai-rec">
+                    <small class="ft-ai-rec-lbl" id="ft-ai-rec-lbl">SPECS SUGERIDAS:</small>
+                    <div class="ft-ai-rec-text" id="ft-ai-rec-text">V8 96×94 mm · Biturbo · Injeção</div>
+                </div>
+                <button type="button" class="btn-3d-ctrl ft-apply-btn" id="ft-btn-apply-ai">Aplicar Specs Sugeridas (IA)</button>
+            </div>
+        </div>
+    </aside>
 
     <!-- Base de Dados de Motores (Garagem) -->
     <div id="db-backdrop" class="db-backdrop" hidden>

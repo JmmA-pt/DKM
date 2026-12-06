@@ -34,6 +34,15 @@ import { updateRpmRedlineVisual } from './redlineVisual';
 export interface IceController extends ActiveModeController {
   activate(isHybrid: boolean, lang: AppLang): void;
   isHybrid(): boolean;
+  getFineTunerData(): {
+    peakPowerKw: number;
+    peakTorqueNm: number;
+    maxRpm: number;
+    config: IceConfig;
+    hasAlert: boolean;
+    viewer: IceMotor3DViewer | null;
+  };
+  applyPartialConfig(patch: Partial<IceConfig>): void;
 }
 
 const HYBRID_PRESETS: Record<
@@ -57,7 +66,10 @@ const HYBRID_PRESETS: Record<
   'Hypercar MGU-K+H': { kw: 260, kwh: 7.5, v: '800', chem: 'Supercondensador', bArch: 'Estrutural 800V', eArch: 'Axial Flux', inv: 'GaN Alta Freq.', cool: 'Imersão Dielétrica' },
 };
 
-export function createIceController(onShowLauncher: () => void): IceController {
+export function createIceController(
+  onShowLauncher: () => void,
+  onStateUpdated?: () => void
+): IceController {
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
   const btnBackLauncher = byId<HTMLButtonElement>('btn-back-launcher');
@@ -1025,6 +1037,7 @@ export function createIceController(onShowLauncher: () => void): IceController {
   function atualizarDados() {
     atualizarMotor3D();
     atualizarWidget3();
+    onStateUpdated?.();
   }
 
   function syncSubsystemUI() {
@@ -1894,6 +1907,21 @@ export function createIceController(onShowLauncher: () => void): IceController {
       syncSubsystemUI();
       atualizarDados();
       redrawDyno();
+    },
+    getFineTunerData() {
+      const cfg = lastParams || readEnginePayload();
+      return {
+        peakPowerKw: Math.round(engineSim.peakPowerKw || 0),
+        peakTorqueNm: Math.round(engineSim.peakTorqueNm || 0),
+        maxRpm: Math.round(cfg.max_rpm || 7500),
+        config: cfg,
+        hasAlert: Boolean(rpmAlertaMsg && rpmAlertaMsg.classList.contains('ativo')),
+        viewer: motor3D,
+      };
+    },
+    applyPartialConfig(patch: Partial<IceConfig>) {
+      const merged = { ...(lastParams || readEnginePayload()), ...patch };
+      this.loadConfig(merged as unknown as Record<string, unknown>);
     },
   };
 }
