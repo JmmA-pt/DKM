@@ -233,4 +233,55 @@ describe('fineTunerPhysics', () => {
       }
     }
   });
+
+  it('adapts AI suggestions dynamically to Portuguese/English car descriptions', () => {
+    const base = makeIce();
+    const baseMetrics = computeFineTunerMetrics({
+      mode: 'ice',
+      archetypeId: 'gt',
+      vehicleWeightTonnes: 1.8,
+      peakPowerKw: 140,
+      peakTorqueNm: 205,
+      maxRpm: 7500,
+      iceConfig: base,
+      lang: 'pt',
+    });
+
+    const suvRes = evaluateFineTunerAi({
+      mode: 'ice',
+      archetypeId: 'gt',
+      goal: 'balanced',
+      customPrompt: 'SUV económico diesel 2.5t',
+      metrics: baseMetrics,
+      iceConfig: base,
+      lang: 'pt',
+    });
+    expect(suvRes.recommendedIcePatch?.combustivel).toBe('Diesel');
+    expect(suvRes.suggestedWeightTonnes).toBe(2.5);
+
+    const driftV8 = evaluateFineTunerAi({
+      mode: 'ice',
+      archetypeId: 'city',
+      goal: 'economy',
+      customPrompt: 'desportivo v8 biturbo de corrida',
+      metrics: baseMetrics,
+      iceConfig: base,
+      lang: 'pt',
+    });
+    expect(driftV8.recommendedIcePatch?.formato).toBe('V');
+    expect(driftV8.recommendedIcePatch?.cilindros).toBe(8);
+    expect(driftV8.recommendedIcePatch?.admissao).toBe('Biturbo');
+
+    const wankelRes = evaluateFineTunerAi({
+      mode: 'ice',
+      archetypeId: 'gt',
+      goal: 'balanced',
+      customPrompt: 'carro de pista wankel rotativo',
+      metrics: baseMetrics,
+      iceConfig: base,
+      lang: 'pt',
+    });
+    expect(wankelRes.recommendedIcePatch?.formato).toBe('WANKEL');
+    expect(wankelRes.recommendedSummary).toContain('WANKEL');
+  });
 });

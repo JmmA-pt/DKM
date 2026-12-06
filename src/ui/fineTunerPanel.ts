@@ -2,6 +2,7 @@ import {
   clampVehicleWeightTonnes,
   computeFineTunerMetrics,
   evaluateFineTunerAi,
+  inferIntentFromPrompt,
   MAX_VEHICLE_WEIGHT_T,
   MIN_VEHICLE_WEIGHT_T,
   VEHICLE_ARCHETYPES,
@@ -73,6 +74,7 @@ const FT_I18N = {
       towing: 'Binário & Carga Pesada',
     },
     promptPlaceholder: 'IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)',
+    promptGo: 'Analisar',
     weightLbl: 'PESO DO VEÍCULO (1T – 30T)',
     autonomyLbl: 'AUTONOMIA & CONSUMO',
     engWeightLbl: 'PESO DO MOTOR',
@@ -105,6 +107,7 @@ const FT_I18N = {
       towing: 'Heavy Torque & Haulage',
     },
     promptPlaceholder: 'AI: describe your build (e.g. drift 1.3T, 28T eco semi...)',
+    promptGo: 'Analyze',
     weightLbl: 'VEHICLE WEIGHT (1T – 30T)',
     autonomyLbl: 'AUTONOMY & ECONOMY',
     engWeightLbl: 'ENGINE WEIGHT',
@@ -134,6 +137,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const selectArchetype = byId<HTMLSelectElement>('ft-select-archetype');
   const selectGoal = byId<HTMLSelectElement>('ft-select-goal');
   const inputPrompt = byId<HTMLInputElement>('ft-input-prompt');
+  const btnPromptGo = byId<HTMLButtonElement>('ft-btn-prompt-go');
   const rangeWeight = byId<HTMLInputElement>('ft-range-weight');
   const inputWeight = byId<HTMLInputElement>('ft-input-weight');
   const weightReadout = byId<HTMLElement>('ft-weight-readout');
@@ -277,6 +281,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     }
     if (btnIntroSkip) btnIntroSkip.textContent = t.skip;
     if (btnApplyAi) btnApplyAi.textContent = t.applyAiBtn;
+    if (btnPromptGo) btnPromptGo.textContent = t.promptGo;
     if (inputPrompt) inputPrompt.placeholder = t.promptPlaceholder;
 
     if (selectArchetype) {
@@ -352,6 +357,27 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     render();
   }
 
+  function applyPromptIntent() {
+    const intent = inferIntentFromPrompt(
+      inputPrompt?.value || '',
+      archetypeId,
+      goal,
+      vehicleWeightTonnes
+    );
+    if (intent.matchedArch) {
+      archetypeId = intent.archId;
+      if (selectArchetype) selectArchetype.value = intent.archId;
+    }
+    if (intent.matchedGoal || intent.matchedArch) {
+      goal = intent.goal;
+      if (selectGoal) selectGoal.value = intent.goal;
+    }
+    if (intent.matchedWeight || intent.matchedArch) {
+      syncWeightInputs(intent.suggestedWeightT);
+    }
+    render();
+  }
+
   selectArchetype?.addEventListener('change', () => {
     archetypeId = (selectArchetype.value as VehicleArchetypeId) || 'gt';
     const spec = VEHICLE_ARCHETYPES[archetypeId];
@@ -364,7 +390,15 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     render();
   });
 
-  inputPrompt?.addEventListener('input', () => render());
+  inputPrompt?.addEventListener('input', () => applyPromptIntent());
+  inputPrompt?.addEventListener('change', () => applyPromptIntent());
+  inputPrompt?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyPromptIntent();
+    }
+  });
+  btnPromptGo?.addEventListener('click', () => applyPromptIntent());
 
   const onWeightChange = (raw: string) => {
     const parsed = parseFloat(raw);

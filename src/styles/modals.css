@@ -672,12 +672,21 @@
 
 .ft-prompt-row {
     display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .ft-prompt-input {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     font-size: 0.72rem;
     padding: 6px 9px;
+}
+
+.ft-prompt-go {
+    padding: 5px 9px;
+    font-size: 0.64rem;
+    white-space: nowrap;
 }
 
 .ft-weight-box {

@@ -777,70 +777,277 @@ export function computeFineTunerMetrics(params: {
   };
 }
 
-function inferIntentFromPrompt(
+function normalizePromptText(raw: string): string {
+  return (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export interface PromptIntent {
+  archId: VehicleArchetypeId;
+  matchedArch: boolean;
+  goal: FineTunerGoal;
+  matchedGoal: boolean;
+  suggestedWeightT: number;
+  matchedWeight: boolean;
+  requestedFormato?: string;
+  requestedCilindros?: number;
+  requestedAdmissao?: string;
+  requestedTurboCfg?: string;
+  requestedFuel?: string;
+  requestedFuelSystem?: string;
+  requestedEvTopology?: string;
+  requestedEvMotorType?: string;
+  hasCustomIntent: boolean;
+}
+
+export function inferIntentFromPrompt(
   prompt: string,
   currentArch: VehicleArchetypeId,
   currentGoal: FineTunerGoal,
   currentWeightT: number
-): {
-  archId: VehicleArchetypeId;
-  goal: FineTunerGoal;
-  suggestedWeightT: number;
-  wantsWankel: boolean;
-  wantsTwincharge: boolean;
-} {
-  const q = (prompt || '').toLowerCase();
+): PromptIntent {
+  const q = normalizePromptText(prompt);
   let archId = currentArch;
+  let matchedArch = false;
   let goal = currentGoal;
+  let matchedGoal = false;
   let suggestedWeightT = currentWeightT;
+  let matchedWeight = false;
 
-  if (/(semi|tir|pesad|heavy truck|haul|30t|28t|25t|camiao pesado|camião pesado)/.test(q)) {
-    archId = 'truck_heavy';
-    suggestedWeightT = 28.0;
-    goal = 'towing';
-  } else if (/(truck|camiao|camião|bus|autocarro|carga|reboque|tow)/.test(q)) {
-    archId = 'truck_light';
-    suggestedWeightT = 12.0;
-    goal = 'towing';
-  } else if (/(offroad|off-road|pickup|4x4|tt|lama|trail)/.test(q)) {
-    archId = 'offroad';
-    suggestedWeightT = 2.6;
-  } else if (/(hyper|supercar|supercarro|f1|le mans|top speed|350|400)/.test(q)) {
-    archId = 'supercar';
-    suggestedWeightT = 1.4;
-    goal = 'performance';
-  } else if (/(track|pista|drift|time attack|race|corrida|rally)/.test(q)) {
-    archId = 'track';
-    suggestedWeightT = 1.3;
-    goal = 'performance';
-  } else if (/(gt|sedan|berlina|muscle|cruise|estrada)/.test(q)) {
-    archId = 'gt';
-    suggestedWeightT = 1.8;
-  } else if (/(city|citadino|urbano|compact|econ|daily|barato)/.test(q)) {
-    archId = 'city';
-    suggestedWeightT = 1.1;
-    goal = 'economy';
+  if (!q) {
+    return {
+      archId,
+      matchedArch,
+      goal,
+      matchedGoal,
+      suggestedWeightT,
+      matchedWeight,
+      hasCustomIntent: false,
+    };
   }
 
-  if (/(econ|autonom|poupa|l\/100|mpg|range|autonomia)/.test(q)) goal = 'economy';
-  else if (/(potencia|potência|fast|power|drift|track|drag|turbo)/.test(q)) goal = 'performance';
-  else if (/(binario|binário|torque|reboque|tow|subida)/.test(q)) goal = 'towing';
-
-  // Extract explicit tonnage if typed e.g. "24t" or "2.2 T"
-  const tonMatch = q.match(/(\d+(?:[.,]\d+)?)\s*t\b/);
+  // Extract explicit tonnage ("24t", "2.2 t", "15 toneladas") or kilograms ("1500 kg")
+  const tonMatch = q.match(/(\d+(?:[.,]\d+)?)\s*(?:t\b|ton(?:elada)?s?\b)/);
+  const kgMatch = q.match(/(\d+(?:[.,]\d+)?)\s*kg\b/);
   if (tonMatch) {
     const parsedT = parseFloat(tonMatch[1].replace(',', '.'));
     if (Number.isFinite(parsedT)) {
       suggestedWeightT = clampVehicleWeightTonnes(parsedT);
+      matchedWeight = true;
+    }
+  } else if (kgMatch) {
+    const parsedKg = parseFloat(kgMatch[1].replace(',', '.'));
+    if (Number.isFinite(parsedKg) && parsedKg >= 300) {
+      suggestedWeightT = clampVehicleWeightTonnes(parsedKg / 1000);
+      matchedWeight = true;
     }
   }
 
+  // Car archetype detection (Portuguese + English, accent-insensitive)
+  if (/(semi|tir|pesad|heavy truck|haul|camiao pesado|carga pesada|articulad)/.test(q)) {
+    archId = 'truck_heavy';
+    if (!matchedWeight) suggestedWeightT = 28.0;
+    goal = 'towing';
+    matchedArch = true;
+  } else if (/(camiao|camioneta|furgao|truck|van\b|autocarro|\bbus\b|reboque|tow)/.test(q)) {
+    archId = 'truck_light';
+    if (!matchedWeight) suggestedWeightT = 12.0;
+    goal = 'towing';
+    matchedArch = true;
+  } else if (/(offroad|off-road|off road|pickup|pick-up|4x4|\bsuv\b|jipe|jeep|\btt\b|todo.?terreno|lama|trail|duna)/.test(q)) {
+    archId = 'offroad';
+    if (!matchedWeight) suggestedWeightT = 2.5;
+    matchedArch = true;
+  } else if (/(hyper|hiper|supercar|supercarro|superdesportivo|super\s*car|\bf1\b|formula|le mans|\blmp\b|top speed|velocidade maxima|350|400)/.test(q)) {
+    archId = 'supercar';
+    if (!matchedWeight) suggestedWeightT = 1.4;
+    goal = 'performance';
+    matchedArch = true;
+  } else if (/(track|pista|drift|time attack|\brace\b|racing|corrida|rally|rali|desportiv|sport|coupe|drag|arrancada|circuito|competicao)/.test(q)) {
+    archId = 'track';
+    if (!matchedWeight) suggestedWeightT = 1.3;
+    goal = 'performance';
+    matchedArch = true;
+  } else if (/(gt|sedan|berlina|muscle|cruise|estrada|touring|carrinha|familiar|viagem)/.test(q)) {
+    archId = 'gt';
+    if (!matchedWeight) suggestedWeightT = 1.8;
+    matchedArch = true;
+  } else if (/(city|citadino|urbano|cidade|compacto|compact|hatch|utilitario|pequeno|kei|daily|dia a dia|barato)/.test(q)) {
+    archId = 'city';
+    if (!matchedWeight) suggestedWeightT = 1.1;
+    goal = 'economy';
+    matchedArch = true;
+  } else if (matchedWeight) {
+    // Infer sensible vehicle class from weight alone if user only wrote e.g. "26t" or "1100 kg"
+    if (suggestedWeightT >= 18.0) {
+      archId = 'truck_heavy';
+      goal = 'towing';
+      matchedArch = true;
+    } else if (suggestedWeightT >= 5.0) {
+      archId = 'truck_light';
+      goal = 'towing';
+      matchedArch = true;
+    } else if (suggestedWeightT >= 2.2) {
+      archId = 'offroad';
+      matchedArch = true;
+    }
+  }
+
+  // Goal detection
+  if (/(econ|autonom|poupa|consumo|l\/100|mpg|range|alcance|ecologic)/.test(q)) {
+    goal = 'economy';
+    matchedGoal = true;
+  } else if (/(potencia|rapido|veloz|fast|power|drift|track|pista|drag|arrancada|corrida|race|agressiv)/.test(q)) {
+    goal = 'performance';
+    matchedGoal = true;
+  } else if (/(binario|torque|reboque|tow|subida|carga|forca)/.test(q)) {
+    goal = 'towing';
+    matchedGoal = true;
+  }
+
+  // Specific engine layout / cylinder count detection
+  let requestedFormato: string | undefined;
+  let requestedCilindros: number | undefined;
+  if (/\bw\s*16\b/.test(q)) {
+    requestedFormato = 'W';
+    requestedCilindros = 16;
+  } else if (/\bw\s*12\b/.test(q)) {
+    requestedFormato = 'W';
+    requestedCilindros = 12;
+  } else if (/\bv\s*16\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 16;
+  } else if (/\bv\s*12\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 12;
+  } else if (/\bv\s*10\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 10;
+  } else if (/\bv\s*8\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 8;
+  } else if (/\bvr\s*6\b/.test(q)) {
+    requestedFormato = 'VR';
+    requestedCilindros = 6;
+  } else if (/\bvr\s*5\b/.test(q)) {
+    requestedFormato = 'VR';
+    requestedCilindros = 5;
+  } else if (/\bv\s*6\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 6;
+  } else if (/\bv\s*4\b/.test(q)) {
+    requestedFormato = 'V';
+    requestedCilindros = 4;
+  } else if (/(boxer|flat)/.test(q)) {
+    requestedFormato = 'B';
+    requestedCilindros = /(\b6\b|6\s*cil)/.test(q) ? 6 : /(\b8\b|8\s*cil)/.test(q) ? 8 : 4;
+  } else if (/(wankel|rotat|rx7|rx-7|rx8)/.test(q)) {
+    requestedFormato = 'WANKEL';
+    requestedCilindros = /(\b4\b)/.test(q) ? 4 : /(\b3\b)/.test(q) ? 3 : 2;
+  } else if (/(\bi\s*6\b|6\s*em\s*linha|inline\s*6|6\s*cil)/.test(q)) {
+    requestedFormato = 'I';
+    requestedCilindros = 6;
+  } else if (/(\bi\s*5\b|5\s*em\s*linha|inline\s*5|5\s*cil)/.test(q)) {
+    requestedFormato = 'I';
+    requestedCilindros = 5;
+  } else if (/(\bi\s*4\b|4\s*em\s*linha|inline\s*4|4\s*cil)/.test(q)) {
+    requestedFormato = 'I';
+    requestedCilindros = 4;
+  } else if (/(\bi\s*3\b|3\s*em\s*linha|inline\s*3|3\s*cil)/.test(q)) {
+    requestedFormato = 'I';
+    requestedCilindros = 3;
+  }
+
+  // Specific induction detection
+  let requestedAdmissao: string | undefined;
+  let requestedTurboCfg: string | undefined;
+  if (/(twincharge|compound)/.test(q)) {
+    requestedAdmissao = 'Twincharge';
+    if (/compound/.test(q)) requestedTurboCfg = 'Compound';
+    else if (/sequencial|sequential/.test(q)) requestedTurboCfg = 'Sequencial';
+    else if (/paralelo|parallel/.test(q)) requestedTurboCfg = 'Paralelo';
+  } else if (/(quad\s*turbo|quadturbo)/.test(q)) {
+    requestedAdmissao = 'Quad Turbo';
+  } else if (/(biturbo|bi-turbo|twin\s*turbo|twinturbo)/.test(q)) {
+    requestedAdmissao = 'Biturbo';
+  } else if (/(supercompressor|supercharger|kompressor|blower)/.test(q)) {
+    requestedAdmissao = 'Supercompressor';
+  } else if (/\bturbo\b/.test(q)) {
+    requestedAdmissao = 'Turbo';
+  } else if (/(aspirado|atmosferico|naturally\s*aspirated|\bna\b)/.test(q)) {
+    requestedAdmissao = 'Atmosférico';
+  }
+
+  // Specific fuel / fuel delivery detection
+  let requestedFuel: string | undefined;
+  let requestedFuelSystem: string | undefined;
+  if (/biodiesel/.test(q)) {
+    requestedFuel = 'Biodiesel';
+    requestedFuelSystem = 'Injeção';
+  } else if (/(diesel|gasoleo)/.test(q)) {
+    requestedFuel = 'Diesel';
+    requestedFuelSystem = 'Injeção';
+  } else if (/(nitrometano|\bnitro\b)/.test(q)) {
+    requestedFuel = 'Nitrometano';
+  } else if (/metanol/.test(q)) {
+    requestedFuel = 'Metanol';
+  } else if (/(e85|etanol)/.test(q)) {
+    requestedFuel = 'Etanol (E85)';
+  } else if (/(gasolina|petrol|gas\b)/.test(q)) {
+    requestedFuel = goal === 'performance' ? 'Gasolina 102' : 'Gasolina 95';
+  }
+
+  if (/(carburador|carburetor|\bcarb\b)/.test(q) && requestedFuel !== 'Diesel' && requestedFuel !== 'Biodiesel') {
+    requestedFuelSystem = 'Carburador';
+  } else if (/(injecao|injection|\befi\b)/.test(q)) {
+    requestedFuelSystem = 'Injeção';
+  }
+
+  // Specific EV topology / motor type hints
+  let requestedEvTopology: string | undefined;
+  let requestedEvMotorType: string | undefined;
+  if (/(quad|4\s*motor)/.test(q)) requestedEvTopology = 'Quad';
+  else if (/(tri|3\s*motor)/.test(q)) requestedEvTopology = 'Tri';
+  else if (/(dual|awd|2\s*motor)/.test(q)) requestedEvTopology = 'Dual';
+  else if (/(in-wheel|hub|roda)/.test(q)) requestedEvTopology = 'In-Wheel';
+  else if (/(single|1\s*motor|traseira|fwd|rwd)/.test(q)) requestedEvTopology = 'Single';
+
+  if (/axial/.test(q)) requestedEvMotorType = 'Axial Flux';
+  else if (/(inducao|induction)/.test(q)) requestedEvMotorType = 'Induction AC';
+  else if (/(synrm|relutancia)/.test(q)) requestedEvMotorType = 'SynRM';
+  else if (/pmsm/.test(q)) requestedEvMotorType = 'PMSM';
+
+  const hasCustomIntent = Boolean(
+    matchedArch ||
+      matchedGoal ||
+      matchedWeight ||
+      requestedFormato ||
+      requestedAdmissao ||
+      requestedFuel ||
+      requestedFuelSystem ||
+      requestedEvTopology ||
+      requestedEvMotorType
+  );
+
   return {
     archId,
+    matchedArch,
     goal,
+    matchedGoal,
     suggestedWeightT,
-    wantsWankel: /(wankel|rotat|rx7|rx-7)/.test(q),
-    wantsTwincharge: /(twincharge|compound)/.test(q),
+    matchedWeight,
+    requestedFormato,
+    requestedCilindros,
+    requestedAdmissao,
+    requestedTurboCfg,
+    requestedFuel,
+    requestedFuelSystem,
+    requestedEvTopology,
+    requestedEvMotorType,
+    hasCustomIntent,
   };
 }
 
@@ -1292,26 +1499,14 @@ export function evaluateFineTunerAi(params: {
     });
   }
 
-  // Build tuned recommendation patch matching goal + car type, strictly bounded by physics limits
+  // Build tuned recommendation patch matching goal + car type + user description, strictly bounded by physics limits
   const rawIcePatch: Partial<IceConfig> = { ...arch.icePreset };
   const rawEvPatch: Partial<EvConfig> = { ...arch.evPreset };
+  const effectiveWeightT = intent.matchedWeight || intent.matchedArch ? intent.suggestedWeightT : m.vehicleWeightTonnes;
 
-  if (intent.wantsWankel) {
-    rawIcePatch.formato = 'WANKEL';
-    rawIcePatch.cilindros = intent.archId === 'supercar' ? 4 : 2;
-    rawIcePatch.ciclo = '4T';
-    rawIcePatch.stroke = 80;
-    rawIcePatch.max_rpm = 9000;
-  }
-  if (intent.wantsTwincharge) {
-    rawIcePatch.admissao = 'Twincharge';
-    rawIcePatch.turbo_config = isHeavy ? 'Compound' : 'Sequencial';
-    rawIcePatch.turbo_bar = isHeavy ? 2.4 : 1.7;
-    rawIcePatch.sc_bar = 0.7;
-  }
   if (intent.goal === 'economy') {
     rawIcePatch.fuel_system = 'Injeção';
-    if (m.vehicleWeightTonnes >= 2.2) {
+    if (effectiveWeightT >= 2.2) {
       rawIcePatch.combustivel = 'Diesel';
       rawIcePatch.compression_ratio = 17.5;
       rawIcePatch.max_rpm = Math.min(rawIcePatch.max_rpm || 3200, 3200);
@@ -1328,6 +1523,58 @@ export function evaluateFineTunerAi(params: {
     rawIcePatch.flywheel = 'Aligeirado Cromoly';
     rawIcePatch.piston_material = 'Forged';
     rawEvPatch.drive_mode = 'Ludicrous';
+  } else if (intent.goal === 'towing' && !intent.requestedFuel) {
+    rawIcePatch.combustivel = 'Diesel';
+    rawIcePatch.fuel_system = 'Injeção';
+    rawIcePatch.compression_ratio = 17.5;
+    rawIcePatch.max_rpm = Math.min(rawIcePatch.max_rpm || 3600, 3600);
+  }
+
+  if (intent.requestedFormato) {
+    rawIcePatch.formato = intent.requestedFormato;
+    if (intent.requestedFormato === 'WANKEL') {
+      rawIcePatch.ciclo = '4T';
+      rawIcePatch.bore = 82;
+      rawIcePatch.stroke = 80;
+      rawIcePatch.max_rpm = Math.max(rawIcePatch.max_rpm || 8500, 8800);
+    } else if (intent.requestedFormato === 'V' || intent.requestedFormato === 'W') {
+      rawIcePatch.v_angle = intent.requestedCilindros === 6 ? '60' : '90';
+    }
+  }
+  if (intent.requestedCilindros !== undefined) {
+    rawIcePatch.cilindros = intent.requestedCilindros;
+  }
+  if (intent.requestedAdmissao) {
+    rawIcePatch.admissao = intent.requestedAdmissao;
+    if (intent.requestedAdmissao === 'Atmosférico') {
+      rawIcePatch.turbo_bar = 0;
+      rawIcePatch.sc_bar = 0;
+    } else if (intent.requestedAdmissao === 'Supercompressor') {
+      rawIcePatch.turbo_bar = 0;
+      rawIcePatch.sc_bar = effectiveWeightT >= 5 ? 0.9 : 0.8;
+    } else if (intent.requestedAdmissao === 'Twincharge') {
+      rawIcePatch.turbo_config = intent.requestedTurboCfg || (effectiveWeightT >= 5 ? 'Compound' : 'Sequencial');
+      rawIcePatch.turbo_bar = effectiveWeightT >= 5 ? 2.4 : 1.7;
+      rawIcePatch.sc_bar = 0.7;
+    } else {
+      rawIcePatch.sc_bar = 0;
+      rawIcePatch.turbo_bar = effectiveWeightT >= 5 ? 2.2 : 1.6;
+      if (intent.requestedAdmissao === 'Biturbo' || intent.requestedAdmissao === 'Quad Turbo') {
+        rawIcePatch.turbo_config = intent.goal === 'performance' ? 'Sequencial' : 'Paralelo';
+      }
+    }
+  }
+  if (intent.requestedFuel) {
+    rawIcePatch.combustivel = intent.requestedFuel;
+  }
+  if (intent.requestedFuelSystem) {
+    rawIcePatch.fuel_system = intent.requestedFuelSystem;
+  }
+  if (intent.requestedEvTopology) {
+    rawEvPatch.topology = intent.requestedEvTopology;
+  }
+  if (intent.requestedEvMotorType) {
+    rawEvPatch.motor_type = intent.requestedEvMotorType;
   }
 
   const icePatch =
@@ -1336,14 +1583,18 @@ export function evaluateFineTunerAi(params: {
     params.mode === 'electric' ? enforceEvPhysicsLimits(params.evConfig, rawEvPatch) : undefined;
 
   const archName = en ? arch.labelEn : arch.labelPt;
+  const weightTag = `${effectiveWeightT.toFixed(1)}T`;
   const recommendedSummary =
     params.mode === 'electric' && evPatch
       ? `${evPatch.topology || 'Single'} · ${evPatch.motor_type || 'PMSM'} · ${evPatch.battery_kwh || 85} kWh (${evPatch.battery_chem || 'NMC 811'}) · ${evPatch.max_rpm || 16000} RPM · ${evPatch.drive_mode || 'Normal'}`
       : `${icePatch?.formato || 'I'}${icePatch?.cilindros || 4} ${icePatch?.bore || 86}×${icePatch?.stroke || 86} mm · ${icePatch?.admissao || 'Turbo'} · ${icePatch?.combustivel || 'Gasolina 98'} · ${icePatch?.max_rpm || 7500} RPM`;
 
   const clampedScore = Math.max(15, Math.min(100, Math.round(score)));
-  const headline =
-    clampedScore >= 85
+  const headline = intent.hasCustomIntent
+    ? en
+      ? `AI Target: ${archName} (${weightTag})`
+      : `Alvo IA: ${archName} (${weightTag})`
+    : clampedScore >= 85
       ? en
         ? `Well-tuned match for ${archName}`
         : `Afinação sólida para ${archName}`
