@@ -256,7 +256,9 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     }
     if (aiRecText) {
       aiRecText.textContent = activeEasterEgg
-        ? `${activeEasterEgg.triggerLabel}: ${activeEasterEgg.engineCode}`
+        ? `${activeEasterEgg.triggerLabel} · ${activeEasterEgg.engineCode} — ${
+            lang === 'en' ? activeEasterEgg.storyEn : activeEasterEgg.storyPt
+          }`
         : ai.recommendedSummary;
     }
 

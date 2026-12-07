@@ -8,6 +8,8 @@ export interface EngineEasterEgg {
   archetypeId: VehicleArchetypeId;
   goal: FineTunerGoal;
   weightT: number;
+  storyPt: string;
+  storyEn: string;
   config: Partial<IceConfig>;
   aliases: string[];
 }
@@ -21,6 +23,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'gt',
     goal: 'performance',
     weightT: 1.9,
+    storyPt: 'Força bruta americana no estado puro! Um V8 HEMI 6.2L com supercompressor de 1.5 bar a beber E85, projetado para arrancar o asfalto na reta de 1/4 de milha com binário instantâneo.',
+    storyEn: 'Pure American muscle unleashed! A 6.2L supercharged HEMI V8 running 1.5 bar of boost on E85, engineered to twist the chassis and devour the quarter-mile with instant low-end torque.',
     aliases: ['freedom v8', 'freedomv8'],
     config: {
       formato: 'V',
@@ -64,6 +68,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'supercar',
     goal: 'performance',
     weightT: 1.4,
+    storyPt: 'Engenharia sueca sem limites: um V8 flat-plane de 5.0L biturbo sem árvores de cames! O sistema Freevalve controla cada válvula de forma eletropneumática independente até às 8500 RPM.',
+    storyEn: 'Boundary-pushing Swedish engineering: a 5.0L twin-turbo flat-plane V8 with no camshafts! Freevalve electro-pneumatic actuators control every valve independently all the way to 8500 RPM.',
     aliases: ['freevalve tech', 'freevalvetech'],
     config: {
       formato: 'V',
@@ -109,6 +115,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'supercar',
     goal: 'performance',
     weightT: 1.6,
+    storyPt: 'Quem precisa de caixa de velocidades? O sistema Koenigsegg Direct Drive (KDD) liga o V8 5.0L biturbo diretamente às rodas através de um acoplamento hidráulico e 3 motores elétricos de fluxo axial de 800V.',
+    storyEn: 'Who needs gears? Koenigsegg Direct Drive (KDD) couples the 5.0L twin-turbo V8 straight to the rear axle via a hydraulic coupling and three 800V axial-flux electric motors for seamless hypercar thrust.',
     aliases: ['why shift', 'whyshift'],
     config: {
       formato: 'V',
@@ -165,6 +173,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'supercar',
     goal: 'balanced',
     weightT: 1.9,
+    storyPt: 'O "Tiny Friendly Giant": apenas 3 cilindros e 2.0L, mas capaz de humilhar supercarros! Graças à tecnologia Freevalve sem cames e dois turbos sequenciais a 2.0 bar, extrai potência extrema num bloco ultracompacto.',
+    storyEn: 'The "Tiny Friendly Giant": just 3 cylinders and 2.0L, yet built to humble supercars! Camless Freevalve actuation and sequential twin-turbos at 2.0 bar unlock colossal output from a featherweight block.',
     aliases: ['tfg', 'tiny friendly giant'],
     config: {
       formato: 'I',
@@ -209,6 +219,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'track',
     goal: 'performance',
     weightT: 1.1,
+    storyPt: 'A lenda selvagem do Grupo B! Um 5 cilindros em linha de 2.1L com 20 válvulas e turbo a 2.2 bar, famoso pelo rugido assimétrico e pelo sistema anti-lag que cuspia fogo nos troços de rali.',
+    storyEn: 'The untamed Group B rally legend! A 2.1L 20-valve inline-5 pushing 2.2 bar of boost, famous for its warbling off-beat exhaust note and fire-spitting anti-lag across gravel stages.',
     aliases: ['audi s1', 'quattro s1'],
     config: {
       formato: 'I',
@@ -252,6 +264,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'track',
     goal: 'performance',
     weightT: 1.5,
+    storyPt: 'Uma sinfonia mecânica afinada pela divisão acústica da Yamaha! Um V10 atmosférico de 4.8L com pistões de titânio e 10 borboletas individuais (ITBs) que sobe das 0 às 9500 RPM num piscar de olhos.',
+    storyEn: 'A mechanical symphony tuned by Yamaha’s acoustic engineers! A 4.8L naturally aspirated V10 with titanium internals and 10 individual throttle bodies that screams to 9500 RPM faster than an analog tach can follow.',
     aliases: ["yamaha's revenge", 'yamahas revenge', 'yamaha revenge'],
     config: {
       formato: 'V',
@@ -295,6 +309,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'track',
     goal: 'performance',
     weightT: 1.4,
+    storyPt: 'O coração do "Godzilla"! O lendário RB26DETT de 6 cilindros em linha, bloco de ferro fundido indestrutível, 6 ITBs e dois turbos paralelos, nascido para dominar o Grupo A em pista e estrada.',
+    storyEn: 'The beating heart of "Godzilla"! The iconic RB26DETT inline-6 with an iron block, 6 individual throttle bodies, and parallel twin-turbos, homologated to dominate Group A touring car racing.',
     aliases: ['r32 relic', 'r32relic'],
     config: {
       formato: 'I',
@@ -339,6 +355,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'supercar',
     goal: 'performance',
     weightT: 2.0,
+    storyPt: 'Uma obra-prima quase proibida na era moderna: 16 cilindros em V a 90° com 8.3 litros, totalmente atmosférico e desenvolvido com a Cosworth para girar até às 9000 RPM com precisão cirúrgica.',
+    storyEn: 'A near-forbidden masterpiece of the modern era: an 8.3-liter 90° V16, purely naturally aspirated and co-engineered with Cosworth to spin effortlessly to 9000 RPM.',
     aliases: ['forbidden v16', 'forbiddenv16'],
     config: {
       formato: 'V',
@@ -382,6 +400,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'gt',
     goal: 'performance',
     weightT: 1.5,
+    storyPt: 'O titã de Tóquio! O 2JZ-GTE de 3.0L em linha com bloco de ferro sobredimensionado e turbos sequenciais, capaz de aguentar pressões absurdas sem pestanejar — um ícone absoluto da engenharia JDM.',
+    storyEn: 'The Tokyo Titan! Toyota’s 3.0L 2JZ-GTE inline-6 with an overbuilt cast-iron block and sequential twin-turbos, revered worldwide for its bulletproof bottom end and relentless boost potential.',
     aliases: ['tokyo titan', 'tokyotitan'],
     config: {
       formato: 'I',
@@ -426,6 +446,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'track',
     goal: 'performance',
     weightT: 1.3,
+    storyPt: 'Sem pistões, só rotores triangulares! O 13B-REW bi-rotor Wankel com turbos sequenciais gira suave até às 8500 RPM, entregando o inconfundível "brap-brap" e uma leveza imbatível no eixo dianteiro.',
+    storyEn: 'No pistons, just spinning triangles! The twin-rotor 13B-REW Wankel with sequential twin-turbos revs silky-smooth to 8500 RPM, delivering the unmistakable rotary "brap" and razor-sharp front-end balance.',
     aliases: ['brap machine', 'brapmachine'],
     config: {
       formato: 'WANKEL',
@@ -467,6 +489,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'supercar',
     goal: 'performance',
     weightT: 1.0,
+    storyPt: 'O grito que conquistou Le Mans em 1991! O quadri-rotor R26B atmosférico com trombetas de admissão variáveis e 9000 RPM produziu um dos sons mais arrepiantes da história do automobilismo.',
+    storyEn: 'The scream that conquered Le Mans in 1991! The naturally aspirated 4-rotor R26B with variable-length velocity stacks and a 9000 RPM redline created one of the most spine-tingling soundtracks in motorsport history.',
     aliases: ['le mans 1991', 'lemans 1991', 'le mans 91'],
     config: {
       formato: 'WANKEL',
@@ -506,6 +530,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     archetypeId: 'gt',
     goal: 'performance',
     weightT: 1.5,
+    storyPt: 'Elegância italiana com alma de corrida! Um 12 cilindros opostos (Flat-12) de 4.9L com cabeças pintadas a vermelho, centro de gravidade baixíssimo e caixa manual de grelha aberta (Gated Manual).',
+    storyEn: 'Italian grand touring drama! A 4.9L Flat-12 with signature red cam covers, an ultra-low center of gravity, and a classic gated manual gearbox.',
     aliases: ['crimson twelve head', 'crimson twelve', 'crimson 12 head'],
     config: {
       formato: 'B',

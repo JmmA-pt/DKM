@@ -1,4 +1,5 @@
 import type { BaseMotor3DViewer, PartInspectMeta } from '../graphics/webglCore';
+import { appState } from '../state/appState';
 import type { AppLang } from '../types/powertrain';
 
 export interface ExplodedInspectHandle {
@@ -96,13 +97,23 @@ export function bindExplodedAndHoverControls(
   const { viewer, btnExploded, shellRootId, getLang, getLabels } = opts;
 
   viewer.setHoverInspectHandler((meta, x, y) => {
+    if (!appState.isFineTunerEnabled()) {
+      renderPartTooltip(null, x, y, getLang());
+      return;
+    }
     renderPartTooltip(meta, x, y, getLang());
   });
 
   const syncUI = () => {
-    const active = viewer.explodedView;
+    const isFineTuner = appState.isFineTunerEnabled();
+    if (!isFineTuner && viewer.explodedView) {
+      viewer.setExplodedView(false);
+      applyReadonlyLock(false, shellRootId);
+    }
+    const active = isFineTuner && viewer.explodedView;
     const labels = getLabels();
     if (btnExploded) {
+      btnExploded.hidden = !isFineTuner;
       btnExploded.classList.toggle('ativo', active);
       btnExploded.setAttribute('aria-pressed', active ? 'true' : 'false');
       btnExploded.textContent = active ? labels.on : labels.off;
@@ -111,13 +122,22 @@ export function bindExplodedAndHoverControls(
   };
 
   const setExploded = (enabled: boolean) => {
-    viewer.setExplodedView(enabled);
-    applyReadonlyLock(enabled, shellRootId);
+    const next = enabled && appState.isFineTunerEnabled();
+    viewer.setExplodedView(next);
+    applyReadonlyLock(next, shellRootId);
     syncUI();
   };
 
   btnExploded?.addEventListener('click', () => {
+    if (!appState.isFineTunerEnabled()) return;
     setExploded(!viewer.explodedView);
+  });
+
+  appState.onFineTunerChange(() => {
+    syncUI();
+    if (!appState.isFineTunerEnabled()) {
+      renderPartTooltip(null, 0, 0, getLang());
+    }
   });
 
   syncUI();
