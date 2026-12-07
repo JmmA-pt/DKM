@@ -26,6 +26,7 @@ import type {
   EvViewMode,
 } from '../types/powertrain';
 import { updateRpmRedlineVisual } from './redlineVisual';
+import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 
 export interface EvController extends ActiveModeController {
   activate(lang: AppLang): void;
@@ -105,6 +106,7 @@ export function createEvController(
   const btnSlowMo = byId<HTMLButtonElement>('ev-btn-slow-mo');
   const btnSlowMoLabel = byId<HTMLElement>('ev-btn-slow-mo-label');
   const btnCutaway = byId<HTMLButtonElement>('ev-btn-3d-cutaway');
+  const btnExploded = byId<HTMLButtonElement>('ev-btn-3d-exploded');
   const btnAutoRotate3D = byId<HTMLButtonElement>('ev-btn-3d-autorotate');
   const btnReset3D = byId<HTMLButtonElement>('ev-btn-3d-reset');
   const telemetryRpmPill = byId<HTMLElement>('ev-telemetry-rpm-pill');
@@ -808,6 +810,7 @@ export function createEvController(
       btnCutaway.textContent = isCut ? t.cutawayOn : t.cutawayOff;
       btnCutaway.title = t.cutawayTitle;
     }
+    explodedHandle?.syncUI();
     if (btnAutoRotate3D) btnAutoRotate3D.title = t.autoRotateTitle;
     if (btnReset3D) btnReset3D.title = t.resetViewTitle;
     if (throttleControlWrap) throttleControlWrap.title = t.throttleTitle;
@@ -871,7 +874,18 @@ export function createEvController(
   }
 
   // Event listeners
+  let explodedHandle: ExplodedInspectHandle | null = null;
   if (motor3D) {
+    explodedHandle = bindExplodedAndHoverControls({
+      viewer: motor3D,
+      btnExploded,
+      shellRootId: 'app-ev',
+      getLang: () => currentLang,
+      getLabels: () => {
+        const t = EV_I18N[currentLang];
+        return { on: t.explodedOn, off: t.explodedOff, title: t.explodedTitle };
+      },
+    });
     btnCutaway?.addEventListener('click', () => {
       motor3D.cutaway = !motor3D.cutaway;
       btnCutaway.classList.toggle('ativo', motor3D.cutaway);
@@ -1101,6 +1115,7 @@ export function createEvController(
       redrawDyno();
     },
     deactivate() {
+      explodedHandle?.clear();
       engineAudio.silence();
       if (engineSim.on) {
         engineSim.on = false;

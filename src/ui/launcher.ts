@@ -251,9 +251,18 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     if (screenLauncher) screenLauncher.hidden = false;
   }
 
-  btnIce?.addEventListener('click', () => launchWithAnimation('ice', btnIce));
-  btnHybrid?.addEventListener('click', () => launchWithAnimation('hybrid', btnHybrid));
-  btnElectric?.addEventListener('click', () => launchWithAnimation('electric', btnElectric));
+  btnIce?.addEventListener('click', () => {
+    appState.setFineTunerEnabled(false);
+    launchWithAnimation('ice', btnIce);
+  });
+  btnHybrid?.addEventListener('click', () => {
+    appState.setFineTunerEnabled(false);
+    launchWithAnimation('hybrid', btnHybrid);
+  });
+  btnElectric?.addEventListener('click', () => {
+    appState.setFineTunerEnabled(false);
+    launchWithAnimation('electric', btnElectric);
+  });
 
   btnSettingsLang?.addEventListener('click', () => {
     setAppLang(appState.appLang === 'pt' ? 'en' : 'pt');
@@ -266,6 +275,9 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     appState.setFineTunerEnabled(next);
     if (next) {
       setSettingsOpen(false);
+      if (appState.activePowertrainMode === 'launcher' || (screenLauncher && !screenLauncher.hidden)) {
+        enterPowertrainMode('ice');
+      }
       hooks.onFineTunerActivated?.();
     }
   });

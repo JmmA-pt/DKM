@@ -15,7 +15,7 @@ export function buildStudioEnvironment(
 
   const halfW = 9.6;
   const halfZ = 7.6;
-  const ceilY = 4.65;
+  const ceilY = 6.25;
   const wallH = ceilY - floorY;
   const wallMidY = (floorY + ceilY) * 0.5;
 

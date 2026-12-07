@@ -99,6 +99,18 @@ fineTunerCtrl = createFineTunerPanel({
       viewer: null,
     };
   },
+  switchPowertrain: (mode) => {
+    launcherCtrl.enterPowertrainMode(mode);
+    fineTunerCtrl.onModeVisibilityChange();
+  },
+  applyIceEasterEgg: (patch) => {
+    const targetMode = patch.hybrid_enabled ? 'hybrid' : 'ice';
+    if (appState.activePowertrainMode !== targetMode) {
+      launcherCtrl.enterPowertrainMode(targetMode);
+    }
+    iceCtrl.applyPartialConfig(patch);
+    fineTunerCtrl.refresh();
+  },
 });
 
 garageCtrl = createGarageModal({
@@ -131,6 +143,8 @@ appState.onPerfChange(() => {
 
 appState.onFineTunerChange(() => {
   fineTunerCtrl.onModeVisibilityChange();
+  iceCtrl.refreshStudioBg();
+  evCtrl.refreshStudioBg();
 });
 
 launcherCtrl.setAppLang('pt');

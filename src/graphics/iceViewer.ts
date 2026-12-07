@@ -10,7 +10,7 @@ import {
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
 import { buildStudioEnvironment } from './studioEnvironment';
-import { BaseMotor3DViewer, type Color4, type Vec3 } from './webglCore';
+import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Vec3 } from './webglCore';
 
 export interface IceViewerConfig {
   cilindros: number;
@@ -263,12 +263,14 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     }
 
     const camMoving = this.stepCamera(dt);
+    const exploding = this.stepExplode(dt);
     const vm = this.config.viewMode || 'engine';
     const hasIdleFlow = vm === 'exhaust' || vm === 'all' || vm === 'electric' || vm === 'emotor' || vm === 'battery';
     const shouldRender =
       this._needsRender ||
       animActive ||
       camMoving ||
+      exploding ||
       this.hooks.isOn() ||
       curRpm > 5 ||
       hasIdleFlow ||
@@ -378,6 +380,7 @@ addTurboUnit(cx: number, cy: number, cz: number, scale: number, flipZ = 1, stage
     const C_WASTE = stage === 'primary' ? [0.80, 0.62, 0.26, 1.0] : [0.58, 0.62, 0.68, 1.0];
 
     // Center bearing housing (CHRA) + linha AN malha de aço + V-bands
+    this.setInspectMeta(this.getInspectMetas().turbo);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, cy, cz, 0, 0, Math.PI * 0.5, 0.14 * s, 0.32 * s, 0.14 * s), C_CART, [0.55, 40]);
     this.addPart(this.staticOpaque, 'hex', this.matTRS(cx, cy + 0.16 * s, cz, 0, 0, 0, 0.044 * s, 0.10 * s, 0.044 * s), [0.20, 0.46, 0.78, 1.0], [0.74, 58]);
     this.addPipe(this.staticOpaque, [[cx, cy + 0.21 * s, cz], [cx, cy + 0.30 * s, cz + 0.18 * s * flipZ], [cx, cy + 0.12 * s, cz + 0.34 * s * flipZ]], 0.015 * s, C_COMP, [0.80, 64]);
@@ -475,6 +478,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
     const xTail = xCase + caseLen * 0.5 + 0.22;
 
     // Cloche da embraiagem translúcida + flange de aperto + atuador hidráulico
+    this.setInspectMeta(this.getInspectMetas().gearbox);
     this.addPart(this.staticTrans, 'cone', this.matTRS(xBell, 0, 0, 0, 0, -Math.PI * 0.5, bellR, 0.62, bellR), st.caseCol, st.spec);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(xFront + 0.04, 0, 0, 0, 0, Math.PI * 0.5, bellR * 1.03, 0.045, bellR * 1.03), st.ribCol, [0.64, 50]);
     for (let b = 0; b < 8; b++) {
@@ -919,6 +923,7 @@ addInverterUnit(x: number, y: number, z: number, scale = 1.0, phaseTargets: Vec3
 }
 
 addEvMguUnit({ x = 0, y = 0, z = 0, scale = 1.0, flipDir = 1, includeInverter = true, rotorIdx = 0, archOverride = null as string | null, includeDiffAxle = false, isCompactPancake = false }) {
+    this.setInspectMeta(this.getInspectMetas().hybridMotor);
     const s = scale;
     const mArch = archOverride || this.config.emotorArch || 'PMSM Radial';
     const isInWheel = mArch === 'In-Wheel Hub';
@@ -1078,11 +1083,13 @@ addEvMguUnit({ x = 0, y = 0, z = 0, scale = 1.0, flipDir = 1, includeInverter = 
         ];
         hvPorts = this.addInverterUnit(x - 0.03 * s, termY + 0.24 * s, z, s * 0.86, phaseTargets);
     }
+    this.setInspectMeta(null);
 
     return { x, y, z, rStat, lenCore, hvPorts };
 }
 
 addHvBatteryPack(cx: number, cy: number, cz: number, lenXBase: number, widthZBase: number) {
+    this.setInspectMeta(this.getInspectMetas().hybrid);
     const chem = this.config.batteryChem || 'NMC 811';
     const cellFmt = this.config.cellFormat || 'Prismática';
     const packArch = this.config.batteryArch || 'Sub-Piso';
@@ -1206,6 +1213,7 @@ addHvBatteryPack(cx: number, cy: number, cz: number, lenXBase: number, widthZBas
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xBdu, cy + thickY * 0.42, cz, 0, 0, 0, 0.24, 0.13, 0.32), [0.14, 0.16, 0.22, 1.0], [0.46, 36]);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xBdu, cy + thickY * 0.52, cz, 0, 0, 0, 0.16, 0.04, 0.20), C_HV_ORANGE, [0.58, 42]);
     this.addPart(this.staticOpaque, 'box', this.matTRS(cx, cy + thickY * 0.36, cz, 0, 0, 0, lenX * 0.74, 0.018, 0.042), C_HV_ORANGE, [0.56, 40]);
+    this.setInspectMeta(null);
 
     return {
         frontHv: [cx - lenX * 0.48, cy + thickY * 0.22, cz],
@@ -1679,6 +1687,7 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
     const sp = app ? app.spec : [0.55, 44];
     const C_BELT = [0.15, 0.17, 0.20, 1.0];
 
+    this.setInspectMeta(this.getInspectMetas().supercharger);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(x, y - 0.18, z, 0, 0, 0, lenX * 1.06, 0.08, widthZ * 1.08), app ? app.runner : C_BODY, sp);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(x, y, z, 0, 0, 0, lenX, 0.42, widthZ), C_BODY, sp);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(x, y + 0.08, z - widthZ * 0.22, 0, 0, Math.PI * 0.5, 0.18, lenX * 0.98, 0.18), C_RIB, [0.68, 58]);
@@ -1752,6 +1761,7 @@ addIntercooler(cx: number, cy: number, cz: number, wX: number, hY: number, dZ: n
     const tankSpec = isCopper ? [0.80, 62] : (isRace ? [0.84, 68] : [0.54, 44]);
 
     // Núcleo e depósitos laterais adaptados ao tipo de radiador
+    this.setInspectMeta(this.getInspectMetas().intercooler);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, cy, cz, 0, 0, 0, coreW, coreH, coreD * 0.76), C_CORE, coreSpec);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, cy, cz - coreD * 0.48, 0, 0, 0, coreW * 1.08, coreH * 1.04, coreD * 0.20), C_TANK, tankSpec);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, cy, cz + coreD * 0.48, 0, 0, 0, coreW * 1.08, coreH * 1.04, coreD * 0.20), C_TANK, tankSpec);
@@ -1847,6 +1857,218 @@ addFreevalveBank(cylSpecs: any[], xValOffs: number[], deckDist: number, cylR: nu
     }
 }
 
+private getInspectMetas(): Record<string, PartInspectMeta> {
+    const n = Math.max(1, Math.min(16, parseInt(String(this.config.cilindros), 10) || 4));
+    const fmt = this.config.formato || 'I';
+    const bore = Math.round(this.config.bore || 86);
+    const stroke = Math.round(this.config.stroke || 86);
+    const matOpt = this.config.material || 'Alumínio';
+    const pMatOpt = this.config.pistonMaterial || 'Alumínio';
+    const intMat = this.config.intakeMaterial || 'Alumínio Fundido';
+    const intType = this.config.intakeType || 'Plenum OEM';
+    const camMode = this.config.camshaft || 'DOHC';
+    const valvesCount = parseInt(String(this.config.numValvulas), 10) === 2 ? 2 : 4;
+    const vType = this.config.valveType || 'Molas';
+    const fwType = this.config.flywheel || 'Monomassa Aço';
+    const dmpType = this.config.damper || 'Elastómero OEM';
+    const exDia = Math.round(this.config.exhaustDiameter || 63);
+    const exType = this.config.exhaustType || 'Aço Inox';
+    const lenMm = Math.round(n * bore * (fmt === 'V' || fmt === 'B' ? 0.65 : 1.15));
+    const widMm = Math.round(bore * (fmt === 'B' ? 5.2 : fmt === 'V' || fmt === 'W' ? 3.8 : 2.3));
+    return {
+        block: {
+            id: 'ice-block',
+            namePt: fmt === 'WANKEL' ? `Bloco Epitrocoidal Wankel (${n}R)` : `Bloco de Cilindros (${n}×${fmt})`,
+            nameEn: fmt === 'WANKEL' ? `Wankel Epitrochoid Housing (${n}R)` : `Cylinder Block (${n}×${fmt})`,
+            sizePt: fmt === 'WANKEL' ? `${n}×654 cc · ${lenMm}×${widMm} mm` : `Ø ${bore}×${stroke} mm · ${lenMm}×${widMm} mm`,
+            sizeEn: fmt === 'WANKEL' ? `${n}×654 cc · ${lenMm}×${widMm} mm` : `Ø ${bore}×${stroke} mm · ${lenMm}×${widMm} mm`,
+            matPt: matOpt,
+            matEn: matOpt,
+            explode: [0, 0.65, 0],
+        },
+        sump: {
+            id: 'ice-sump',
+            namePt: `Cárter & Bomba de Óleo`,
+            nameEn: `Oil Sump & Pickup`,
+            sizePt: `${lenMm} × ${widMm} × ${Math.round(stroke * 1.4)} mm`,
+            sizeEn: `${lenMm} × ${widMm} × ${Math.round(stroke * 1.4)} mm`,
+            matPt: `${matOpt} / Alumínio Aletado`,
+            matEn: `${matOpt} / Finned Aluminum`,
+            explode: [0, -0.45, 0],
+        },
+        head: {
+            id: 'ice-head',
+            namePt: `Cabeça & Tampa (${camMode} · ${valvesCount}V)`,
+            nameEn: `Cylinder Head & Cover (${camMode} · ${valvesCount}V)`,
+            sizePt: `${lenMm} × ${Math.round(bore * 1.9)} × ${Math.round(bore * 1.4)} mm`,
+            sizeEn: `${lenMm} × ${Math.round(bore * 1.9)} × ${Math.round(bore * 1.4)} mm`,
+            matPt: matOpt,
+            matEn: matOpt,
+            explode: [0, 2.75, 0],
+        },
+        timing: {
+            id: 'ice-timing',
+            namePt: `Distribuição & Acessórios`,
+            nameEn: `Timing & Accessory Drive`,
+            sizePt: `Polias Ø ~${Math.round(stroke * 1.4)} mm`,
+            sizeEn: `Pulleys Ø ~${Math.round(stroke * 1.4)} mm`,
+            matPt: `Aço Temperado / Elastómero`,
+            matEn: `Tempered Steel / Elastomer`,
+            explode: [-1.75, 0.65, 0],
+        },
+        intake: {
+            id: 'ice-intake',
+            namePt: `Coletor de Admissão (${intType})`,
+            nameEn: `Intake Manifold (${intType})`,
+            sizePt: `Condutas Ø ~${Math.round(bore * 0.56)} mm`,
+            sizeEn: `Runners Ø ~${Math.round(bore * 0.56)} mm`,
+            matPt: intMat,
+            matEn: intMat,
+            explode: [0, 1.50, 1.95],
+        },
+        exhaust: {
+            id: 'ice-exhaust',
+            namePt: `Coletor & Sistema de Escape`,
+            nameEn: `Exhaust Manifold & System`,
+            sizePt: `Linha Ø ${exDia} mm`,
+            sizeEn: `Piping Ø ${exDia} mm`,
+            matPt: exType,
+            matEn: exType,
+            explode: [0, 0.45, -1.95],
+        },
+        turbo: {
+            id: 'ice-turbo',
+            namePt: `Turbocompressor`,
+            nameEn: `Turbocharger`,
+            sizePt: `Comp. Ø ~${Math.round(bore * 0.78)} mm`,
+            sizeEn: `Comp. Ø ~${Math.round(bore * 0.78)} mm`,
+            matPt: `Inconel (Quente) / Alumínio CNC`,
+            matEn: `Inconel (Hot) / CNC Aluminum`,
+            explode: [-0.45, 0.85, -2.55],
+        },
+        supercharger: {
+            id: 'ice-supercharger',
+            namePt: `Supercompressor`,
+            nameEn: `Supercharger`,
+            sizePt: `${Math.round(lenMm * 0.8)} × ${Math.round(bore * 2.2)} mm`,
+            sizeEn: `${Math.round(lenMm * 0.8)} × ${Math.round(bore * 2.2)} mm`,
+            matPt: intMat,
+            matEn: intMat,
+            explode: [0, 3.40, 0.35],
+        },
+        intercooler: {
+            id: 'ice-intercooler',
+            namePt: `Intercooler / Radiador`,
+            nameEn: `Intercooler / Radiator`,
+            sizePt: `${Math.round(bore * 4.5)} × 260 × 85 mm`,
+            sizeEn: `${Math.round(bore * 4.5)} × 260 × 85 mm`,
+            matPt: this.config.radiatorType || 'Alumínio Bar&Plate',
+            matEn: this.config.radiatorType || 'Bar&Plate Aluminum',
+            explode: [-3.05, 0.20, 0],
+        },
+        damper: {
+            id: 'ice-damper',
+            namePt: `Polia Harmónica Damper`,
+            nameEn: `Harmonic Crank Damper`,
+            sizePt: `Ø ${Math.round(stroke * 1.6)} mm · ${(Number(this.config.damperWeight) || 3.2).toFixed(1)} kg`,
+            sizeEn: `Ø ${Math.round(stroke * 1.6)} mm · ${(Number(this.config.damperWeight) || 3.2).toFixed(1)} kg`,
+            matPt: dmpType,
+            matEn: dmpType,
+            explode: [-2.40, 0.65, 0],
+        },
+        flywheel: {
+            id: 'ice-flywheel',
+            namePt: `Volante do Motor`,
+            nameEn: `Engine Flywheel`,
+            sizePt: `Ø ${Math.round(stroke * 2.35)} mm`,
+            sizeEn: `Ø ${Math.round(stroke * 2.35)} mm`,
+            matPt: fwType,
+            matEn: fwType,
+            explode: [1.65, 0.65, 0],
+        },
+        gearbox: {
+            id: 'ice-gearbox',
+            namePt: `Caixa & Embraiagem (${this.config.gearboxType || 'Manual'})`,
+            nameEn: `Gearbox & Clutch (${this.config.gearboxType || 'Manual'})`,
+            sizePt: `${this.config.gearboxSpeeds || 6}V · ${this.config.clutchType || 'Monodisco'}`,
+            sizeEn: `${this.config.gearboxSpeeds || 6}S · ${this.config.clutchType || 'Single Disc'}`,
+            matPt: `Alumínio / ${this.config.clutchType || 'Aço'}`,
+            matEn: `Aluminum / ${this.config.clutchType || 'Steel'}`,
+            explode: [2.70, 0.40, 0],
+        },
+        crank: {
+            id: 'ice-crank',
+            namePt: `Cambota Forjada`,
+            nameEn: `Forged Crankshaft`,
+            sizePt: `Curso ${stroke} mm (${n} moentes)`,
+            sizeEn: `Stroke ${stroke} mm (${n} throws)`,
+            matPt: `Aço Forjado 4340 / Tungsténio`,
+            matEn: `4340 Forged Steel / Tungsten`,
+            explode: [0, 0.05, 0],
+        },
+        conrod: {
+            id: 'ice-conrod',
+            namePt: `Biela Forjada H-Beam`,
+            nameEn: `Forged H-Beam Conrod`,
+            sizePt: `Comp. ~${Math.round(stroke * 1.72)} mm`,
+            sizeEn: `Length ~${Math.round(stroke * 1.72)} mm`,
+            matPt: `Aço Forjado / Bronze`,
+            matEn: `Forged Steel / Bronze`,
+            explode: [0, 1.35, 0],
+        },
+        piston: {
+            id: 'ice-piston',
+            namePt: `Pistão & Anéis`,
+            nameEn: `Piston & Rings`,
+            sizePt: `Ø ${bore} × ${Math.round(bore * 0.56)} mm`,
+            sizeEn: `Ø ${bore} × ${Math.round(bore * 0.56)} mm`,
+            matPt: pMatOpt,
+            matEn: pMatOpt,
+            explode: [0, 2.05, 0],
+        },
+        valvetrain: {
+            id: 'ice-valvetrain',
+            namePt: `Árvores de Cames & Válvulas`,
+            nameEn: `Camshafts & Valvetrain`,
+            sizePt: `Lev. ~${Math.round(bore * 0.13)} mm · ${valvesCount}V/cil`,
+            sizeEn: `Lift ~${Math.round(bore * 0.13)} mm · ${valvesCount}V/cyl`,
+            matPt: `Aço Nitrurado (${vType})`,
+            matEn: `Nitrided Steel (${vType})`,
+            explode: [0, 3.45, 0],
+        },
+        wankel: {
+            id: 'ice-wankel',
+            namePt: `Rotor Triangular Wankel`,
+            nameEn: `Wankel Triangular Rotor`,
+            sizePt: `${n}×654 cc · Ecc. ${Math.round(stroke * 0.17)} mm`,
+            sizeEn: `${n}×654 cc · Ecc. ${Math.round(stroke * 0.17)} mm`,
+            matPt: `${pMatOpt} / Selos Cerâmicos`,
+            matEn: `${pMatOpt} / Ceramic Apex Seals`,
+            explode: [0, 1.65, 0],
+        },
+        hybrid: {
+            id: 'ice-hybrid',
+            namePt: `Bateria HV (${this.config.batteryArch || 'Sub-Piso'})`,
+            nameEn: `HV Battery Pack (${this.config.batteryArch || 'Floor'})`,
+            sizePt: `${this.config.hybridBatteryKwh || 14} kWh · ${this.config.batteryChem || 'NMC 811'}`,
+            sizeEn: `${this.config.hybridBatteryKwh || 14} kWh · ${this.config.batteryChem || 'NMC 811'}`,
+            matPt: `${this.config.batteryChem || 'NMC 811'} · Alumínio HV`,
+            matEn: `${this.config.batteryChem || 'NMC 811'} · HV Aluminum`,
+            explode: [0.45, 0.18, 2.25],
+        },
+        hybridMotor: {
+            id: 'ice-hybrid-motor',
+            namePt: `Motor Elétrico Híbrido (${this.config.hybridType || 'P2'})`,
+            nameEn: `Hybrid Electric Motor (${this.config.hybridType || 'P2'})`,
+            sizePt: `${this.config.hybridMotorKw || 120} kW · ${this.config.emotorArch || 'PMSM Radial'}`,
+            sizeEn: `${this.config.hybridMotorKw || 120} kW · ${this.config.emotorArch || 'Radial PMSM'}`,
+            matPt: `Íman N52 / Cobre Hairpin`,
+            matEn: `N52 Magnet / Hairpin Copper`,
+            explode: [1.85, 1.10, 1.15],
+        },
+    };
+}
+
 rebuildScene() {
     this.staticOpaque = [];
     this.staticTrans = [];
@@ -1864,6 +2086,7 @@ rebuildScene() {
     this.exhaustGasPaths = [];
     this.hvPaths = [];
     this.sceneCenterX = 0;
+    const inspectMetas = this.getInspectMetas();
     const viewMode = this.config.viewMode || 'engine';
     if (viewMode === 'gearbox') {
         this.buildStandaloneGearboxScene();
@@ -1997,6 +2220,7 @@ rebuildScene() {
         const blockW = halfLenX * 2.04;
         const blockZ = isVR ? cylR * 3.8 : cylR * 2.5;
         // Cárter detalhado chanfrado + aletas de arrefecimento + parafusos do cárter + bujão em latão
+        this.setInspectMeta(inspectMetas.sump);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.14, 0, 0, 0, 0, blockW * 1.04, 0.10, blockZ * 1.04), C_SUMP, [0.44, 28]);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.30, 0, 0, 0, 0, blockW * 0.96, 0.28, blockZ * 0.90), C_SUMP, [0.38, 22]);
         this.addPart(this.staticOpaque, 'hex', this.matTRS(halfLenX * 0.60, -crankR - 0.43, 0, 0, 0, 0, 0.052, 0.05, 0.052), [0.80, 0.64, 0.28, 1.0], [0.74, 56]);
@@ -2005,6 +2229,7 @@ rebuildScene() {
         }
 
         // Bloco esculpido chanfrado, saia do cárter, bosses dos cilindros e capas de mancal
+        this.setInspectMeta(inspectMetas.block);
         const blockY = deckDist * 0.46;
         const blockH = deckDist * 0.92;
         const skirtBot = -crankR - 0.10;
@@ -2050,6 +2275,7 @@ rebuildScene() {
         this.addStarterMotor(halfLenX * 0.62, -0.06, blockZ * 0.56 + 0.16);
 
         // Cabeça + tampa de válvulas esculpida em dois túneis (DOHC) / torre central + respiro PCV (ou cabeça 2T sem válvulas)
+        this.setInspectMeta(inspectMetas.head);
         this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, deckDist + 0.16, 0, 0, 0, 0, blockW * 1.01, 0.28, blockZ * 1.04), C_HEAD, [0.46, 36]);
         if (is2Stroke) {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist + 0.30, 0, 0, 0, 0, blockW * 1.00, 0.06, blockZ * 0.96), C_HEAD, [0.56, 44]);
@@ -2193,6 +2419,7 @@ rebuildScene() {
         }
 
         // Admissão, rampa de injeção, injetores e coletores de escape com flanges
+        this.setInspectMeta(inspectMetas.intake);
         const intZ = blockZ * 0.5 + 0.48;
         const exhZ = -(blockZ * 0.5 + 0.46);
         const portY = deckDist + 0.15;
@@ -2215,6 +2442,7 @@ rebuildScene() {
                 this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, portY + 0.16, blockZ * 0.58, -0.45, 0, 0, 0.028, 0.14, 0.028), C_BOLT, [0.6, 48]);
             }
             // Escape com flange
+            this.setInspectMeta(inspectMetas.exhaust);
             this.addPart(this.staticOpaque, 'box', this.matTRS(cx, portY, -blockZ * 0.50, 0, 0, 0, 0.16, 0.14, 0.05), C_EXHAUST, [0.45, 32]);
             this.addPipe(this.staticOpaque, [
                 [cx, portY, -blockZ * 0.48],
@@ -2224,12 +2452,15 @@ rebuildScene() {
         }
         if (isCarb) {
             // Linha de combustível em latão + tirante de sincronização dos carburadores
+            this.setInspectMeta(inspectMetas.intake);
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY + 0.21, blockZ * 0.65, 0, 0, Math.PI * 0.5, 0.018, halfLenX * 1.85, 0.018), C_BRASS, [0.80, 62]);
         } else {
             // Rampa de injeção (Fuel rail)
+            this.setInspectMeta(inspectMetas.intake);
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY + 0.23, blockZ * 0.62, 0, 0, Math.PI * 0.5, 0.042, halfLenX * 1.85, 0.042), C_RAIL, [0.65, 52]);
         }
         // Coletor de escape + cone de união + tubo de saída
+        this.setInspectMeta(inspectMetas.exhaust);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, portY - 0.44, exhZ, 0, 0, Math.PI * 0.5, 0.115, halfLenX * 1.92, 0.115), C_EXHAUST, [0.4, 28]);
         this.addPart(this.staticOpaque, 'cone', this.matTRS(halfLenX * 0.96, portY - 0.44, exhZ, 0, 0, -Math.PI * 0.5, 0.145, 0.18, 0.145), C_EXHAUST, [0.48, 36]);
         this.addPipe(this.staticOpaque, [[halfLenX * 1.02, portY - 0.44, exhZ], [halfLenX + 0.38, portY - 0.58, exhZ], [halfLenX + 0.65, -0.15, exhZ * 0.9]], 0.10, C_EXHAUST, [0.4, 28]);
@@ -2245,6 +2476,7 @@ rebuildScene() {
 
         const plenumW = halfLenX * 1.88;
         const runnersX = cylSpecs.map(c => c.x);
+        this.setInspectMeta(inspectMetas.intake);
         if (adm === 'Atmosférico') {
             this.addSideIntakeAssembly({ halfLenX, py: portY + 0.02, pz: intZ + 0.10, plenumW, runnersX, feedDirX: -1, isBoosted: false, intType, app: intApp, boreScale });
         } else if (adm === 'Turbo') {
@@ -2360,6 +2592,7 @@ rebuildScene() {
         const crankCaseZ = crankR * 2.6;
 
         // Cárter central horizontal reforçado + cárter de óleo inferior + aletas + filtro frontal superior
+        this.setInspectMeta(inspectMetas.block);
         const bCaseZ = Math.max(crankCaseZ, crankR * 2.65);
         this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, -0.02, 0, 0, 0, 0, blockW * 1.01, bankH * 1.06, bCaseZ), C_BLOCK, BLK_SPEC);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, bankH * 0.50, 0, 0, 0, 0, blockW * 0.96, 0.08, bCaseZ * 0.94), C_HEAD, [0.46, 36]);
@@ -2632,6 +2865,7 @@ rebuildScene() {
         const bankH = deckDist * 0.88;
 
         // Cárter detalhado chanfrado + saia do bloco + tampa central do vale + filtro
+        this.setInspectMeta(inspectMetas.sump);
         const skirtBotV = -crankR - 0.10;
         const vCaseH = 0.28 - skirtBotV;
         const vCaseZ = Math.max(cylR * 2.85, crankR * 2.55);
@@ -2640,6 +2874,7 @@ rebuildScene() {
         for (let f = -2; f <= 2; f++) {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.45, f * 0.14, 0, 0, 0, blockW * 0.88, 0.03, 0.03), C_BLOCK, [0.5, 32]);
         }
+        this.setInspectMeta(inspectMetas.block);
         this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, skirtBotV + vCaseH * 0.5, 0, 0, 0, 0, blockW * 1.01, vCaseH, vCaseZ), C_BLOCK, BLK_SPEC);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist * 0.52, 0, 0, 0, 0, blockW * 0.98, 0.08, Math.max(0.32, cylR * 1.1)), C_HEAD, [0.46, 36]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.45, -0.05, cylR * 1.38, 0.7, 0, 0, 0.12, 0.26, 0.12), C_FILTER, [0.55, 44]);
@@ -2663,6 +2898,7 @@ rebuildScene() {
                 this.addPart(this.staticOpaque, 'hex', this.matTRS(rx, boltY, boltZ, ang, 0, 0, 0.030, 0.022, 0.030), C_BOLT, [0.78, 60]);
             }
             const headD = deckDist + 0.14;
+            this.setInspectMeta(inspectMetas.head);
             this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, headD * cosA, headD * sinA, ang, 0, 0, blockW * 1.01, 0.26, bankZWidth * 1.03), C_HEAD, [0.45, 36]);
             const vcD = deckDist + 0.35;
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, vcD * cosA, vcD * sinA, ang, 0, 0, blockW * 1.02, 0.11, bankZWidth * 1.02), C_VALVE, [0.58, 50]);
@@ -2767,6 +3003,7 @@ rebuildScene() {
         }
 
         const exhD = deckDist + 0.10;
+        this.setInspectMeta(inspectMetas.exhaust);
         const exhY = exhD * Math.cos(baseBankAng) - 0.22;
         const exhZOut = exhD * Math.sin(baseBankAng) + 0.66;
         for (const c of cylSpecs) {
@@ -2784,6 +3021,7 @@ rebuildScene() {
         exhaustAnchors = [[halfLenX * 0.94, exhY - 0.20, -exhZOut], [halfLenX * 0.94, exhY - 0.20, exhZOut]];
 
         const valleyY = deckDist * 0.85 + 0.16;
+        this.setInspectMeta(inspectMetas.intake);
         const plenumW = halfLenX * 1.82;
         for (const c of cylSpecs) {
             const portY = (deckDist + 0.08) * Math.cos(c.angle);
@@ -2905,6 +3143,7 @@ rebuildScene() {
         const stackW = nRotors * pitchX + ironW;
 
         // Placas laterais e intermédias (Irons) + pernos axiais + carcaças epitrocoidais com aletas + rotores
+        this.setInspectMeta(inspectMetas.block);
         for (let i = 0; i <= nRotors; i++) {
             const px = startRx - pitchX * 0.5 + i * pitchX;
             const isEnd = (i === 0 || i === nRotors);
@@ -2960,6 +3199,7 @@ rebuildScene() {
         this.addStarterMotor(halfLenX * 0.56, -0.78 * rotorR, 1.04 * rotorR);
 
         // Alternador, bomba de água e correia frontal Wankel
+        this.setInspectMeta(inspectMetas.timing);
         const tx = -halfLenX - 0.24;
         const altY = 0.85 * rotorR;
         const altZ = 0.86 * rotorR;
@@ -2978,6 +3218,7 @@ rebuildScene() {
         ], 0.026, C_BELT, [0.15, 10]);
 
         // Coletores de escape (-Z inferior), runners de admissão (topo / -Z superior) e rampa de injeção
+        this.setInspectMeta(inspectMetas.exhaust);
         const exhY = -0.56 * rotorR;
         const exhZ = -1.24 * rotorR;
         const intY = 1.54 * rotorR;
@@ -3085,10 +3326,13 @@ rebuildScene() {
     }
 
     // Chapa frontal da distribuição + flange traseira da caixa + tubagem de respiro + cambota principal
+    this.setInspectMeta(inspectMetas.timing);
     if (fmt !== 'WANKEL') {
         this.addPart(this.staticTrans, 'bevelBox', this.matTRS(-halfLenX - 0.11, (deckDist - crankR) * 0.36, 0, 0, 0, 0, 0.06, deckDist + crankR + 0.46, Math.max(cylR * 2.5, crankR * 2.5)), C_HEAD, [0.48, 36]);
     }
+    this.setInspectMeta(inspectMetas.flywheel);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(halfLenX + 0.08, 0, 0, 0, 0, Math.PI * 0.5, 0.42, 0.06, 0.42), C_SUMP, [0.42, 30]);
+    this.setInspectMeta(inspectMetas.crank);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 0, 0, 0, 0, Math.PI * 0.5, 0.11, halfLenX * 2.24, 0.11), C_CRANK, [0.68, 58]);
     const damperProfiles: Record<string, any> = {
         'Elastómero OEM':   { r: 0.28, thick: 0.105, rim: [0.30, 0.35, 0.42, 1.0], hub: [0.26, 0.44, 0.64, 1.0] },
@@ -3248,6 +3492,7 @@ rebuildScene() {
             }
 
             xPackCenter = gbStartX + (hyb === 'MHEV 48V' ? 1.55 : 0.68);
+            this.setInspectMeta(inspectMetas.hybrid);
             const pack = this.addHvBatteryPack(xPackCenter, -1.04, 0, hyb === 'MHEV 48V' ? 1.05 : 1.75, hyb === 'MHEV 48V' ? 0.85 : 1.18);
             for (let hi = 0; hi < hvNodes.length; hi++) {
                 const srcHv = (hi % 2 === 0) ? pack.frontHv : pack.rearHv;
@@ -3279,7 +3524,9 @@ rebuildScene() {
             xStartPipe.push(src);
             pathItems.push({ lz, prefixPts: [src, elbow] });
         }
+        this.setInspectMeta(inspectMetas.exhaust);
         this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, tipsMode, exJunc: effExJunc, placeCatBeforeJunc: true });
+        this.setInspectMeta(null);
 
         const xMinAll = -halfLenX - 1.25;
         const xMaxAll = hybOn ? Math.max(xTip + 0.42, xPackCenter + 1.25) : (xTip + 0.42);
@@ -3299,34 +3546,25 @@ renderGL() {
     if (!w || !h) return;
     gl.viewport(0, 0, w, h);
     const studioOn = appState.isStudioBgEnabled();
+    const cinematicOn = appState.isFineTunerEnabled() || this.assemblyAnimActive ? 1.0 : 0.0;
     if (studioOn) {
-        gl.clearColor(0.012, 0.014, 0.020, 1.0);
+        if (cinematicOn > 0.5) {
+            gl.clearColor(0.003, 0.004, 0.007, 1.0);
+        } else {
+            gl.clearColor(0.012, 0.014, 0.020, 1.0);
+        }
     } else {
         gl.clearColor(0, 0, 0, 0);
     }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    const dist = this.baseDist / this.cam.zoom;
-    const cy = Math.cos(this.cam.pitch), sy = Math.sin(this.cam.pitch);
-    const cx = Math.cos(this.cam.yaw), sx = Math.sin(this.cam.yaw);
-
-    const rightX = cx, rightZ = -sx;
-    const tx = (this.sceneCenterX || 0) + this.cam.panX * rightX;
-    const ty = this.cam.panY;
-    const tz = this.cam.panX * rightZ;
-
-    const eye = [
-        tx + dist * cy * sx,
-        ty + dist * sy,
-        tz + dist * cy * cx
-    ];
-    const proj = this.matPersp(0.68, w / h, 0.1, 80.0);
-    const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
-    const viewProj = this.matMul(proj, view);
+    const { eye, viewProj } = this.computeCameraFraming(w, h);
+    this.syncRenderFrameHover(viewProj);
     const lowPerf = appState.isPerfEnabled() ? 1.0 : 0.0;
     this.meshes = (lowPerf > 0.5 && this.loMeshes) ? this.loMeshes : (this.hiMeshes || this.meshes);
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
+    if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
     gl.uniform3fv(this.loc.uCamPos, eye);
     this._boundMesh = null;
 
@@ -3355,7 +3593,12 @@ renderGL() {
         }
     }
 
-    const engineActive = this.hooks.isOn() || this.hooks.getCurrentRpm() > 20;
+    const cutShow = this.isCutawayRender();
+    const engineActive =
+        this.hooks.isOn() ||
+        this.hooks.getCurrentRpm() > 20 ||
+        (this.assemblyAnimActive && this.assemblyProgress > 0.14 && this.assemblyProgress < 0.88);
+    const dMetas = this.getInspectMetas();
 
     // Pistões, bielas e contrapesos da cambota
     for (const c of this.dynamicCyls) {
@@ -3379,74 +3622,74 @@ renderGL() {
 
         for (const cheekOff of [-0.088, 0.088]) {
             const webM = this.matSpinX(c.x + cheekOff, 0, c.zOff, phi, 0, 0, 0, 0.044, c.crankR, c.crankR);
-            this.drawItem(this.meshes.crankWeb, webM, c.cCrank, [0.64, 52], viewProj);
+            this.drawDynamicItem(this.meshes.crankWeb, 'crankWeb', webM, c.cCrank, [0.64, 52], dMetas.crank);
             if (lowPerf < 0.5) {
                 const tungM = this.matSpinX(c.x + cheekOff, -yPin * 0.96, c.zOff - zPin * 0.96, phi, 0, 0, Math.PI * 0.5, 0.048, 0.048, 0.048);
-                this.drawItem(this.meshes.cyl, tungM, [0.76, 0.58, 0.24, 1.0], [0.76, 60], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', tungM, [0.76, 0.58, 0.24, 1.0], [0.76, 60], dMetas.crank);
             }
         }
         const pinM = this.matSpinX(c.x, yPin, zPinGlobal, phi, 0, 0, Math.PI * 0.5, 0.075, 0.148, 0.075);
-        this.drawItem(this.meshes.cyl, pinM, c.cCrank, [0.70, 58], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', pinM, c.cCrank, [0.70, 58], dMetas.crank);
 
         const rodAngle = Math.atan2(zPisGlobal - zPinGlobal, yPis - yPin);
         const rodMidY = (yPin + yPis) * 0.5;
         const rodMidZ = (zPinGlobal + zPisGlobal) * 0.5;
         const rodDark = [c.cRod[0] * 0.78, c.cRod[1] * 0.78, c.cRod[2] * 0.78, 1.0];
         const rodWebM = this.matTRS(c.x, rodMidY, rodMidZ, rodAngle, 0, 0, lowPerf > 0.5 ? 0.056 : 0.028, c.rodLen * 0.96, 0.056);
-        this.drawItem(this.meshes.bevelBox, rodWebM, lowPerf > 0.5 ? c.cRod : rodDark, [0.58, 44], viewProj);
+        this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', rodWebM, lowPerf > 0.5 ? c.cRod : rodDark, [0.58, 44], dMetas.conrod);
         const rSin = Math.sin(rodAngle), rCos = Math.cos(rodAngle);
         if (lowPerf < 0.5) {
             for (const fOff of [-0.028, 0.028]) {
                 const rFlangeM = this.matTRS(c.x, rodMidY - fOff * rSin, rodMidZ + fOff * rCos, rodAngle, 0, 0, 0.058, c.rodLen * 0.94, 0.019);
-                this.drawItem(this.meshes.bevelBox, rFlangeM, c.cRod, [0.70, 56], viewProj);
+                this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', rFlangeM, c.cRod, [0.70, 56], dMetas.conrod);
             }
         }
         const yWrist = 2.0 * rodMidY - yPin;
         const zWrist = 2.0 * rodMidZ - zPinGlobal;
         const wristEyeM = this.matSpinX(c.x, yWrist, zWrist, rodAngle, 0, 0, Math.PI * 0.5, 0.068, 0.074, 0.068);
-        this.drawItem(this.meshes.cyl, wristEyeM, [0.80, 0.62, 0.28, 1.0], [0.76, 58], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', wristEyeM, [0.80, 0.62, 0.28, 1.0], [0.76, 58], dMetas.conrod);
         // Cabeça da biela bipartida no moente + parafusos hexagonais ARP
         const bigEndM = this.matSpinX(c.x, yPin, zPinGlobal, rodAngle, 0, 0, Math.PI * 0.5, 0.106, 0.108, 0.106);
-        this.drawItem(this.meshes.cyl, bigEndM, c.cRod, [0.64, 50], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', bigEndM, c.cRod, [0.64, 50], dMetas.conrod);
         if (lowPerf < 0.5) {
             const shellM = this.matSpinX(c.x, yPin, zPinGlobal, rodAngle, 0, 0, Math.PI * 0.5, 0.088, 0.114, 0.088);
-            this.drawItem(this.meshes.cyl, shellM, [0.78, 0.60, 0.26, 1.0], [0.78, 60], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', shellM, [0.78, 0.60, 0.26, 1.0], [0.78, 60], dMetas.conrod);
             for (const bSide of [-0.054, 0.054]) {
                 const bPosY = yPin - bSide * rSin;
                 const bPosZ = zPinGlobal + bSide * rCos;
                 const boltM = this.matTRS(c.x, bPosY - 0.044 * rCos, bPosZ - 0.044 * rSin, rodAngle, 0, 0, 0.022, 0.072, 0.022);
-                this.drawItem(this.meshes.hex, boltM, [0.84, 0.87, 0.92, 1.0], [0.82, 64], viewProj);
+                this.drawDynamicItem(this.meshes.hex, 'hex', boltM, [0.84, 0.87, 0.92, 1.0], [0.82, 64], dMetas.conrod);
             }
         }
 
         // Pistão forjado: saia aliviada com patins em grafite + cúpula chanfrada + cavidade + 3 anéis distintos
         const pisM = this.matTRS(c.x, yPis, zPisGlobal, c.angle, 0, 0, c.cylR * 0.88, c.pistonH * 0.86, c.cylR * 0.88);
-        this.drawItem(this.meshes.cyl, pisM, c.cPiston, [0.78, 64], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', pisM, c.cPiston, [0.78, 64], dMetas.piston);
         if (lowPerf < 0.5) {
             for (const padSide of [-1, 1]) {
                 const padOff = padSide * (c.cylR * 0.84);
                 const padM = this.matTRS(c.x, yPis - (c.pistonH * 0.12) * cosA - padOff * sinA, zPisGlobal - (c.pistonH * 0.12) * sinA + padOff * cosA, c.angle, 0, 0, c.cylR * 0.95, c.pistonH * 0.42, 0.022);
-                this.drawItem(this.meshes.bevelBox, padM, [0.16, 0.18, 0.22, 1.0], [0.28, 18], viewProj);
+                this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', padM, [0.16, 0.18, 0.22, 1.0], [0.28, 18], dMetas.piston);
             }
         }
         const crownOff = c.pistonH * 0.47;
         const crownM = this.matTRS(c.x, yPis + crownOff * cosA, zPisGlobal + crownOff * sinA, c.angle, 0, 0, c.cylR * 0.82, 0.042, c.cylR * 0.82);
-        this.drawItem(this.meshes.cone, crownM, [0.90, 0.93, 0.96, 1.0], [0.86, 74], viewProj);
+        this.drawDynamicItem(this.meshes.cone, 'cone', crownM, [0.90, 0.93, 0.96, 1.0], [0.86, 74], dMetas.piston);
         if (lowPerf < 0.5) {
             const dishM = this.matTRS(c.x, yPis + (crownOff + 0.018) * cosA, zPisGlobal + (crownOff + 0.018) * sinA, c.angle, 0, 0, c.cylR * 0.36, 0.012, c.cylR * 0.36);
-            this.drawItem(this.meshes.cyl, dishM, [0.28, 0.31, 0.36, 1.0], [0.35, 22], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', dishM, [0.28, 0.31, 0.36, 1.0], [0.35, 22], dMetas.piston);
         }
         const wristPinM = this.matTRS(c.x, yPis - (c.pistonH * 0.10) * cosA, zPisGlobal - (c.pistonH * 0.10) * sinA, 0, 0, Math.PI * 0.5, 0.050, c.cylR * 1.50, 0.050);
-        this.drawItem(this.meshes.cyl, wristPinM, c.cCrank, [0.72, 56], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', wristPinM, c.cCrank, [0.72, 56], dMetas.piston);
         const ringOffset = c.pistonH * 0.31;
         const ring1M = this.matTRS(c.x, yPis + ringOffset * cosA, zPisGlobal + ringOffset * sinA, c.angle, 0, 0, c.cylR * 0.905, 0.022, c.cylR * 0.905);
-        this.drawItem(this.meshes.cyl, ring1M, [0.92, 0.95, 0.98, 1.0], [0.86, 72], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', ring1M, [0.92, 0.95, 0.98, 1.0], [0.86, 72], dMetas.piston);
         if (lowPerf < 0.5) {
             const ring2M = this.matTRS(c.x, yPis + (ringOffset * 0.64) * cosA, zPisGlobal + (ringOffset * 0.64) * sinA, c.angle, 0, 0, c.cylR * 0.902, 0.022, c.cylR * 0.902);
-            this.drawItem(this.meshes.cyl, ring2M, c.cRing, [0.42, 26], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', ring2M, c.cRing, [0.42, 26], dMetas.piston);
         }
         const ring3M = this.matTRS(c.x, yPis + (ringOffset * 0.28) * cosA, zPisGlobal + (ringOffset * 0.28) * sinA, c.angle, 0, 0, c.cylR * 0.902, 0.028, c.cylR * 0.902);
-        this.drawItem(this.meshes.cyl, ring3M, [0.78, 0.56, 0.24, 1.0], [0.74, 56], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', ring3M, [0.78, 0.56, 0.24, 1.0], [0.74, 56], dMetas.piston);
     }
 
     // Rotores epitrocoidais Wankel, excêntricos e selos de vértice
@@ -3457,35 +3700,35 @@ renderGL() {
         const rotorSpin = phi / 3.0;
 
         const eccM = this.matSpinX(w.x, ey * 0.72, ez * 0.72, phi, 0, 0, Math.PI * 0.5, w.rotorR * 0.25, w.rotorW * 0.92, w.rotorR * 0.25);
-        this.drawItem(this.meshes.cyl, eccM, w.cShaft, [0.65, 52], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', eccM, w.cShaft, [0.65, 52], dMetas.crank);
 
         const rotM = this.matSpinX(w.x, ey, ez, rotorSpin, 0, 0, 0, w.rotorW, w.rotorR, w.rotorR);
-        this.drawItem(this.meshes.wankelRotor, rotM, w.cRotor, [0.76, 62], viewProj);
+        this.drawDynamicItem(this.meshes.wankelRotor, 'wankelRotor', rotM, w.cRotor, [0.76, 62], dMetas.wankel);
 
         const hubGearM = this.matSpinX(w.x, ey, ez, rotorSpin, 0, 0, Math.PI * 0.5, w.rotorR * 0.34, w.rotorW * 1.06, w.rotorR * 0.34);
-        this.drawItem(this.meshes.gear, hubGearM, w.cGear, [0.76, 60], viewProj);
+        this.drawDynamicItem(this.meshes.gear, 'gear', hubGearM, w.cGear, [0.76, 60], dMetas.wankel);
 
         const oilSealM = this.matSpinX(w.x, ey, ez, rotorSpin, 0, 0, Math.PI * 0.5, w.rotorR * 0.46, w.rotorW * 1.04, w.rotorR * 0.46);
-        this.drawItem(this.meshes.cyl, oilSealM, w.cSeal, [0.45, 32], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', oilSealM, w.cSeal, [0.45, 32], dMetas.wankel);
 
         for (let k = 0; k < 3; k++) {
             const a = rotorSpin + (k * Math.PI * 2) / 3;
             const ay = ey + Math.cos(a) * w.rotorR;
             const az = ez + Math.sin(a) * w.rotorR;
             const sealM = this.matSpinX(w.x, ay, az, a, 0, 0, 0, w.rotorW * 1.02, 0.045, 0.028);
-            this.drawItem(this.meshes.box, sealM, w.cSeal, [0.72, 54], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', sealM, w.cSeal, [0.72, 54], dMetas.wankel);
         }
     }
 
     // Came rotativo interno + Válvulas animadas de admissão e escape
     const camMult = this.config.ciclo === '2T' ? 1.0 : 0.5;
-    const valveRev = this.getAssemblyReveal(0.28, 0.56);
+    const valveRev = this.getAssemblyReveal(0.14, 0.36);
     if (valveRev > 0.001) {
     const valveDrop = (1.0 - valveRev) * 0.95;
     for (const cam of this.dynamicCams) {
         const ang = this.crankAngle * camMult + cam.phase;
         const lobeM = this.matTRS(cam.x, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.054, 0.165, 0.165);
-        this.drawItem(this.meshes.camLobe, lobeM, [0.78, 0.82, 0.88, 1.0], [0.76, 62], viewProj);
+        this.drawDynamicItem(this.meshes.camLobe, 'camLobe', lobeM, [0.78, 0.82, 0.88, 1.0], [0.76, 62], dMetas.valvetrain);
     }
     for (const v of this.dynamicValves) {
         const camAng = this.crankAngle * camMult + v.phase;
@@ -3498,24 +3741,25 @@ renderGL() {
         const dStem = v.deckDist + 0.15 - lift;
         const vRadius = v.cylR * (v.vHeadScale || 0.22);
         const vHeadM = this.matTRS(v.x, dHead * axY + latOff * latY + valveDrop, v.zOff + dHead * axZ + latOff * latZ, tilt, 0, 0, vRadius, 0.022, vRadius);
-        this.drawItem(this.meshes.cyl, vHeadM, [0.85, 0.88, 0.92, 1.0], [0.82, 68], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', vHeadM, [0.85, 0.88, 0.92, 1.0], [0.82, 68], dMetas.valvetrain);
         const vStemM = this.matTRS(v.x, dStem * axY + latOff * latY + valveDrop, v.zOff + dStem * axZ + latOff * latZ, tilt, 0, 0, 0.019, 0.22, 0.019);
-        this.drawItem(this.meshes.cyl, vStemM, [0.72, 0.76, 0.82, 1.0], [0.75, 60], viewProj);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', vStemM, [0.72, 0.76, 0.82, 1.0], [0.75, 60], dMetas.valvetrain);
         if (v.showSpring) {
             const retD = v.deckDist + 0.21 - lift;
             const seatD = v.deckDist + 0.11;
             const spH = Math.max(0.024, retD - seatD);
             const spMidD = seatD + spH * 0.5;
-            const spMesh = v.vType === 'Pneumático' ? this.meshes.cyl : this.meshes.spring;
+            const spMeshType = v.vType === 'Pneumático' ? 'cyl' : 'spring';
+            const spMesh = this.meshes[spMeshType];
             const spCol = v.vType === 'Pneumático'
                 ? [0.62, 0.78, 0.86, 1.0]
                 : (v.vType === 'Desmodrómico' ? [0.72, 0.56, 0.32, 1.0] : [0.78, 0.82, 0.88, 1.0]);
             const spRad = v.vType === 'Pneumático' ? 0.048 : 0.044;
             const spM = this.matTRS(v.x, spMidD * axY + latOff * latY + valveDrop, v.zOff + spMidD * axZ + latOff * latZ, tilt, 0, 0, spRad, spH, spRad);
-            this.drawItem(spMesh, spM, spCol, [0.74, 58], viewProj);
+            this.drawDynamicItem(spMesh, spMeshType, spM, spCol, [0.74, 58], dMetas.valvetrain);
             if (lowPerf < 0.5) {
                 const retM = this.matTRS(v.x, retD * axY + latOff * latY + valveDrop, v.zOff + retD * axZ + latOff * latZ, tilt, 0, 0, spRad * 1.18, 0.016, spRad * 1.18);
-                this.drawItem(this.meshes.cyl, retM, [0.78, 0.82, 0.88, 1.0], [0.80, 64], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', retM, [0.78, 0.82, 0.88, 1.0], [0.80, 64], dMetas.valvetrain);
             }
         }
     }
@@ -3529,71 +3773,72 @@ renderGL() {
         if ((isCoreRotor ? coreRotorRev : auxRotorRev) <= 0.001) continue;
         const ang = r.angle !== undefined ? r.angle : this.crankAngle * r.speedMult;
         if (r.type === 'pulley') {
+            const pMeta = r.damperStyle ? dMetas.damper : dMetas.timing;
             const rimM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
             if (r.damperStyle) {
                 const isFluid = r.damperStyle === 'Fluido Viscoso';
-                this.drawItem(isFluid ? this.meshes.cyl : this.meshes.gear, rimM, r.colorRim, isFluid ? [0.78, 68] : [0.64, 52], viewProj);
+                this.drawDynamicItem(isFluid ? this.meshes.cyl : this.meshes.gear, isFluid ? 'cyl' : 'gear', rimM, r.colorRim, isFluid ? [0.78, 68] : [0.64, 52], pMeta);
                 if (r.damperStyle === 'Elastómero OEM') {
                     const elastM = this.matSpinX(r.cx - r.thick * 0.28, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.72, r.thick * 0.56, r.r * 0.72);
-                    this.drawItem(this.meshes.cyl, elastM, [0.09, 0.10, 0.12, 1.0], [0.15, 10], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', elastM, [0.09, 0.10, 0.12, 1.0], [0.15, 10], pMeta);
                 } else if (isFluid) {
                     const sealRingM = this.matSpinX(r.cx - r.thick * 0.42, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.88, r.thick * 0.26, r.r * 0.88);
-                    this.drawItem(this.meshes.cyl, sealRingM, [0.78, 0.82, 0.87, 1.0], [0.85, 72], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', sealRingM, [0.78, 0.82, 0.87, 1.0], [0.85, 72], pMeta);
                 } else if (r.damperStyle === 'ATI Super Damper') {
                     if (lowPerf < 0.5) {
                         for (let b = 0; b < 6; b++) {
                             const ba = ang + (b * Math.PI * 2) / 6;
                             const bRad = r.r * 0.68;
                             const boltM = this.matSpinX(r.cx - r.thick * 0.52, r.cy + Math.cos(ba) * bRad, r.cz + Math.sin(ba) * bRad, ba, 0, 0, Math.PI * 0.5, 0.022, 0.028, 0.022);
-                            this.drawItem(this.meshes.hex, boltM, [0.86, 0.89, 0.94, 1.0], [0.84, 64], viewProj);
+                            this.drawDynamicItem(this.meshes.hex, 'hex', boltM, [0.86, 0.89, 0.94, 1.0], [0.84, 64], pMeta);
                         }
                     }
                 } else if (r.damperStyle === 'Polia Sólida') {
                     for (let s = 0; s < 3; s++) {
                         const sa = ang + (s * Math.PI * 2) / 3;
                         const spM = this.matTRS(r.cx - r.thick * 0.44, r.cy + Math.cos(sa) * (r.r * 0.44), r.cz + Math.sin(sa) * (r.r * 0.44), sa, 0, 0, 0.024, r.r * 0.76, 0.032);
-                        this.drawItem(this.meshes.box, spM, [0.20, 0.23, 0.28, 1.0], [0.55, 42], viewProj);
+                        this.drawDynamicItem(this.meshes.box, 'box', spM, [0.20, 0.23, 0.28, 1.0], [0.55, 42], pMeta);
                     }
                 }
                 const hubM = this.matSpinX(r.cx - r.thick * 0.35, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.48, r.thick * 0.65, r.r * 0.48);
-                this.drawItem(this.meshes.cyl, hubM, r.colorHub, [0.76, 64], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, r.colorHub, [0.76, 64], pMeta);
                 const timingBarM = this.matTRS(r.cx - r.thick * 0.54, r.cy + Math.cos(ang) * (r.r * 0.40), r.cz + Math.sin(ang) * (r.r * 0.40), ang, 0, 0, 0.024, r.r * 0.74, 0.038);
-                this.drawItem(this.meshes.box, timingBarM, r.colorHub, [0.72, 58], viewProj);
+                this.drawDynamicItem(this.meshes.box, 'box', timingBarM, r.colorHub, [0.72, 58], pMeta);
             } else {
-                this.drawItem(this.meshes.gear, rimM, r.colorRim, [0.64, 52], viewProj);
+                this.drawDynamicItem(this.meshes.gear, 'gear', rimM, r.colorRim, [0.64, 52], pMeta);
                 const hubM = this.matSpinX(r.cx - r.thick * 0.35, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.44, r.thick * 0.65, r.r * 0.44);
-                this.drawItem(this.meshes.cyl, hubM, r.colorHub, [0.76, 64], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, r.colorHub, [0.76, 64], pMeta);
                 const spStep = lowPerf > 0.5 ? 2 : 1;
                 for (let sp = 0; sp < 4; sp += spStep) {
                     const sAng = ang + sp * Math.PI * 0.5;
                     const spokeM = this.matTRS(r.cx - r.thick * 0.54, r.cy + Math.cos(sAng) * (r.r * 0.42), r.cz + Math.sin(sAng) * (r.r * 0.42), sAng, 0, 0, 0.024, r.r * 0.72, 0.036);
-                    this.drawItem(this.meshes.box, spokeM, sp === 0 ? r.colorHub : [0.56, 0.61, 0.68, 1.0], [0.74, 60], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', spokeM, sp === 0 ? r.colorHub : [0.56, 0.61, 0.68, 1.0], [0.74, 60], pMeta);
                 }
             }
             const pinMarkM = this.matTRS(r.cx - r.thick * 0.56, r.cy + Math.cos(ang) * (r.r * 0.74), r.cz + Math.sin(ang) * (r.r * 0.74), ang, 0, 0, 0.034, 0.055, 0.055);
-            this.drawItem(this.meshes.box, pinMarkM, [0.92, 0.34, 0.24, 1.0], [0.7, 56], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', pinMarkM, [0.92, 0.34, 0.24, 1.0], [0.7, 56], pMeta);
             const boltCenterM = this.matSpinX(r.cx - r.thick * 0.62, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.20, r.thick * 0.45, r.r * 0.20);
-            this.drawItem(this.meshes.hex, boltCenterM, [0.84, 0.87, 0.92, 1.0], [0.84, 68], viewProj);
+            this.drawDynamicItem(this.meshes.hex, 'hex', boltCenterM, [0.84, 0.87, 0.92, 1.0], [0.84, 68], pMeta);
         } else if (r.type === 'flywheel') {
             const fwS = r.flywheelStyle || 'Monomassa Aço';
             const ringM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
-            this.drawItem(this.meshes.cyl, ringM, r.colorRim, fwS === 'Carbono Multi-Disco' ? [0.24, 18] : [0.58, 48], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', ringM, r.colorRim, fwS === 'Carbono Multi-Disco' ? [0.24, 18] : [0.58, 48], dMetas.flywheel);
             const gDelta = this.crankAngle - (r.lastGearCrank !== undefined ? r.lastGearCrank : this.crankAngle);
             r.lastGearCrank = this.crankAngle;
             const gStep = gDelta >= 0 ? gDelta : 0;
             r.gearAngle = ((r.gearAngle || 0) + Math.min(0.11, gStep * (r.speedMult || 1))) % (Math.PI * 2);
             const teethRingM = this.matSpinX(r.cx - r.thick * 0.25, r.cy, r.cz, r.gearAngle, 0, 0, Math.PI * 0.5, r.r * 1.03, r.thick * 0.30, r.r * 1.03);
-            this.drawItem(this.meshes.gear, teethRingM, [0.56, 0.60, 0.66, 1.0], [0.72, 56], viewProj);
+            this.drawDynamicItem(this.meshes.gear, 'gear', teethRingM, [0.56, 0.60, 0.66, 1.0], [0.72, 56], dMetas.flywheel);
             const frictionRingM = this.matSpinX(r.cx - r.thick * 0.38, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.78, r.thick * 0.18, r.r * 0.78);
-            this.drawItem(this.meshes.cyl, frictionRingM, fwS === 'Alumínio Billet' ? [0.30, 0.34, 0.40, 1.0] : [0.22, 0.25, 0.30, 1.0], [0.42, 32], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', frictionRingM, fwS === 'Alumínio Billet' ? [0.30, 0.34, 0.40, 1.0] : [0.22, 0.25, 0.30, 1.0], [0.42, 32], dMetas.flywheel);
             if (fwS === 'Dupla Massa') {
                 const dmfCoreM = this.matSpinX(r.cx + r.thick * 0.04, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.86, r.thick * 0.46, r.r * 0.86);
-                this.drawItem(this.meshes.cyl, dmfCoreM, [0.12, 0.14, 0.18, 1.0], [0.22, 16], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', dmfCoreM, [0.12, 0.14, 0.18, 1.0], [0.22, 16], dMetas.flywheel);
                 if (lowPerf < 0.5) {
                     for (let k = 0; k < 4; k++) {
                         const ka = ang + (k * Math.PI) / 2;
                         const sprM = this.matTRS(r.cx + r.thick * 0.48, r.cy + Math.cos(ka) * (r.r * 0.56), r.cz + Math.sin(ka) * (r.r * 0.56), ka, 0, 0, 0.025, r.r * 0.26, 0.065);
-                        this.drawItem(this.meshes.box, sprM, [0.76, 0.56, 0.22, 1.0], [0.70, 54], viewProj);
+                        this.drawDynamicItem(this.meshes.box, 'box', sprM, [0.76, 0.56, 0.22, 1.0], [0.70, 54], dMetas.flywheel);
                     }
                 }
             } else if (fwS === 'Aligeirado Cromoly') {
@@ -3601,7 +3846,7 @@ renderGL() {
                     for (let k = 0; k < 4; k++) {
                         const ka = ang + (k * Math.PI) / 2;
                         const cutM = this.matTRS(r.cx + r.thick * 0.48, r.cy + Math.cos(ka) * (r.r * 0.56), r.cz + Math.sin(ka) * (r.r * 0.56), ka, 0, 0, 0.028, r.r * 0.34, 0.070);
-                        this.drawItem(this.meshes.box, cutM, [0.16, 0.19, 0.24, 1.0], [0.35, 22], viewProj);
+                        this.drawDynamicItem(this.meshes.box, 'box', cutM, [0.16, 0.19, 0.24, 1.0], [0.35, 22], dMetas.flywheel);
                     }
                 }
             } else if (fwS === 'Alumínio Billet') {
@@ -3609,68 +3854,68 @@ renderGL() {
                     const ka = ang + (k * Math.PI * 2) / 8;
                     const rPos = r.r * 0.72;
                     const rivM = this.matSpinX(r.cx + r.thick * 0.46, r.cy + Math.cos(ka) * rPos, r.cz + Math.sin(ka) * rPos, ka, 0, 0, Math.PI * 0.5, 0.026, 0.030, 0.026);
-                    this.drawItem(this.meshes.hex, rivM, [0.80, 0.62, 0.26, 1.0], [0.80, 62], viewProj);
+                    this.drawDynamicItem(this.meshes.hex, 'hex', rivM, [0.80, 0.62, 0.26, 1.0], [0.80, 62], dMetas.flywheel);
                 }
             } else if (fwS === 'Carbono Multi-Disco') {
                 const coverM = this.matSpinX(r.cx + r.thick * 0.42, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.84, r.thick * 0.42, r.r * 0.84);
-                this.drawItem(this.meshes.cyl, coverM, [0.78, 0.60, 0.24, 1.0], [0.80, 64], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', coverM, [0.78, 0.60, 0.24, 1.0], [0.80, 64], dMetas.flywheel);
             }
             const hexNutM = this.matSpinX(r.cx + r.thick * 0.56, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.18, r.thick * 0.42, r.r * 0.18);
-            this.drawItem(this.meshes.hex, hexNutM, [0.84, 0.87, 0.92, 1.0], [0.84, 66], viewProj);
+            this.drawDynamicItem(this.meshes.hex, 'hex', hexNutM, [0.84, 0.87, 0.92, 1.0], [0.84, 66], dMetas.flywheel);
             const faceM = this.matSpinX(r.cx + r.thick * 0.32, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.78, r.thick * 0.55, r.r * 0.78);
-            this.drawItem(this.meshes.cyl, faceM, r.colorHub, [0.72, 60], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', faceM, r.colorHub, [0.72, 60], dMetas.flywheel);
             const bossM = this.matSpinX(r.cx + r.thick * 0.60, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.26, r.thick * 0.35, r.r * 0.26);
-            this.drawItem(this.meshes.cyl, bossM, r.colorRim, [0.75, 62], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', bossM, r.colorRim, [0.75, 62], dMetas.flywheel);
             const notchM = this.matTRS(r.cx + r.thick * 0.58, r.cy + Math.cos(ang) * (r.r * 0.48), r.cz + Math.sin(ang) * (r.r * 0.48), ang, 0, 0, 0.032, r.r * 0.56, 0.055);
-            this.drawItem(this.meshes.box, notchM, [0.92, 0.34, 0.24, 1.0], [0.6, 48], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', notchM, [0.92, 0.34, 0.24, 1.0], [0.6, 48], dMetas.flywheel);
         } else if (r.type === 'impeller') {
             const noseM = this.matSpinX(r.cx - 0.02, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.26, 0.08, r.r * 0.26);
-            this.drawItem(this.meshes.cone, noseM, r.colorHub, [0.78, 64], viewProj);
+            this.drawDynamicItem(this.meshes.cone, 'cone', noseM, r.colorHub, [0.78, 64], dMetas.turbo);
             const wheelM = this.matSpinX(r.cx - 0.01, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, 0.075, r.r);
-            this.drawItem(this.meshes.impeller, wheelM, r.colorBlade, [0.86, 74], viewProj);
+            this.drawDynamicItem(this.meshes.impeller, 'impeller', wheelM, r.colorBlade, [0.86, 74], dMetas.turbo);
         } else if (r.type === 'clutchAssembly') {
             const cs = r.clutchStyle || 'Monodisco Orgânica';
             const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.32, 0.18, r.r * 0.32);
-            this.drawItem(this.meshes.cyl, hubM, [0.76, 0.80, 0.86, 1.0], [0.78, 62], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, [0.76, 0.80, 0.86, 1.0], [0.78, 62], dMetas.gearbox);
             if (cs === 'Conversor de Binário') {
                 const convM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, Math.PI * 0.5, 0, r.r * 0.86, r.r * 0.86, r.r * 0.86);
-                this.drawItem(this.meshes.torus, convM, [0.28, 0.38, 0.52, 1.0], [0.68, 54], viewProj);
+                this.drawDynamicItem(this.meshes.torus, 'torus', convM, [0.28, 0.38, 0.52, 1.0], [0.68, 54], dMetas.gearbox);
                 for (let k = 0; k < 6; k++) {
                     const ka = ang + (k * Math.PI * 2) / 6;
                     const vaneM = this.matTRS(r.cx, r.cy + Math.cos(ka) * (r.r * 0.48), r.cz + Math.sin(ka) * (r.r * 0.48), ka, 0, 0, 0.08, r.r * 0.34, 0.025);
-                    this.drawItem(this.meshes.box, vaneM, [0.78, 0.58, 0.24, 1.0], [0.72, 56], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', vaneM, [0.78, 0.58, 0.24, 1.0], [0.72, 56], dMetas.gearbox);
                 }
             } else if (cs === 'Cerâmica Racing') {
                 const cRim = this.matSpinX(r.cx - 0.04, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.94, 0.036, r.r * 0.94);
-                this.drawItem(this.meshes.cyl, cRim, [0.74, 0.22, 0.22, 1.0], [0.70, 56], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', cRim, [0.74, 0.22, 0.22, 1.0], [0.70, 56], dMetas.gearbox);
                 for (let k = 0; k < 6; k++) {
                     const ka = ang + (k * Math.PI * 2) / 6;
                     const padM = this.matTRS(r.cx + 0.02, r.cy + Math.cos(ka) * (r.r * 0.58), r.cz + Math.sin(ka) * (r.r * 0.58), ka, 0, 0, 0.045, r.r * 0.38, 0.095);
-                    this.drawItem(this.meshes.bevelBox, padM, [0.82, 0.50, 0.20, 1.0], [0.76, 60], viewProj);
+                    this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', padM, [0.82, 0.50, 0.20, 1.0], [0.76, 60], dMetas.gearbox);
                 }
             } else if (cs === 'Duplo Disco Aço') {
                 for (const dOff of [-0.045, 0.045]) {
                     const discM = this.matSpinX(r.cx + dOff, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.88, 0.030, r.r * 0.88);
-                    this.drawItem(this.meshes.cyl, discM, [0.48, 0.53, 0.60, 1.0], [0.64, 48], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, [0.48, 0.53, 0.60, 1.0], [0.64, 48], dMetas.gearbox);
                 }
                 const midM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.94, 0.024, r.r * 0.94);
-                this.drawItem(this.meshes.cyl, midM, [0.78, 0.82, 0.88, 1.0], [0.80, 66], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', midM, [0.78, 0.82, 0.88, 1.0], [0.80, 66], dMetas.gearbox);
             } else if (cs === 'Carbono Multi-Disco') {
                 for (const dOff of [-0.055, 0.0, 0.055]) {
                     const cDiscM = this.matSpinX(r.cx + dOff, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.82, 0.022, r.r * 0.82);
-                    this.drawItem(this.meshes.cyl, cDiscM, [0.14, 0.16, 0.20, 1.0], [0.30, 20], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', cDiscM, [0.14, 0.16, 0.20, 1.0], [0.30, 20], dMetas.gearbox);
                 }
                 for (let k = 0; k < 6; k++) {
                     const ka = ang + (k * Math.PI * 2) / 6;
                     const postM = this.matTRS(r.cx + 0.01, r.cy + Math.cos(ka) * (r.r * 0.86), r.cz + Math.sin(ka) * (r.r * 0.86), ka, 0, 0, 0.15, 0.05, 0.06);
-                    this.drawItem(this.meshes.bevelBox, postM, [0.84, 0.64, 0.24, 1.0], [0.82, 64], viewProj);
+                    this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', postM, [0.84, 0.64, 0.24, 1.0], [0.82, 64], dMetas.gearbox);
                 }
             } else {
                 // Monodisco Orgânica
                 const orgM = this.matSpinX(r.cx - 0.02, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.90, 0.036, r.r * 0.90);
-                this.drawItem(this.meshes.cyl, orgM, [0.24, 0.22, 0.20, 1.0], [0.24, 16], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', orgM, [0.24, 0.22, 0.20, 1.0], [0.24, 16], dMetas.gearbox);
                 const covM = this.matSpinX(r.cx + 0.04, r.cy, r.cz, ang, 0, 0, -Math.PI * 0.5, r.r * 0.92, 0.09, r.r * 0.92);
-                this.drawItem(this.meshes.cone, covM, [0.64, 0.68, 0.74, 1.0], [0.66, 52], viewProj);
+                this.drawDynamicItem(this.meshes.cone, 'cone', covM, [0.64, 0.68, 0.74, 1.0], [0.66, 52], dMetas.gearbox);
             }
         } else if (r.type === 'gearboxGear') {
             const gDelta = this.crankAngle - (r.lastGearCrank !== undefined ? r.lastGearCrank : this.crankAngle);
@@ -3678,19 +3923,19 @@ renderGL() {
             const gStep = gDelta >= 0 ? gDelta : 0;
             r.gearAngle = ((r.gearAngle || 0) + Math.max(-0.11, Math.min(0.11, gStep * (r.speedMult || 1)))) % (Math.PI * 2);
             const gearM = this.matSpinX(r.cx, r.cy, r.cz, r.gearAngle, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
-            this.drawItem(this.meshes.gear, gearM, r.colorRim, [0.74, 58], viewProj);
+            this.drawDynamicItem(this.meshes.gear, 'gear', gearM, r.colorRim, [0.74, 58], dMetas.gearbox);
         } else if (r.type === 'coolingFan') {
             const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.26, 0.045, r.r * 0.26);
-            this.drawItem(this.meshes.cyl, hubM, r.colorHub, [0.78, 62], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, r.colorHub, [0.78, 62], dMetas.intercooler);
             const wheelM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, 0.068, r.r);
-            this.drawItem(this.meshes.impeller, wheelM, r.colorBlade, [0.82, 66], viewProj);
+            this.drawDynamicItem(this.meshes.impeller, 'impeller', wheelM, r.colorBlade, [0.82, 66], dMetas.intercooler);
         } else if (r.type === 'driveshaft') {
             const yokeM = this.matTRS(r.cx, r.cy, r.cz, ang, 0, 0, 0.09, r.r * 1.45, r.r * 1.45);
-            this.drawItem(this.meshes.bevelBox, yokeM, r.colorHub, [0.72, 56], viewProj);
+            this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', yokeM, r.colorHub, [0.72, 56], dMetas.gearbox);
             const shaftM = this.matSpinX(r.cx + 0.24, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.54, 0.52, r.r * 0.54);
-            this.drawItem(this.meshes.cyl, shaftM, r.colorRim, [0.80, 66], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', shaftM, r.colorRim, [0.80, 66], dMetas.gearbox);
             const stripeM = this.matTRS(r.cx + 0.26, r.cy + Math.cos(ang) * (r.r * 0.55), r.cz + Math.sin(ang) * (r.r * 0.55), ang, 0, 0, 0.36, 0.022, 0.022);
-            this.drawItem(this.meshes.box, stripeM, [0.92, 0.34, 0.24, 1.0], [0.5, 36], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', stripeM, [0.92, 0.34, 0.24, 1.0], [0.5, 36], dMetas.gearbox);
         }
     }
 
@@ -3704,47 +3949,47 @@ renderGL() {
             for (const discSide of [-1, 1]) {
                 const dz = er.cz + discSide * er.lenCore * 0.36;
                 const discM = this.matTRS(er.cx, er.cy, dz, Math.PI * 0.5, 0, ang, er.rRotor, er.lenCore * 0.18, er.rRotor);
-                this.drawItem(this.meshes.cyl, discM, [0.36, 0.40, 0.48, 1.0], [0.68, 52], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, [0.36, 0.40, 0.48, 1.0], [0.68, 52], dMetas.hybridMotor);
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
                     const mr = er.rRotor * 0.72;
                     const magM = this.matTRS(er.cx + Math.cos(pa) * mr, er.cy + Math.sin(pa) * mr, dz - discSide * er.lenCore * 0.06, 0, 0, pa, er.rRotor * 0.32, Math.min(0.10 * s, (er.rRotor * 1.4) / nP), 0.032 * s);
-                    this.drawItem(this.meshes.box, magM, [0.84, 0.88, 0.94, 1.0], [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', magM, [0.84, 0.88, 0.94, 1.0], [0.84, 68], dMetas.hybridMotor);
                 }
             }
         } else if (er.isAxial) {
             for (const discSide of [-1, 1]) {
                 const dx = er.cx + discSide * er.lenCore * 0.36;
                 const discM = this.matSpinX(dx, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor, er.lenCore * 0.18, er.rRotor);
-                this.drawItem(this.meshes.cyl, discM, [0.36, 0.40, 0.48, 1.0], [0.68, 52], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, [0.36, 0.40, 0.48, 1.0], [0.68, 52], dMetas.hybridMotor);
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
                     const mr = er.rRotor * 0.72;
                     const magM = this.matTRS(dx - discSide * er.lenCore * 0.06, er.cy + Math.cos(pa) * mr, er.cz + Math.sin(pa) * mr, pa, 0, 0, 0.032 * s, er.rRotor * 0.32, Math.min(0.10 * s, (er.rRotor * 1.4) / nP));
-                    this.drawItem(this.meshes.box, magM, [0.84, 0.88, 0.94, 1.0], [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', magM, [0.84, 0.88, 0.94, 1.0], [0.84, 68], dMetas.hybridMotor);
                 }
             }
         } else {
             const rCore = er.rotorMode === 'n52' ? er.rRotor * 0.80 : (er.rotorMode === 'eesm' ? er.rRotor * 0.78 : er.rRotor * 0.88);
             const coreM = this.matSpinX(er.cx, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, rCore, er.lenCore * 0.96, rCore);
-            this.drawItem(this.meshes.cyl, coreM, [0.36, 0.40, 0.48, 1.0], [0.64, 50], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', coreM, [0.36, 0.40, 0.48, 1.0], [0.64, 50], dMetas.hybridMotor);
             if (er.rotorMode === 'cage') {
                 for (const eS of [-1, 1]) {
                     const endRM = this.matSpinX(er.cx + eS * er.lenCore * 0.48, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor * 0.96, 0.032 * s, er.rRotor * 0.96);
-                    this.drawItem(this.meshes.cyl, endRM, [0.88, 0.48, 0.20, 1.0], [0.86, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', endRM, [0.88, 0.48, 0.20, 1.0], [0.86, 68], dMetas.hybridMotor);
                 }
                 for (let b = 0; b < 12; b += evPStep) {
                     const ba = ang + (b * Math.PI * 2) / 12;
                     const br = er.rRotor * 0.90;
                     const barM = this.matTRS(er.cx, er.cy + Math.cos(ba) * br, er.cz + Math.sin(ba) * br, ba, 0, 0, er.lenCore * 0.98, 0.025 * s, 0.022 * s);
-                    this.drawItem(this.meshes.box, barM, [0.88, 0.48, 0.20, 1.0], [0.86, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', barM, [0.88, 0.48, 0.20, 1.0], [0.86, 68], dMetas.hybridMotor);
                 }
             } else if (er.rotorMode === 'eesm') {
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
                     const pr = er.rRotor * 0.86;
                     const poleM = this.matTRS(er.cx, er.cy + Math.cos(pa) * pr, er.cz + Math.sin(pa) * pr, pa, 0, 0, er.lenCore * 0.84, er.rRotor * 0.24, Math.min(0.08 * s, (er.rRotor * 1.3) / nP));
-                    this.drawItem(this.meshes.bevelBox, poleM, [0.88, 0.48, 0.20, 1.0], [0.82, 62], viewProj);
+                    this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', poleM, [0.88, 0.48, 0.20, 1.0], [0.82, 62], dMetas.hybridMotor);
                 }
             } else {
                 for (let p = 0; p < nP; p += evPStep) {
@@ -3753,12 +3998,12 @@ renderGL() {
                     for (const vSign of [-1, 1]) {
                         const va = pa + vSign * 0.16;
                         const magM = this.matTRS(er.cx, er.cy + Math.cos(va) * mr, er.cz + Math.sin(va) * mr, va + vSign * 0.36, 0, 0, er.lenCore * 0.90, 0.070 * s, 0.022 * s);
-                        this.drawItem(this.meshes.box, magM, [0.84, 0.88, 0.94, 1.0], [0.86, 72], viewProj);
+                        this.drawDynamicItem(this.meshes.box, 'box', magM, [0.84, 0.88, 0.94, 1.0], [0.86, 72], dMetas.hybridMotor);
                     }
                 }
             }
             const markerM = this.matTRS(er.cx, er.cy + Math.cos(ang) * (er.rRotor * 0.28), er.cz + Math.sin(ang) * (er.rRotor * 0.28), ang, 0, 0, er.lenCore * 1.02, 0.028 * s, 0.028 * s);
-            this.drawItem(this.meshes.box, markerM, [0.92, 0.38, 0.24, 1.0], [0.70, 52], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', markerM, [0.92, 0.38, 0.24, 1.0], [0.70, 52], dMetas.hybridMotor);
         }
     }
 
@@ -3820,84 +4065,115 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    // Ambientes volumétricos na câmara de combustão (Admissão azul, Compressão vermelho, Expansão laranja, Exaustão preto)
+    // Ambientes volumétricos na câmara de combustão (no Fine Tuner: explosões reais de combustão em vez de esferas coloridas)
     if (engineActive) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         const isDieselGlow = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
+        const isFineTunerCombustion = appState.isFineTunerEnabled() || this.assemblyAnimActive;
+        const expOff = this.getExplodeScale();
+        const cylExpY = dMetas.piston.explode ? dMetas.piston.explode[1] * expOff : 0;
 
-        for (const c of this.dynamicCyls) {
-            const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
-            const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
-            const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
-            const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
-            const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
-            const crownTop = uPis + c.pistonH * 0.47 + 0.02;
-            const chamberH = Math.max(0.045, deckTop - crownTop);
-            const chamberMid = (deckTop + crownTop) * 0.5;
-            // Esfera volumétrica suave (sem arestas/anéis horizontais) confinada ao espaço acima do pistão
-            const volM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.80, chamberH * 0.90, c.cylR * 0.80);
+        if (!isFineTunerCombustion) {
+            for (const c of this.dynamicCyls) {
+                const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
+                const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
+                const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
+                const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
+                const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
+                const crownTop = uPis + c.pistonH * 0.47 + 0.02;
+                const chamberH = Math.max(0.045, deckTop - crownTop);
+                const chamberMid = (deckTop + crownTop) * 0.5;
+                const volM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.80, chamberH * 0.90, c.cylR * 0.80);
 
-            if (st.phase === 'exh') {
-                const aExh = (this.cutaway ? 0.72 : 0.56) * (0.58 + 0.42 * st.intensity);
-                this.drawItem(this.meshes.sphere, volM, [0.018, 0.020, 0.026, aExh], [1.0, -1.0], viewProj);
-                // Bolinhas pretas em sentido ascendente (coroa do pistão -> cabeça/escape), inverso da admissão
-                const latY = -sinA, latZ = cosA;
-                const exhCnt = lowPerf < 0.5 ? 4 : 2;
-                const bAlpha = Math.min(0.95, (this.cutaway ? 0.90 : 0.72) * (0.60 + 0.40 * st.intensity));
-                for (let k = 0; k < exhCnt; k++) {
-                    const kProg = (st.progress * 1.25 + k / exhCnt) % 1.0;
-                    const kd = crownTop + 0.02 + Math.max(0.02, chamberH - 0.04) * kProg;
-                    const angE = -this.crankAngle * 6.0 + k * ((Math.PI * 2) / exhCnt) + c.x * 2.1;
-                    const rE = c.cylR * (0.24 + 0.14 * Math.sin(kProg * Math.PI));
-                    const bSize = c.cylR * (0.14 + 0.05 * (1.0 - kProg));
-                    const mE = this.matTRS(
-                        c.x + Math.cos(angE) * rE,
-                        kd * cosA + Math.sin(angE) * rE * latY,
-                        c.zOff + kd * sinA + Math.sin(angE) * rE * latZ,
-                        0, 0, 0,
-                        bSize, bSize, bSize
-                    );
-                    this.drawItem(this.meshes.sphere, mE, [0.008, 0.010, 0.014, bAlpha], [1.0, -1.0], viewProj);
+                if (st.phase === 'exh') {
+                    const aExh = (cutShow ? 0.72 : 0.56) * (0.58 + 0.42 * st.intensity);
+                    this.drawItem(this.meshes.sphere, volM, [0.018, 0.020, 0.026, aExh], [1.0, -1.0], viewProj);
+                    const latY = -sinA, latZ = cosA;
+                    const exhCnt = lowPerf < 0.5 ? 4 : 2;
+                    const bAlpha = Math.min(0.95, (cutShow ? 0.90 : 0.72) * (0.60 + 0.40 * st.intensity));
+                    for (let k = 0; k < exhCnt; k++) {
+                        const kProg = (st.progress * 1.25 + k / exhCnt) % 1.0;
+                        const kd = crownTop + 0.02 + Math.max(0.02, chamberH - 0.04) * kProg;
+                        const angE = -this.crankAngle * 6.0 + k * ((Math.PI * 2) / exhCnt) + c.x * 2.1;
+                        const rE = c.cylR * (0.24 + 0.14 * Math.sin(kProg * Math.PI));
+                        const bSize = c.cylR * (0.14 + 0.05 * (1.0 - kProg));
+                        const mE = this.matTRS(
+                            c.x + Math.cos(angE) * rE,
+                            kd * cosA + Math.sin(angE) * rE * latY + cylExpY,
+                            c.zOff + kd * sinA + Math.sin(angE) * rE * latZ,
+                            0, 0, 0,
+                            bSize, bSize, bSize
+                        );
+                        this.drawItem(this.meshes.sphere, mE, [0.008, 0.010, 0.014, bAlpha], [1.0, -1.0], viewProj);
+                    }
+                } else if (st.phase === 'int') {
+                    const aInt = (cutShow ? 0.46 : 0.32) * (0.50 + 0.50 * st.intensity);
+                    this.drawItem(this.meshes.sphere, volM, [0.06, 0.46, 0.98, aInt], [1.08, -1.0], viewProj);
+                } else if (st.phase === 'comp') {
+                    const aComp = (cutShow ? 0.54 : 0.36) * (0.30 + 0.70 * st.progress);
+                    this.drawItem(this.meshes.sphere, volM, [0.94, 0.14, 0.10, aComp], [1.12 + 0.35 * st.progress, -1.0], viewProj);
+                } else {
+                    const aExp = cutShow ? Math.min(0.92, 0.52 + 0.40 * st.intensity) : (0.58 * st.intensity);
+                    const gBoost = cutShow ? (1.48 + 0.45 * st.intensity) : 1.15;
+                    const expCol: Color4 = isDieselGlow
+                        ? [1.0, 0.56 + 0.22 * st.intensity, 0.12, aExp]
+                        : [1.0, 0.50 + 0.38 * st.intensity, 0.10 + 0.34 * st.intensity, aExp];
+                    this.drawItem(this.meshes.sphere, volM, expCol, [gBoost, -1.0], viewProj);
                 }
-            } else if (st.phase === 'int') {
-                const aInt = (this.cutaway ? 0.46 : 0.32) * (0.50 + 0.50 * st.intensity);
-                this.drawItem(this.meshes.sphere, volM, [0.06, 0.46, 0.98, aInt], [1.08, -1.0], viewProj);
-            } else if (st.phase === 'comp') {
-                const aComp = (this.cutaway ? 0.54 : 0.36) * (0.30 + 0.70 * st.progress);
-                this.drawItem(this.meshes.sphere, volM, [0.94, 0.14, 0.10, aComp], [1.12 + 0.35 * st.progress, -1.0], viewProj);
-            } else {
-                const aExp = this.cutaway ? Math.min(0.92, 0.52 + 0.40 * st.intensity) : (0.58 * st.intensity);
-                const gBoost = this.cutaway ? (1.48 + 0.45 * st.intensity) : 1.15;
-                const expCol: Color4 = isDieselGlow
-                    ? [1.0, 0.56 + 0.22 * st.intensity, 0.12, aExp]
-                    : [1.0, 0.50 + 0.38 * st.intensity, 0.10 + 0.34 * st.intensity, aExp];
-                this.drawItem(this.meshes.sphere, volM, expCol, [gBoost, -1.0], viewProj);
+            }
+
+            for (const w of this.dynamicWankel) {
+                const r = w.rotorR;
+                const wLen = w.rotorW * 0.84;
+                const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
+                const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
+                this.drawItem(this.meshes.sphere, intM, [0.08, 0.46, 0.98, cutShow ? 0.42 : 0.26], [1.05, -1.0], viewProj);
+                const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
+                this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, cutShow ? 0.46 : 0.28], [1.12, -1.0], viewProj);
+                const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
+                this.drawItem(this.meshes.sphere, exhM, [0.018, 0.020, 0.026, cutShow ? 0.74 : 0.55], [1.0, -1.0], viewProj);
+                if (wSt.phase === 'exp') {
+                    const sweepY = (0.18 - 0.72 * wSt.progress) * r;
+                    const expM = this.matTRS(w.x, sweepY, 0.72 * r, -0.25 * wSt.progress, 0, 0, wLen, 0.34 * r * (0.7 + 0.4 * wSt.progress), 0.18 * r);
+                    this.drawItem(this.meshes.sphere, expM, [1.0, 0.52 + 0.34 * wSt.intensity, 0.12 + 0.28 * wSt.intensity, cutShow ? 0.78 * wSt.intensity : 0.55 * wSt.intensity], [cutShow ? 1.55 : 1.15, -1.0], viewProj);
+                }
+            }
+        } else {
+            // Sombra subtil de fumo de exaustão real em Fine Tuner (sem blobs azuis/vermelhos)
+            for (const c of this.dynamicCyls) {
+                const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
+                if (st.phase !== 'exh' || st.progress < 0.22) continue;
+                const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
+                const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
+                const latY = -sinA, latZ = cosA;
+                const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
+                const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
+                const crownTop = uPis + c.pistonH * 0.47 + 0.02;
+                const chamberH = Math.max(0.045, deckTop - crownTop);
+                const smokeCnt = lowPerf < 0.5 ? 4 : 2;
+                const smokeAlpha = Math.max(0, (1.0 - st.progress) * 0.42);
+                for (let k = 0; k < smokeCnt; k++) {
+                    const kProg = (st.progress * 1.4 + k / smokeCnt) % 1.0;
+                    const kd = crownTop + 0.03 + Math.max(0.02, chamberH - 0.05) * kProg;
+                    const angS = -this.crankAngle * 6.5 + k * 1.57 + c.x * 2.1;
+                    const rS = c.cylR * (0.20 + 0.22 * Math.sin(kProg * Math.PI));
+                    const bSz = c.cylR * (0.16 + 0.08 * kProg);
+                    const mS = this.matTRS(
+                        c.x + Math.cos(angS) * rS,
+                        kd * cosA + Math.sin(angS) * rS * latY + cylExpY,
+                        c.zOff + kd * sinA + Math.sin(angS) * rS * latZ,
+                        0, 0, 0, bSz, bSz, bSz
+                    );
+                    this.drawItem(this.meshes.sphere, mS, [0.04, 0.04, 0.05, smokeAlpha], [1.0, -1.0], viewProj);
+                }
             }
         }
 
-        for (const w of this.dynamicWankel) {
-            const r = w.rotorR;
-            const wLen = w.rotorW * 0.84;
-            const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
-            // Zonas de ambiente Wankel: Admissão (azul), Compressão (vermelho), Exaustão (preto)
-            const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
-            this.drawItem(this.meshes.sphere, intM, [0.08, 0.46, 0.98, this.cutaway ? 0.42 : 0.26], [1.05, -1.0], viewProj);
-            const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
-            this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, this.cutaway ? 0.46 : 0.28], [1.12, -1.0], viewProj);
-            const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
-            this.drawItem(this.meshes.sphere, exhM, [0.018, 0.020, 0.026, this.cutaway ? 0.74 : 0.55], [1.0, -1.0], viewProj);
-            if (wSt.phase === 'exp') {
-                const sweepY = (0.18 - 0.72 * wSt.progress) * r;
-                const expM = this.matTRS(w.x, sweepY, 0.72 * r, -0.25 * wSt.progress, 0, 0, wLen, 0.34 * r * (0.7 + 0.4 * wSt.progress), 0.18 * r);
-                this.drawItem(this.meshes.sphere, expM, [1.0, 0.52 + 0.34 * wSt.intensity, 0.12 + 0.28 * wSt.intensity, this.cutaway ? 0.78 * wSt.intensity : 0.55 * wSt.intensity], [this.cutaway ? 1.55 : 1.15, -1.0], viewProj);
-            }
-        }
-
-        // Passo aditivo emissivo: ciclo animado de admissão, compressão e combustão sem anéis nas camisas
+        // Passo aditivo emissivo: explosões intensas de combustão em Fine Tuner ou ciclo completo normal
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-        const cutBoost = this.cutaway ? 1.50 : 1.0;
+        const cutBoost = cutShow ? 1.50 : 1.0;
 
         for (const c of this.dynamicCyls) {
             const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
@@ -3911,75 +4187,92 @@ renderGL() {
 
             if (st.phase === 'exp') {
                 const cool = st.progress;
+                const fireGain = isFineTunerCombustion ? 1.32 : 1.0;
                 const flameR = cool < 0.65 ? 1.0 : Math.max(0.76, 1.0 - (cool - 0.65) * 0.65);
                 const flameG = cool < 0.20
-                    ? 0.94 - cool * 1.15
-                    : (cool < 0.68 ? 0.71 - (cool - 0.20) * 0.68 : Math.max(0.18, 0.38 - (cool - 0.68) * 0.62));
-                const flameB = cool < 0.22
-                    ? Math.max(0.18, 0.74 - cool * 2.5)
-                    : Math.max(0.03, 0.18 - (cool - 0.22) * 0.20);
-                const turb = 0.88 + 0.12 * Math.sin(this.crankAngle * 14.0 + c.x * 5.0);
+                    ? 0.96 - cool * 1.05
+                    : (cool < 0.68 ? 0.74 - (cool - 0.20) * 0.72 : Math.max(0.18, 0.39 - (cool - 0.68) * 0.62));
+                const flameB = cool < 0.24
+                    ? Math.max(0.18, 0.86 - cool * 2.8)
+                    : Math.max(0.02, 0.18 - (cool - 0.24) * 0.22);
+                const turb = 0.88 + 0.14 * Math.sin(this.crankAngle * 16.0 + c.x * 5.0);
 
-                // 1. Bola de fogo expansiva entre a cabeça e a coroa do pistão (suave, sem arestas de anel)
-                const coreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.86, c.cylR * 0.72);
+                // 1. Bola de fogo expansiva entre a cabeça e a coroa do pistão
+                const coreRScale = isFineTunerCombustion ? (0.86 * (0.72 + 0.32 * Math.sin(Math.min(1, cool * 2.4) * Math.PI * 0.5))) : 0.72;
+                const coreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * coreRScale, chamberH * (isFineTunerCombustion ? 0.96 : 0.86), c.cylR * coreRScale);
                 const coreCol: Color4 = isDieselGlow
-                    ? [flameR, Math.min(0.76, flameG * 0.92), Math.min(0.24, flameB), Math.min(0.92, 0.58 * st.intensity * cutBoost * turb)]
-                    : [flameR, flameG, flameB, Math.min(0.95, 0.62 * st.intensity * cutBoost * turb)];
-                this.drawItem(this.meshes.sphere, coreM, coreCol, [this.cutaway ? 1.75 : 1.18, -1.0], viewProj);
+                    ? [flameR, Math.min(0.84, flameG * 0.94), Math.min(0.32, flameB), Math.min(0.98, 0.66 * st.intensity * cutBoost * fireGain * turb)]
+                    : [flameR, flameG, flameB, Math.min(0.98, 0.70 * st.intensity * cutBoost * fireGain * turb)];
+                this.drawItem(this.meshes.sphere, coreM, coreCol, [cutShow ? 1.88 : 1.30, -1.0], viewProj);
 
-                // 2. Cone de chama descendente animado da vela até à coroa do pistão
-                const coneProg = Math.min(1.0, cool * 2.8);
-                const coneH = Math.max(0.04, chamberH * (0.40 + 0.60 * coneProg));
+                // 2. Jato/cone de chama descendente da vela/injetor sobre a coroa do pistão
+                const coneProg = Math.min(1.0, cool * 3.1);
+                const coneH = Math.max(0.04, chamberH * (0.45 + 0.55 * coneProg));
                 const coneMid = deckTop - coneH * 0.5;
-                const coneRad = c.cylR * (0.42 + 0.34 * coneProg) * (0.94 + 0.06 * turb);
-                const coneM = this.matTRS(c.x, coneMid * cosA, c.zOff + coneMid * sinA, c.angle + Math.PI, 0, 0, coneRad, coneH, coneRad);
-                this.drawItem(this.meshes.cone, coneM, [flameR, Math.min(1.0, flameG + 0.16), Math.min(1.0, flameB + 0.20), Math.min(0.94, 0.66 * st.intensity * cutBoost)], [this.cutaway ? 1.84 : 1.28, -1.0], viewProj);
+                const coneRad = c.cylR * (0.46 + 0.38 * coneProg) * (0.94 + 0.08 * turb);
+                const coneM = this.matTRS(c.x, coneMid * cosA + cylExpY, c.zOff + coneMid * sinA, c.angle + Math.PI, 0, 0, coneRad, coneH, coneRad);
+                this.drawItem(this.meshes.cone, coneM, [flameR, Math.min(1.0, flameG + 0.20), Math.min(1.0, flameB + 0.25), Math.min(0.98, 0.74 * st.intensity * cutBoost * fireGain)], [cutShow ? 1.94 : 1.38, -1.0], viewProj);
 
-                // 3. Faísca inicial + onda de choque esférica radial (0 -> 0.24 rad)
-                if (st.cycAng < 0.24) {
-                    const shockProg = st.cycAng / 0.24;
+                // 3. Flash da vela & frente de onda radial de explosão
+                const shockSpan = isFineTunerCombustion ? 0.42 : 0.24;
+                if (st.cycAng < shockSpan) {
+                    const shockProg = st.cycAng / shockSpan;
                     const spAlpha = 1.0 - shockProg;
                     const spD = deckTop - 0.022;
-                    const spR = c.cylR * (0.20 + 0.24 * spAlpha);
-                    const sparkM = this.matTRS(c.x, spD * cosA, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
+                    const spR = c.cylR * (0.24 + 0.34 * spAlpha);
+                    const sparkM = this.matTRS(c.x, spD * cosA + cylExpY, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
                     const sparkCol: Color4 = isDieselGlow
-                        ? [1.0, 0.88, 0.42, 0.96 * spAlpha]
-                        : [0.72, 0.94, 1.0, 0.98 * spAlpha];
+                        ? [1.0, 0.90, 0.48, 0.98 * spAlpha]
+                        : [0.85, 0.96, 1.0, 0.98 * spAlpha];
                     this.drawItem(this.meshes.sphere, sparkM, sparkCol, [2.0, -1.0], viewProj);
 
-                    const waveR = c.cylR * (0.22 + 0.62 * shockProg);
-                    const waveM = this.matTRS(c.x, spD * cosA, c.zOff + spD * sinA, c.angle, 0, 0, waveR, Math.max(0.03, chamberH * 0.55), waveR);
-                    this.drawItem(this.meshes.sphere, waveM, [1.0, 0.84, 0.48, 0.56 * spAlpha * cutBoost], [1.85, -1.0], viewProj);
+                    const waveR = c.cylR * (0.24 + 0.70 * shockProg);
+                    const waveM = this.matTRS(c.x, spD * cosA + cylExpY, c.zOff + spD * sinA, c.angle, 0, 0, waveR, Math.max(0.03, chamberH * 0.62), waveR);
+                    this.drawItem(this.meshes.sphere, waveM, [1.0, 0.82, 0.38, Math.min(0.95, 0.72 * spAlpha * cutBoost)], [1.95, -1.0], viewProj);
                 }
 
-                // 4. Turbilhão animado: núcleos incandescentes em espiral descendente na câmara
+                // 4. Brasas / núcleos de explosão turbulentos dentro do cilindro
                 if (lowPerf < 0.5) {
                     const latY = -sinA, latZ = cosA;
-                    for (let k = 0; k < 5; k++) {
-                        const kf = k / 5.0;
-                        const swirlAng = this.crankAngle * 8.5 + k * 1.2566 + c.x * 2.9;
-                        const kProg = (cool * 1.15 + kf * 0.55) % 1.0;
-                        const kd = deckTop - 0.025 - Math.max(0.02, chamberH - 0.045) * kProg;
-                        const krOff = c.cylR * (0.22 + 0.36 * Math.sin(kProg * Math.PI));
+                    const kCnt = isFineTunerCombustion ? 8 : 5;
+                    for (let k = 0; k < kCnt; k++) {
+                        const kf = k / kCnt;
+                        const swirlAng = this.crankAngle * 9.5 + k * (Math.PI * 2 / kCnt) + c.x * 2.9;
+                        const kProg = (cool * 1.25 + kf * 0.62) % 1.0;
+                        const kd = deckTop - 0.022 - Math.max(0.02, chamberH - 0.04) * kProg;
+                        const krOff = c.cylR * (0.20 + 0.46 * Math.sin(kProg * Math.PI));
                         const kx = c.x + Math.cos(swirlAng) * krOff;
                         const kRadOff = Math.sin(swirlAng) * krOff;
-                        const ky = kd * cosA + kRadOff * latY;
+                        const ky = kd * cosA + kRadOff * latY + cylExpY;
                         const kz = c.zOff + kd * sinA + kRadOff * latZ;
-                        const kSize = c.cylR * (0.14 + 0.12 * st.intensity) * (1.0 - 0.35 * kProg);
+                        const kSize = c.cylR * ((isFineTunerCombustion ? 0.16 : 0.14) + 0.12 * st.intensity) * (1.0 - 0.32 * kProg);
                         const km = this.matTRS(kx, ky, kz, 0, 0, 0, kSize, kSize, kSize);
                         this.drawItem(
                             this.meshes.sphere,
                             km,
-                            [flameR, Math.min(1.0, flameG + 0.22), Math.min(1.0, flameB + 0.24), Math.min(0.95, 0.74 * st.intensity * cutBoost)],
-                            [this.cutaway ? 1.85 : 1.30, -1.0],
+                            [flameR, Math.min(1.0, flameG + 0.24), Math.min(1.0, flameB + 0.26), Math.min(0.98, 0.80 * st.intensity * cutBoost)],
+                            [cutShow ? 1.92 : 1.38, -1.0],
                             viewProj
                         );
                     }
                 }
-            } else if (st.phase === 'int') {
-                // Fluxo animado azul de admissão a descer para a câmara
-                const intCoreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.68, chamberH * 0.80, c.cylR * 0.68);
-                this.drawItem(this.meshes.sphere, intCoreM, [0.16, 0.64, 1.0, (this.cutaway ? 0.32 : 0.18) * st.intensity], [1.22, -1.0], viewProj);
+            } else if (isFineTunerCombustion && st.phase === 'comp' && st.progress > 0.84) {
+                // Ignição elétrica pré-PMS na vela pouco antes da detonação
+                const pre = (st.progress - 0.84) / 0.16;
+                const spD = deckTop - 0.02;
+                const spR = c.cylR * (0.14 + 0.20 * pre);
+                const spM = this.matTRS(c.x, spD * cosA + cylExpY, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
+                this.drawItem(this.meshes.sphere, spM, [0.76, 0.95, 1.0, 0.92 * pre], [2.0, -1.0], viewProj);
+            } else if (isFineTunerCombustion && st.phase === 'exh' && st.progress < 0.28) {
+                // Cauda incandescente residual na abertura da válvula de escape
+                const tail = 1.0 - st.progress / 0.28;
+                const tailH = chamberH * 0.65;
+                const tailM = this.matTRS(c.x, (deckTop - tailH * 0.45) * cosA + cylExpY, c.zOff + (deckTop - tailH * 0.45) * sinA, c.angle, 0, 0, c.cylR * 0.56, tailH, c.cylR * 0.56);
+                this.drawItem(this.meshes.cone, tailM, [1.0, 0.44, 0.10, 0.52 * tail * cutBoost], [1.45, -1.0], viewProj);
+            } else if (!isFineTunerCombustion && st.phase === 'int') {
+                // Fluxo animado azul de admissão (apenas vista didática normal)
+                const intCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.68, chamberH * 0.80, c.cylR * 0.68);
+                this.drawItem(this.meshes.sphere, intCoreM, [0.16, 0.64, 1.0, (cutShow ? 0.32 : 0.18) * st.intensity], [1.22, -1.0], viewProj);
                 if (lowPerf < 0.5) {
                     const latY = -sinA, latZ = cosA;
                     for (let k = 0; k < 3; k++) {
@@ -3987,13 +4280,13 @@ renderGL() {
                         const kd = deckTop - 0.02 - Math.max(0.02, chamberH - 0.04) * kProg;
                         const angI = this.crankAngle * 6.0 + k * 2.09;
                         const rI = c.cylR * 0.28;
-                        const mI = this.matTRS(c.x + Math.cos(angI) * rI, kd * cosA + Math.sin(angI) * rI * latY, c.zOff + kd * sinA + Math.sin(angI) * rI * latZ, 0, 0, 0, c.cylR * 0.13, c.cylR * 0.13, c.cylR * 0.13);
-                        this.drawItem(this.meshes.sphere, mI, [0.28, 0.76, 1.0, (this.cutaway ? 0.42 : 0.24) * st.intensity], [1.35, -1.0], viewProj);
+                        const mI = this.matTRS(c.x + Math.cos(angI) * rI, kd * cosA + Math.sin(angI) * rI * latY + cylExpY, c.zOff + kd * sinA + Math.sin(angI) * rI * latZ, 0, 0, 0, c.cylR * 0.13, c.cylR * 0.13, c.cylR * 0.13);
+                        this.drawItem(this.meshes.sphere, mI, [0.28, 0.76, 1.0, (cutShow ? 0.42 : 0.24) * st.intensity], [1.35, -1.0], viewProj);
                     }
                 }
-            } else if (st.phase === 'comp') {
-                const cmpCoreM = this.matTRS(c.x, chamberMid * cosA, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.82, c.cylR * 0.72);
-                this.drawItem(this.meshes.sphere, cmpCoreM, [1.0, 0.16, 0.10, (this.cutaway ? 0.46 : 0.24) * st.progress], [1.25 + 0.45 * st.progress, -1.0], viewProj);
+            } else if (!isFineTunerCombustion && st.phase === 'comp') {
+                const cmpCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.82, c.cylR * 0.72);
+                this.drawItem(this.meshes.sphere, cmpCoreM, [1.0, 0.16, 0.10, (cutShow ? 0.46 : 0.24) * st.progress], [1.25 + 0.45 * st.progress, -1.0], viewProj);
             }
         }
 
@@ -4001,27 +4294,29 @@ renderGL() {
             const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
             if (wSt.phase === 'exp') {
                 const sweepY = (0.16 - 0.68 * wSt.progress) * w.rotorR;
-                const turbW = 0.90 + 0.10 * Math.sin(this.crankAngle * 14.0 + w.x * 4.0);
-                const flashM = this.matTRS(w.x, sweepY, 0.76 * w.rotorR, -0.22 * wSt.progress, 0, 0, w.rotorW * 0.78, 0.26 * w.rotorR * (0.72 + 0.42 * wSt.progress) * turbW, 0.14 * w.rotorR);
+                const turbW = 0.90 + 0.12 * Math.sin(this.crankAngle * 14.0 + w.x * 4.0);
+                const wGain = isFineTunerCombustion ? 1.28 : 1.0;
+                const flashM = this.matTRS(w.x, sweepY, 0.76 * w.rotorR, -0.22 * wSt.progress, 0, 0, w.rotorW * 0.84, 0.28 * w.rotorR * (0.72 + 0.46 * wSt.progress) * turbW, 0.16 * w.rotorR);
                 const col: Color4 = isDieselGlow
-                    ? [1.0, 0.58, 0.16, Math.min(0.95, 0.76 * wSt.intensity * cutBoost)]
-                    : [1.0, 0.52 + 0.36 * wSt.intensity, 0.18 + 0.40 * wSt.intensity, Math.min(0.96, 0.80 * wSt.intensity * cutBoost)];
-                this.drawItem(this.meshes.sphere, flashM, col, [this.cutaway ? 1.70 : 1.20, -1.0], viewProj);
+                    ? [1.0, 0.62, 0.18, Math.min(0.98, 0.80 * wSt.intensity * cutBoost * wGain)]
+                    : [1.0, 0.56 + 0.38 * wSt.intensity, 0.22 + 0.42 * wSt.intensity, Math.min(0.98, 0.84 * wSt.intensity * cutBoost * wGain)];
+                this.drawItem(this.meshes.sphere, flashM, col, [cutShow ? 1.85 : 1.32, -1.0], viewProj);
                 if (lowPerf < 0.5) {
-                    for (let k = 0; k < 3; k++) {
-                        const kY = sweepY + (k - 1) * 0.13 * w.rotorR + Math.sin(this.crankAngle * 9.0 + k * 2.1) * 0.04 * w.rotorR;
+                    const wkCnt = isFineTunerCombustion ? 5 : 3;
+                    for (let k = 0; k < wkCnt; k++) {
+                        const kY = sweepY + (k - (wkCnt - 1) * 0.5) * 0.11 * w.rotorR + Math.sin(this.crankAngle * 9.0 + k * 2.1) * 0.04 * w.rotorR;
                         const kZ = (0.74 + Math.cos(this.crankAngle * 7.5 + k * 1.9) * 0.06) * w.rotorR;
-                        const kR = 0.075 * w.rotorR * (0.75 + 0.45 * wSt.intensity);
+                        const kR = 0.082 * w.rotorR * (0.75 + 0.45 * wSt.intensity);
                         const kM = this.matTRS(w.x, kY, kZ, 0, 0, 0, kR, kR, kR);
-                        this.drawItem(this.meshes.sphere, kM, [1.0, 0.76, 0.32, Math.min(0.95, 0.75 * wSt.intensity * cutBoost)], [1.80, -1.0], viewProj);
+                        this.drawItem(this.meshes.sphere, kM, [1.0, 0.78, 0.34, Math.min(0.98, 0.80 * wSt.intensity * cutBoost)], [1.90, -1.0], viewProj);
                     }
                 }
-                if (wSt.cycAng < 0.24) {
-                    const spA = 1.0 - wSt.cycAng / 0.24;
+                if (wSt.cycAng < (isFineTunerCombustion ? 0.38 : 0.24)) {
+                    const spA = 1.0 - wSt.cycAng / (isFineTunerCombustion ? 0.38 : 0.24);
                     for (const spY of [-0.20 * w.rotorR, 0.20 * w.rotorR]) {
-                        const spR = 0.08 * w.rotorR * (0.6 + 0.5 * spA);
+                        const spR = 0.095 * w.rotorR * (0.6 + 0.5 * spA);
                         const spM = this.matTRS(w.x, spY, 0.88 * w.rotorR, 0, 0, 0, spR, spR, spR);
-                        this.drawItem(this.meshes.sphere, spM, [0.72, 0.94, 1.0, 0.95 * spA], [2.0, -1.0], viewProj);
+                        this.drawItem(this.meshes.sphere, spM, [0.82, 0.96, 1.0, 0.98 * spA], [2.0, -1.0], viewProj);
                     }
                 }
             }
@@ -4048,8 +4343,8 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    const sleeveRev = this.getAssemblyReveal(0.22, 0.50);
-    if (this.cutaway) {
+    const sleeveRev = this.getAssemblyReveal(0.12, 0.34);
+    if (cutShow) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
@@ -4061,8 +4356,8 @@ renderGL() {
                 for (const c of this.dynamicCyls) {
                     const outerCol: Color4 = [c.cBlock[0], c.cBlock[1], c.cBlock[2], 0.25 * sleeveRev];
                     const innerCol: Color4 = [0.34, 0.37, 0.43, 0.25 * sleeveRev];
-                    this.drawItem(this.meshes.cyl, c.outerSleeveM, outerCol, c.blkSpec, c.outerSleeveNorm);
-                    this.drawItem(this.meshes.cyl, c.innerLinerM, innerCol, [0.64, 52], c.innerLinerNorm);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', c.outerSleeveM, outerCol, c.blkSpec, dMetas.block, c.outerSleeveNorm);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', c.innerLinerM, innerCol, [0.64, 52], dMetas.block, c.innerLinerNorm);
                 }
             }
         }
@@ -4073,8 +4368,8 @@ renderGL() {
         this.drawPartListWithAssembly(this.staticTrans);
         if (sleeveRev > 0.001) {
             for (const c of this.dynamicCyls) {
-                this.drawItem(this.meshes.cyl, c.outerSleeveM, c.cBlock, c.blkSpec, c.outerSleeveNorm);
-                this.drawItem(this.meshes.cyl, c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], c.innerLinerNorm);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', c.outerSleeveM, c.cBlock, c.blkSpec, dMetas.block, c.outerSleeveNorm);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], dMetas.block, c.innerLinerNorm);
             }
         }
     }

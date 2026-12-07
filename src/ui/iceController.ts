@@ -29,6 +29,7 @@ import type {
   IceEngineSim,
   IceViewMode,
 } from '../types/powertrain';
+import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { updateRpmRedlineVisual } from './redlineVisual';
 
 export interface IceController extends ActiveModeController {
@@ -156,6 +157,7 @@ export function createIceController(
   const btnSlowMo = byId<HTMLButtonElement>('btn-slow-mo');
   const btnSlowMoLabel = byId<HTMLElement>('btn-slow-mo-label');
   const btnCutaway = byId<HTMLButtonElement>('btn-3d-cutaway');
+  const btnExploded = byId<HTMLButtonElement>('btn-3d-exploded');
   const btnAutoRotate3D = byId<HTMLButtonElement>('btn-3d-autorotate');
   const btnReset3D = byId<HTMLButtonElement>('btn-3d-reset');
   const telemetryRpmPill = byId<HTMLElement>('telemetry-rpm-pill');
@@ -1229,6 +1231,7 @@ export function createIceController(
       btnCutaway.textContent = isCut ? t.cutawayOn : t.cutawayOff;
       btnCutaway.title = t.cutawayTitle;
     }
+    explodedHandle?.syncUI();
     if (btnAutoRotate3D) btnAutoRotate3D.title = t.autoRotateTitle;
     if (btnReset3D) btnReset3D.title = t.resetViewTitle;
     if (throttleControlWrap) throttleControlWrap.title = t.throttleTitle;
@@ -1330,7 +1333,18 @@ export function createIceController(
   }
 
   // Event bindings
+  let explodedHandle: ExplodedInspectHandle | null = null;
   if (motor3D) {
+    explodedHandle = bindExplodedAndHoverControls({
+      viewer: motor3D,
+      btnExploded,
+      shellRootId: 'app-ice',
+      getLang: () => currentLang,
+      getLabels: () => {
+        const t = ICE_I18N[currentLang];
+        return { on: t.explodedOn, off: t.explodedOff, title: t.explodedTitle };
+      },
+    });
     btnCutaway?.addEventListener('click', () => {
       motor3D.cutaway = !motor3D.cutaway;
       btnCutaway.classList.toggle('ativo', motor3D.cutaway);
@@ -1714,6 +1728,7 @@ export function createIceController(
       redrawDyno();
     },
     deactivate() {
+      explodedHandle?.clear();
       engineAudio.silence();
       if (engineSim.on) {
         engineSim.on = false;
@@ -1811,7 +1826,10 @@ export function createIceController(
       }
       syncFuelSystemUI();
       if (selectVAngle && cfg.v_angle !== undefined) selectVAngle.value = String(cfg.v_angle);
-      if (selectMaterial && cfg.material) selectMaterial.value = String(cfg.material);
+      if (selectMaterial && cfg.material) {
+        const nextMat = cfg.material === 'Billet' ? 'Alumínio Billet' : String(cfg.material);
+        selectMaterial.value = nextMat;
+      }
       if (selectPistonMaterial && cfg.piston_material) {
         selectPistonMaterial.value = String(cfg.piston_material);
       }

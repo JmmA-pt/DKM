@@ -1,4 +1,8 @@
 import {
+  type EngineEasterEgg,
+  matchEngineEasterEgg,
+} from '../physics/easterEggs';
+import {
   clampVehicleWeightTonnes,
   computeFineTunerMetrics,
   evaluateFineTunerAi,
@@ -39,6 +43,8 @@ export interface FineTunerHooks {
     hasRedlineAlert?: boolean;
     viewer?: FineTunerAssemblyViewer | null;
   };
+  switchPowertrain?: (mode: 'ice' | 'hybrid' | 'electric') => void;
+  applyIceEasterEgg?: (patch: Partial<IceConfig>) => void;
 }
 
 export interface FineTunerController {
@@ -128,6 +134,9 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const btnReplay = byId<HTMLButtonElement>('ft-btn-replay');
   const btnCollapse = byId<HTMLButtonElement>('ft-btn-collapse');
   const btnClose = byId<HTMLButtonElement>('ft-btn-close');
+  const modeBtns = ['ice', 'hybrid', 'electric']
+    .map((m) => byId<HTMLButtonElement>(`ft-mode-${m}`))
+    .filter((b): b is HTMLButtonElement => b !== null);
 
   const selectArchetype = byId<HTMLSelectElement>('ft-select-archetype');
   const selectGoal = byId<HTMLSelectElement>('ft-select-goal');
@@ -156,6 +165,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   let vehicleWeightTonnes = VEHICLE_ARCHETYPES.gt.defaultWeightT;
   let isIntroPlaying = false;
   let activeIntroViewer: FineTunerAssemblyViewer | null = null;
+  let activeEasterEgg: EngineEasterEgg | null = null;
 
   function syncWeightInputs(nextT: number) {
     vehicleWeightTonnes = clampVehicleWeightTonnes(nextT);
@@ -178,6 +188,11 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
     const lang = appState.appLang === 'en' ? 'en' : 'pt';
     const t = FT_I18N[lang];
+    for (const mb of modeBtns) {
+      const mVal = mb.getAttribute('data-ft-mode');
+      mb.classList.toggle('ativo', mVal === ctx.mode);
+      mb.setAttribute('aria-pressed', mVal === ctx.mode ? 'true' : 'false');
+    }
     syncWeightInputs(vehicleWeightTonnes);
 
     const metrics = computeFineTunerMetrics({
@@ -234,8 +249,16 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       lang,
     });
     if (aiScore) aiScore.textContent = `${ai.score} / 100`;
-    if (aiHeadline) aiHeadline.textContent = ai.headline;
-    if (aiRecText) aiRecText.textContent = ai.recommendedSummary;
+    if (aiHeadline) {
+      aiHeadline.textContent = activeEasterEgg
+        ? `🏆 EASTER EGG · ${activeEasterEgg.carName}`
+        : ai.headline;
+    }
+    if (aiRecText) {
+      aiRecText.textContent = activeEasterEgg
+        ? `${activeEasterEgg.triggerLabel}: ${activeEasterEgg.engineCode}`
+        : ai.recommendedSummary;
+    }
 
     if (aiTips) {
       aiTips.innerHTML = '';
@@ -270,6 +293,17 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       btnReplay.textContent = t.replay;
       btnReplay.title = t.replayTitle;
     }
+    const modeLabels: Record<string, { pt: string; en: string }> = {
+      ice: { pt: 'ICE', en: 'ICE' },
+      hybrid: { pt: 'Híbrido', en: 'Hybrid' },
+      electric: { pt: 'Elétrico', en: 'Electric' },
+    };
+    for (const mb of modeBtns) {
+      const mVal = mb.getAttribute('data-ft-mode') || 'ice';
+      const lbl = modeLabels[mVal];
+      if (lbl) mb.textContent = lang === 'en' ? lbl.en : lbl.pt;
+    }
+    setTxt('ft-cinema-pill', lang === 'en' ? 'Cinematic 3D' : 'Cinemático 3D');
     if (btnIntroSkip) btnIntroSkip.textContent = t.skip;
     if (btnPromptGo) btnPromptGo.textContent = t.promptGo;
     if (inputPrompt) inputPrompt.placeholder = t.promptPlaceholder;
@@ -314,7 +348,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     const reduceMotion =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const durationMs = reduceMotion ? 1300 : 8200;
+    const durationMs = reduceMotion ? 1300 : 10500;
 
     isIntroPlaying = true;
     activeIntroViewer = viewer;
@@ -347,9 +381,27 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     render();
   }
 
-  function applyPromptIntent() {
+  function applyPromptIntent(forceEasterEgg = false) {
+    const rawPrompt = inputPrompt?.value || '';
+    const egg = matchEngineEasterEgg(rawPrompt);
+    if (egg) {
+      const shouldApply = forceEasterEgg || activeEasterEgg?.id !== egg.id;
+      activeEasterEgg = egg;
+      archetypeId = egg.archetypeId;
+      goal = egg.goal;
+      if (selectArchetype) selectArchetype.value = egg.archetypeId;
+      if (selectGoal) selectGoal.value = egg.goal;
+      syncWeightInputs(egg.weightT);
+      if (shouldApply) {
+        hooks.applyIceEasterEgg?.(egg.config);
+      }
+      render();
+      return;
+    }
+    activeEasterEgg = null;
+
     const intent = inferIntentFromPrompt(
-      inputPrompt?.value || '',
+      rawPrompt,
       archetypeId,
       goal,
       vehicleWeightTonnes
@@ -380,15 +432,15 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     render();
   });
 
-  inputPrompt?.addEventListener('input', () => applyPromptIntent());
-  inputPrompt?.addEventListener('change', () => applyPromptIntent());
+  inputPrompt?.addEventListener('input', () => applyPromptIntent(false));
+  inputPrompt?.addEventListener('change', () => applyPromptIntent(false));
   inputPrompt?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      applyPromptIntent();
+      applyPromptIntent(true);
     }
   });
-  btnPromptGo?.addEventListener('click', () => applyPromptIntent());
+  btnPromptGo?.addEventListener('click', () => applyPromptIntent(true));
 
   const onWeightChange = (raw: string) => {
     const parsed = parseFloat(raw);
@@ -412,6 +464,15 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     stopIntroAnimation();
     appState.setFineTunerEnabled(false);
   });
+
+  for (const mb of modeBtns) {
+    mb.addEventListener('click', () => {
+      const targetMode = mb.getAttribute('data-ft-mode') as 'ice' | 'hybrid' | 'electric' | null;
+      if (targetMode && hooks.switchPowertrain) {
+        hooks.switchPowertrain(targetMode);
+      }
+    });
+  }
 
   syncWeightInputs(vehicleWeightTonnes);
   syncLang(appState.appLang);

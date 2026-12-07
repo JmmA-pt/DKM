@@ -35,6 +35,17 @@ export type Color4 = [number, number, number, number] | number[];
 export type Spec2 = [number, number] | number[];
 export type Vec3 = [number, number, number] | number[];
 
+export interface PartInspectMeta {
+  id: string;
+  namePt: string;
+  nameEn: string;
+  sizePt: string;
+  sizeEn: string;
+  matPt: string;
+  matEn: string;
+  explode?: Vec3;
+}
+
 export interface ScenePart {
   type: MeshType;
   model: Float32Array;
@@ -43,6 +54,7 @@ export interface ScenePart {
   normMat?: Float32Array;
   clipSide?: string | null;
   clipLim?: number;
+  meta?: PartInspectMeta;
 }
 
 export interface CamState {
@@ -70,6 +82,7 @@ export interface UniformLocations {
   uSpec: WebGLUniformLocation | null;
   uCamPos: WebGLUniformLocation | null;
   uLowPerf: WebGLUniformLocation | null;
+  uCinematic: WebGLUniformLocation | null;
 }
 
 export abstract class BaseMotor3DViewer {
@@ -112,13 +125,23 @@ export abstract class BaseMotor3DViewer {
   public assemblyProgress = 1.0;
   public assemblyStage = 3;
   private assemblyStartMs = 0;
-  private assemblyDurationMs = 8200;
+  private assemblyDurationMs = 10500;
   private _animModelTmp = new Float32Array(16);
   private _animNormTmp = new Float32Array(9);
   private assemblyCallbacks?: {
     onProgress?: (progress: number, stage: number) => void;
     onComplete?: () => void;
   };
+
+  public explodedView = false;
+  public explodeProgress = 0.0;
+  protected currentInspectMeta: PartInspectMeta | null = null;
+  private hoverPool: Array<{ type: MeshType; model: Float32Array; meta: PartInspectMeta }> = [];
+  private hoverCount = 0;
+  private lastViewProj: Float32Array | null = null;
+  private hoverCallback?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void;
+  private _explodeModelTmp = new Float32Array(16);
+  private _explodeNormTmp = new Float32Array(9);
 
   private readonly stageId: string;
   private readonly dashboardMainId: string;
@@ -186,6 +209,7 @@ export abstract class BaseMotor3DViewer {
       uniform vec2 uSpec;
       uniform vec3 uCamPos;
       uniform float uLowPerf;
+      uniform float uCinematic;
       void main() {
         if (uSpec.y < 0.0) {
           gl_FragColor = vec4(uColor.rgb * uSpec.x, uColor.a);
@@ -195,61 +219,101 @@ export abstract class BaseMotor3DViewer {
         vec3 V = normalize(uCamPos - vWorldPos);
         vec3 L1 = normalize(vec3(0.55, 0.88, 0.65));
         vec3 L2 = normalize(vec3(-0.78, 0.35, -0.55));
+        float cin = clamp(uCinematic, 0.0, 1.0);
         if (uLowPerf > 0.5) {
           float d1 = max(dot(N, L1), 0.0);
           float d2 = max(dot(N, L2), 0.0);
           vec3 H1 = normalize(L1 + V);
-          float sp1 = pow(max(dot(N, H1), 0.0), mix(14.0, 56.0, uSpec.x)) * (0.28 + 0.62 * uSpec.x);
-          vec3 col = uColor.rgb * (0.34 + 0.62 * d1 + 0.24 * d2) + vec3(0.95, 0.97, 1.0) * sp1;
+          float sp1 = pow(max(dot(N, H1), 0.0), mix(14.0, 56.0, uSpec.x)) * (0.24 + 0.58 * uSpec.x);
+          float ambLP = mix(0.34, 0.14, cin);
+          float keyLP = mix(0.62, 0.52, cin);
+          vec3 col = uColor.rgb * (ambLP + keyLP * d1 + 0.22 * d2) + vec3(0.95, 0.97, 1.0) * sp1;
           gl_FragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
           return;
         }
         vec3 R = reflect(-V, N);
         vec3 L3 = normalize(vec3(0.15, -0.65, 0.72));
 
-        float metal = clamp((uSpec.x - 0.32) / 0.58, 0.0, 1.0);
-        float rough = clamp(1.0 - (uSpec.y - 10.0) / 72.0, 0.08, 0.92);
+        // 5 physical reflection regimes derived from uSpec (reflectivity, shininess) + color chroma:
+        // 1) Matte / Rubber / Carbon weave (uSpec.x < 0.28)
+        // 2) Cast Metal / Raw Alloy / Iron (0.28 <= uSpec.x < 0.54)
+        // 3) Clearcoat Painted / Anodized / Silicone (sat > 0.16 && uSpec.x >= 0.48)
+        // 4) Brushed CNC / Billet Aluminum / Forged Steel (0.58 <= uSpec.x < 0.78, low sat)
+        // 5) Mirror Chrome / Copper / Brass / Titanium Billet (uSpec.x >= 0.78)
+        float maxC = max(uColor.r, max(uColor.g, uColor.b));
+        float minC = min(uColor.r, min(uColor.g, uColor.b));
+        float sat = maxC - minC;
+        float isMatte = 1.0 - smoothstep(0.20, 0.34, uSpec.x);
+        float isMirror = smoothstep(0.74, 0.86, uSpec.x);
+        float isClearcoat = smoothstep(0.46, 0.62, uSpec.x) * smoothstep(0.12, 0.26, sat) * (1.0 - isMirror);
+        float isBrushed = smoothstep(0.56, 0.72, uSpec.x) * (1.0 - smoothstep(0.12, 0.24, sat)) * (1.0 - isMirror);
 
-        float latheGrain = sin(vWorldPos.x * 115.0 + vWorldPos.z * 28.0) * 0.5 + 0.5;
-        float castNoise = fract(sin(dot(floor(vWorldPos * 90.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-        float microTex = mix((castNoise - 0.5) * 0.055, (latheGrain - 0.5) * 0.042, step(0.56, uSpec.x));
-        vec3 baseCol = clamp(uColor.rgb * (1.0 + microTex), 0.0, 1.0);
+        float metal = clamp((uSpec.x - 0.32) / 0.58, 0.0, 1.0) * (1.0 - isClearcoat * 0.75);
+        float rough = clamp(1.0 - (uSpec.y - 10.0) / 72.0, 0.06, 0.94);
 
-        float vertAo = mix(0.68, 1.0, smoothstep(-1.35, 0.75, vWorldPos.y));
-        float cavAo = mix(0.76, 1.0, smoothstep(-0.65, 0.45, N.y));
+        float latheGrain = sin(vWorldPos.x * 135.0 + vWorldPos.z * 26.0) * 0.5 + 0.5;
+        float castNoise = fract(sin(dot(floor(vWorldPos * 92.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float microTex = mix((castNoise - 0.5) * 0.065, (latheGrain - 0.5) * 0.055, isBrushed + isMirror * 0.4);
+        vec3 baseCol = clamp(uColor.rgb * (1.0 + microTex - isMatte * 0.04), 0.0, 1.0);
+
+        float vertAo = mix(0.62, 1.0, smoothstep(-1.35, 0.75, vWorldPos.y));
+        float cavAo = mix(0.70, 1.0, smoothstep(-0.65, 0.45, N.y));
         float ao = vertAo * cavAo;
+        float aoPow = mix(ao, pow(ao, 1.50), cin);
 
         float hemi = 0.5 + 0.5 * N.y;
-        vec3 ambient = mix(vec3(0.22, 0.25, 0.31), vec3(0.72, 0.77, 0.85), hemi);
+        vec3 ambient = mix(vec3(0.16, 0.19, 0.25), vec3(0.58, 0.64, 0.74), hemi);
         float diff1 = max(dot(N, L1), 0.0);
         float diff2 = max(dot(N, L2), 0.0);
         float diff3 = max(dot(N, L3), 0.0);
 
         vec3 H1 = normalize(L1 + V);
         vec3 H2 = normalize(L2 + V);
-        float shin = max(4.0, uSpec.y);
-        float spec1 = pow(max(dot(N, H1), 1e-4), shin) * uSpec.x * 1.25;
-        float spec2 = pow(max(dot(N, H2), 1e-4), max(2.0, shin * 0.55)) * uSpec.x * 0.50;
+        float shin = max(4.0, uSpec.y) * mix(1.0, 1.48, cin) * (1.0 + isMirror * 0.45 + isClearcoat * 0.35 - isMatte * 0.45);
+        float brushAniso = 1.0 + isBrushed * (latheGrain - 0.5) * 0.42;
+        float spec1 = pow(max(dot(N, H1), 1e-4), shin) * uSpec.x * (1.15 - isMatte * 0.65) * brushAniso;
+        float spec2 = pow(max(dot(N, H2), 1e-4), max(2.0, shin * 0.55)) * uSpec.x * (0.48 - isMatte * 0.30);
 
-        float skyRef = smoothstep(0.08 - rough * 0.25, 0.85, R.y) * smoothstep(-0.2, 0.8, 1.0 - abs(R.z));
-        float sideStrip = smoothstep(0.25, 0.92, abs(R.x)) * (1.0 - rough * 0.55);
-        float floorBounce = smoothstep(0.15, -0.75, R.y) * 0.35;
-        vec3 envCol = mix(vec3(0.12, 0.14, 0.18), vec3(0.95, 0.97, 1.0), skyRef)
-                    + vec3(0.55, 0.68, 0.82) * (sideStrip * 0.28)
-                    + vec3(0.32, 0.28, 0.24) * floorBounce;
+        // Softbox / horizon environment reflections tailored per material
+        float skyBand = smoothstep(0.12 - rough * 0.20, 0.82, R.y) * smoothstep(-0.15, 0.75, 1.0 - abs(R.z));
+        float sharpStrip = smoothstep(0.58, 0.94, abs(R.y + 0.18)) * smoothstep(0.20, 0.85, 1.0 - abs(R.z));
+        float sideStrip = smoothstep(0.32, 0.94, abs(R.x)) * (1.0 - rough * 0.60);
+        float floorBounce = smoothstep(0.15, -0.75, R.y) * 0.26;
+        vec3 envCol = mix(vec3(0.05, 0.06, 0.09), vec3(0.92, 0.95, 1.0), skyBand)
+                    + vec3(0.96, 0.98, 1.0) * (sharpStrip * (isMirror * 0.75 + isClearcoat * 0.45))
+                    + vec3(0.46, 0.64, 0.84) * (sideStrip * (0.22 + isBrushed * 0.24 + isMirror * 0.30)) * brushAniso
+                    + vec3(0.28, 0.22, 0.18) * floorBounce;
 
         float ndotv = clamp(dot(N, V), 0.0, 1.0);
-        float fres = pow(clamp(1.0 - ndotv, 1e-4, 1.0), 3.0);
+        float fres = pow(clamp(1.0 - ndotv, 1e-4, 1.0), mix(3.0, 4.2, cin));
         vec3 F0 = mix(vec3(0.04), baseCol, metal);
         vec3 fresTint = F0 + (vec3(1.0) - F0) * fres;
 
-        float diffGain = mix(1.0, 0.66, metal);
-        vec3 specTint = mix(vec3(1.0), baseCol * 0.62 + vec3(0.38), metal);
-        vec3 col = baseCol * (ambient * 0.42 + (diff1 * 0.78 + diff2 * 0.36 + diff3 * 0.20) * diffGain) * ao
-                 + specTint * (spec1 * 1.15 + spec2 * 0.95)
-                 + envCol * fresTint * (0.14 + 0.38 * metal) * ao
-                 + vec3(0.76, 0.86, 1.0) * (fres * (0.12 + 0.18 * uSpec.x));
-        gl_FragColor = vec4(col, uColor.a);
+        float diffGain = mix(1.0, 0.56, metal) * (1.0 - isMirror * 0.22);
+        vec3 specTint = mix(vec3(1.0), baseCol * 0.68 + vec3(0.32), metal * (1.0 - isClearcoat));
+
+        // Darker, high-contrast studio lighting in Fine Tuner Cinematic mode
+        vec3 ambKey = mix(ambient * 0.40, ambient * 0.13 + vec3(0.010, 0.012, 0.018), cin);
+        vec3 keyTint = mix(vec3(1.0), vec3(1.05, 0.92, 0.78), cin);
+        vec3 rimTint = mix(vec3(1.0), vec3(0.44, 0.74, 1.04), cin);
+        vec3 keySpec = specTint * keyTint * (spec1 * mix(1.05, 1.28, cin));
+        vec3 rimSpec = specTint * rimTint * (spec2 * mix(0.85, 1.22, cin));
+        vec3 fresCol = mix(vec3(0.76, 0.86, 1.0), vec3(0.48, 0.80, 1.05), cin);
+
+        float matRefl = mix(0.14 + 0.38 * metal, 0.20 + 0.46 * metal, cin);
+        matRefl = mix(matRefl, 0.04, isMatte);
+        matRefl += isClearcoat * 0.18 + isMirror * 0.26;
+        float fresGain = mix(0.10 + 0.16 * uSpec.x, 0.18 + 0.26 * uSpec.x, cin) * (1.0 - isMatte * 0.65);
+
+        vec3 col = baseCol * (ambKey + (diff1 * mix(0.76, 0.58, cin) * keyTint + diff2 * mix(0.34, 0.24, cin) * rimTint + diff3 * mix(0.18, 0.07, cin)) * diffGain) * aoPow
+                 + keySpec + rimSpec
+                 + envCol * fresTint * matRefl * aoPow
+                 + fresCol * (fres * fresGain);
+        if (cin > 0.5) {
+          // Roll off bright highlights smoothly without lifting dark shadows
+          col = col / (col * 0.52 + vec3(0.96));
+        }
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
       }
     `;
 
@@ -298,6 +362,7 @@ export abstract class BaseMotor3DViewer {
       uSpec: gl.getUniformLocation(prog, 'uSpec'),
       uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
       uLowPerf: gl.getUniformLocation(prog, 'uLowPerf'),
+      uCinematic: gl.getUniformLocation(prog, 'uCinematic'),
     };
 
     gl.enableVertexAttribArray(this.loc.aPos);
@@ -1142,14 +1207,229 @@ export abstract class BaseMotor3DViewer {
     return dst;
   }
 
+  public setInspectMeta(meta: PartInspectMeta | null): void {
+    this.currentInspectMeta = meta;
+  }
+
+  protected syncRenderFrameHover(viewProj: Float32Array): void {
+    this.lastViewProj = viewProj;
+    this.hoverCount = 0;
+  }
+
+  public setExplodedView(enabled: boolean): void {
+    this.explodedView = enabled;
+    this._needsRender = true;
+    this.resumeLoop();
+  }
+
+  public setHoverInspectHandler(
+    cb?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void
+  ): void {
+    this.hoverCallback = cb;
+  }
+
+  protected isCutawayRender(): boolean {
+    return this.cutaway || (this.assemblyAnimActive && this.assemblyProgress > 0.1 && this.assemblyProgress < 0.92);
+  }
+
+  public getExplodeScale(): number {
+    const p = this.explodeProgress;
+    return p * p * (3 - 2 * p);
+  }
+
+  protected stepExplode(dt: number): boolean {
+    const target = this.explodedView ? 1.0 : 0.0;
+    const diff = target - this.explodeProgress;
+    if (Math.abs(diff) > 1e-4) {
+      const damp = 1 - Math.exp(-8.5 * dt);
+      this.explodeProgress += diff * damp;
+      return true;
+    }
+    this.explodeProgress = target;
+    return false;
+  }
+
+  private recordHoverPart(type: MeshType, model: Float32Array, meta?: PartInspectMeta): void {
+    if (!meta || !this.hoverCallback || this.assemblyAnimActive) return;
+    let slot = this.hoverPool[this.hoverCount];
+    if (!slot) {
+      slot = { type, model: new Float32Array(16), meta };
+      this.hoverPool.push(slot);
+    }
+    slot.type = type;
+    slot.model.set(model);
+    slot.meta = meta;
+    this.hoverCount++;
+  }
+
+  public drawDynamicItem(
+    mesh: MeshBuffer,
+    type: MeshType,
+    model: Float32Array,
+    color: Color4,
+    spec: Spec2,
+    meta?: PartInspectMeta,
+    cachedNormMat?: Float32Array
+  ): void {
+    const exp = this.getExplodeScale();
+    if (exp > 0.001 && meta?.explode) {
+      this._explodeModelTmp.set(model);
+      this._explodeModelTmp[12] += meta.explode[0] * exp;
+      this._explodeModelTmp[13] += meta.explode[1] * exp;
+      this._explodeModelTmp[14] += meta.explode[2] * exp;
+      const nMat = this.normalMat3(this._explodeModelTmp, this._explodeNormTmp);
+      this.recordHoverPart(type, this._explodeModelTmp, meta);
+      this.drawItem(mesh, this._explodeModelTmp, color, spec, nMat);
+      return;
+    }
+    this.recordHoverPart(type, model, meta);
+    this.drawItem(mesh, model, color, spec, cachedNormMat);
+  }
+
+  private matInvert4(m: Float32Array): Float32Array | null {
+    const out = new Float32Array(16);
+    const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3];
+    const a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
+    const a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11];
+    const a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
+
+    const b00 = a00 * a11 - a01 * a10;
+    const b01 = a00 * a12 - a02 * a10;
+    const b02 = a00 * a13 - a03 * a10;
+    const b03 = a01 * a12 - a02 * a11;
+    const b04 = a01 * a13 - a03 * a11;
+    const b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30;
+    const b07 = a20 * a32 - a22 * a30;
+    const b08 = a20 * a33 - a23 * a30;
+    const b09 = a21 * a32 - a22 * a31;
+    const b10 = a21 * a33 - a23 * a31;
+    const b11 = a22 * a33 - a23 * a32;
+
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (Math.abs(det) < 1e-8) return null;
+    det = 1.0 / det;
+
+    out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+    out[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+    out[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+    out[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+    out[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+    out[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+    out[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+    out[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+    out[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+    out[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+    out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+    out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+    out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det;
+    out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+    out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det;
+    out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+    return out;
+  }
+
+  private pickHoveredPart(clientX: number, clientY: number): PartInspectMeta | null {
+    if (!this.lastViewProj || this.hoverCount === 0) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return null;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
+    if (ndcX < -1 || ndcX > 1 || ndcY < -1 || ndcY > 1) return null;
+
+    const invVP = this.matInvert4(this.lastViewProj);
+    if (!invVP) return null;
+
+    const unproject = (zNdc: number): [number, number, number] => {
+      const x = invVP[0] * ndcX + invVP[4] * ndcY + invVP[8] * zNdc + invVP[12];
+      const y = invVP[1] * ndcX + invVP[5] * ndcY + invVP[9] * zNdc + invVP[13];
+      const z = invVP[2] * ndcX + invVP[6] * ndcY + invVP[10] * zNdc + invVP[14];
+      const w = invVP[3] * ndcX + invVP[7] * ndcY + invVP[11] * zNdc + invVP[15] || 1;
+      return [x / w, y / w, z / w];
+    };
+
+    const pNear = unproject(-1);
+    const pFar = unproject(1);
+    let rdx = pFar[0] - pNear[0];
+    let rdy = pFar[1] - pNear[1];
+    let rdz = pFar[2] - pNear[2];
+    const rLen = Math.hypot(rdx, rdy, rdz) || 1;
+    rdx /= rLen;
+    rdy /= rLen;
+    rdz /= rLen;
+
+    let bestT = Infinity;
+    let bestMeta: PartInspectMeta | null = null;
+
+    for (let i = 0; i < this.hoverCount; i++) {
+      const entry = this.hoverPool[i];
+      const m = entry.model;
+      const sx = Math.hypot(m[0], m[1], m[2]) || 1e-4;
+      const sy = Math.hypot(m[4], m[5], m[6]) || 1e-4;
+      const sz = Math.hypot(m[8], m[9], m[10]) || 1e-4;
+
+      const u0x = m[0] / sx, u0y = m[1] / sx, u0z = m[2] / sx;
+      const u1x = m[4] / sy, u1y = m[5] / sy, u1z = m[6] / sy;
+      const u2x = m[8] / sz, u2y = m[9] / sz, u2z = m[10] / sz;
+
+      const isBox = entry.type === 'box' || entry.type === 'bevelBox';
+      const hx = sx * (isBox ? 0.54 : 1.02);
+      const hy = sy * 0.56;
+      const hz = sz * (isBox ? 0.54 : 1.02);
+
+      const ocx = m[12] - pNear[0];
+      const ocy = m[13] - pNear[1];
+      const ocz = m[14] - pNear[2];
+
+      let tMin = 0;
+      let tMax = bestT;
+      let hit = true;
+
+      for (let axis = 0; axis < 3; axis++) {
+        const ax = axis === 0 ? u0x : axis === 1 ? u1x : u2x;
+        const ay = axis === 0 ? u0y : axis === 1 ? u1y : u2y;
+        const az = axis === 0 ? u0z : axis === 1 ? u1z : u2z;
+        const h = axis === 0 ? hx : axis === 1 ? hy : hz;
+        const e = ax * ocx + ay * ocy + az * ocz;
+        const f = ax * rdx + ay * rdy + az * rdz;
+        if (Math.abs(f) > 1e-5) {
+          let t1 = (e - h) / f;
+          let t2 = (e + h) / f;
+          if (t1 > t2) {
+            const tmp = t1;
+            t1 = t2;
+            t2 = tmp;
+          }
+          if (t1 > tMin) tMin = t1;
+          if (t2 < tMax) tMax = t2;
+          if (tMin > tMax) {
+            hit = false;
+            break;
+          }
+        } else if (-e - h > 0 || -e + h < 0) {
+          hit = false;
+          break;
+        }
+      }
+
+      if (hit && tMin < bestT) {
+        bestT = tMin;
+        bestMeta = entry.meta;
+      }
+    }
+
+    return bestMeta;
+  }
+
   public addPart(
     targetList: ScenePart[],
     type: MeshType,
     model: Float32Array,
     color: Color4,
-    spec: Spec2 = [0.48, 38]
+    spec: Spec2 = [0.48, 38],
+    meta?: PartInspectMeta
   ): void {
-    targetList.push({ type, model, color, spec });
+    targetList.push({ type, model, color, spec, meta: meta ?? this.currentInspectMeta ?? undefined });
   }
 
   public addPipe(
@@ -1328,6 +1608,7 @@ export abstract class BaseMotor3DViewer {
     targetEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
     targetEl.addEventListener('pointerdown', (e) => {
+      this.hoverCallback?.(null, 0, 0);
       if (this.assemblyAnimActive) {
         this.stopAssemblySequence(false);
       }
@@ -1351,7 +1632,14 @@ export abstract class BaseMotor3DViewer {
 
     targetEl.addEventListener('pointermove', (e) => {
       const prev = this.pointers.get(e.pointerId);
-      if (!prev) return;
+      if (!prev) {
+        if (this.pointers.size === 0 && this.hoverCallback && !this.assemblyAnimActive) {
+          const hit = this.pickHoveredPart(e.clientX, e.clientY);
+          this.hoverCallback(hit, e.clientX, e.clientY);
+        }
+        return;
+      }
+      this.hoverCallback?.(null, 0, 0);
       this._needsRender = true;
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
@@ -1370,7 +1658,7 @@ export abstract class BaseMotor3DViewer {
           this.targetCam.panX -= dx * panScale;
           this.targetCam.panY += dy * panScale;
         } else {
-          this.targetCam.yaw += dx * 0.0085;
+          this.targetCam.yaw -= dx * 0.0085;
           this.targetCam.pitch = Math.max(
             -1.25,
             Math.min(1.42, this.targetCam.pitch + dy * 0.0085)
@@ -1393,6 +1681,9 @@ export abstract class BaseMotor3DViewer {
     };
     targetEl.addEventListener('pointerup', endPtr);
     targetEl.addEventListener('pointercancel', endPtr);
+    targetEl.addEventListener('pointerleave', () => {
+      this.hoverCallback?.(null, 0, 0);
+    });
 
     targetEl.addEventListener(
       'wheel',
@@ -1523,22 +1814,9 @@ export abstract class BaseMotor3DViewer {
     return camMoving;
   }
 
-  protected beginGLFrame(): { gl: WebGLRenderingContext; eye: Vec3; lowPerf: number } | null {
-    const gl = this.gl;
-    if (!gl) return null;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    if (!w || !h) return null;
-    gl.viewport(0, 0, w, h);
-    const studioOn = appState.isStudioBgEnabled();
-    if (studioOn) {
-      gl.clearColor(0.012, 0.014, 0.02, 1.0);
-    } else {
-      gl.clearColor(0, 0, 0, 0);
-    }
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    const dist = this.baseDist / this.cam.zoom;
+  protected computeCameraFraming(w: number, h: number): { eye: Vec3; viewProj: Float32Array } {
+    const exp = this.getExplodeScale();
+    const dist = (this.baseDist / this.cam.zoom) * (1.0 + 0.72 * exp);
     const cy = Math.cos(this.cam.pitch);
     const sy = Math.sin(this.cam.pitch);
     const cx = Math.cos(this.cam.yaw);
@@ -1547,13 +1825,39 @@ export abstract class BaseMotor3DViewer {
     const rightX = cx;
     const rightZ = -sx;
     const tx = (this.sceneCenterX || 0) + this.cam.panX * rightX;
-    const ty = this.cam.panY;
+    const ty = this.cam.panY + 0.72 * exp;
     const tz = this.cam.panX * rightZ;
 
     const eye: Vec3 = [tx + dist * cy * sx, ty + dist * sy, tz + dist * cy * cx];
-    const proj = this.matPersp(0.68, w / h, 0.1, 80.0);
+    const proj = this.matPersp(0.68, w / h, 0.04, 80.0);
     const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
     const viewProj = this.matMul(proj, view);
+    return { eye, viewProj };
+  }
+
+  protected beginGLFrame(): { gl: WebGLRenderingContext; eye: Vec3; lowPerf: number } | null {
+    const gl = this.gl;
+    if (!gl) return null;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    if (!w || !h) return null;
+    gl.viewport(0, 0, w, h);
+    const studioOn = appState.isStudioBgEnabled();
+    const cinematicOn = appState.isFineTunerEnabled() || this.assemblyAnimActive ? 1.0 : 0.0;
+    if (studioOn) {
+      if (cinematicOn > 0.5) {
+        gl.clearColor(0.003, 0.004, 0.007, 1.0);
+      } else {
+        gl.clearColor(0.012, 0.014, 0.02, 1.0);
+      }
+    } else {
+      gl.clearColor(0, 0, 0, 0);
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const { eye, viewProj } = this.computeCameraFraming(w, h);
+    this.lastViewProj = viewProj;
+    this.hoverCount = 0;
     const lowPerf = appState.isPerfEnabled() ? 1.0 : 0.0;
 
     if (lowPerf > 0.5 && this.loMeshes) {
@@ -1565,6 +1869,7 @@ export abstract class BaseMotor3DViewer {
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform3fv(this.loc.uCamPos, eye);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
+    if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
 
     if (!this._staticSorted) {
       this._staticSorted = true;
@@ -1600,12 +1905,13 @@ export abstract class BaseMotor3DViewer {
   }
 
   public startAssemblySequence(
-    durationMs = 8200,
+    durationMs = 10500,
     callbacks?: {
       onProgress?: (progress: number, stage: number) => void;
       onComplete?: () => void;
     }
   ): void {
+    this.hoverCallback?.(null, 0, 0);
     this.assemblyAnimActive = true;
     this.assemblyProgress = 0;
     this.assemblyStage = 0;
@@ -1613,14 +1919,18 @@ export abstract class BaseMotor3DViewer {
     this.assemblyDurationMs = Math.max(1200, durationMs);
     this.assemblyCallbacks = callbacks;
     this.autoRotate = false;
-    this.cam.yaw = -1.16;
+    this.cam.yaw = -1.38;
     this.cam.pitch = 0.14;
-    this.cam.zoom = 1.44;
+    this.cam.zoom = 1.52;
+    this.cam.panX = -0.95;
+    this.cam.panY = 0.02;
     this.targetCam = {
       ...this.defaultCam,
-      yaw: -1.16,
+      yaw: -1.38,
       pitch: 0.14,
-      zoom: 1.44,
+      zoom: 1.52,
+      panX: -0.95,
+      panY: 0.02,
     };
     this._needsRender = true;
     callbacks?.onProgress?.(0, 0);
@@ -1633,6 +1943,11 @@ export abstract class BaseMotor3DViewer {
     this.assemblyStage = 3;
     if (snapCamera) {
       this.resetView();
+    } else {
+      const tau = Math.PI * 2;
+      this.cam.yaw = ((this.cam.yaw % tau) + tau) % tau;
+      if (this.cam.yaw > Math.PI) this.cam.yaw -= tau;
+      this.targetCam.yaw = this.cam.yaw;
     }
     const cb = this.assemblyCallbacks;
     this.assemblyCallbacks = undefined;
@@ -1644,15 +1959,31 @@ export abstract class BaseMotor3DViewer {
     if (!this.assemblyAnimActive) return false;
     const p = Math.max(0, Math.min(1, (now - this.assemblyStartMs) / this.assemblyDurationMs));
     this.assemblyProgress = p;
-    const stage = p < 0.26 ? 0 : p < 0.56 ? 1 : p < 0.84 ? 2 : 3;
+    const stage = p < 0.2 ? 0 : p < 0.54 ? 1 : p < 0.84 ? 2 : 3;
     this.assemblyStage = stage;
 
     const kfs = [
-      { p: 0.0, yaw: -1.16, pitch: 0.14, zoom: 1.44 },
-      { p: 0.26, yaw: -0.52, pitch: 0.24, zoom: 1.3 },
-      { p: 0.56, yaw: 0.34, pitch: 0.44, zoom: 1.18 },
-      { p: 0.82, yaw: -0.22, pitch: 0.5, zoom: 1.08 },
-      { p: 1.0, yaw: this.defaultCam.yaw, pitch: this.defaultCam.pitch, zoom: this.defaultCam.zoom },
+      { p: 0.0, yaw: -1.38, pitch: 0.14, zoom: 1.52, panX: -0.95, panY: 0.02 },
+      { p: 0.18, yaw: -0.42, pitch: 0.1, zoom: 2.35, panX: -0.55, panY: 0.22 },
+      { p: 0.38, yaw: 0.14, pitch: 0.04, zoom: 3.35, panX: 0.02, panY: 0.28 },
+      { p: 0.56, yaw: 1.05, pitch: 0.26, zoom: 2.85, panX: 0.45, panY: 0.12 },
+      { p: 0.74, yaw: 2.55, pitch: 0.34, zoom: 2.05, panX: 0.15, panY: 0.18 },
+      {
+        p: 0.9,
+        yaw: 4.35,
+        pitch: 0.44,
+        zoom: 1.32,
+        panX: this.defaultCam.panX,
+        panY: this.defaultCam.panY + 0.05,
+      },
+      {
+        p: 1.0,
+        yaw: this.defaultCam.yaw + Math.PI * 2,
+        pitch: this.defaultCam.pitch,
+        zoom: this.defaultCam.zoom,
+        panX: this.defaultCam.panX,
+        panY: this.defaultCam.panY,
+      },
     ];
     let idx = 0;
     while (idx < kfs.length - 2 && p > kfs[idx + 1].p) idx++;
@@ -1665,12 +1996,12 @@ export abstract class BaseMotor3DViewer {
     this.targetCam.yaw = a.yaw + (b.yaw - a.yaw) * su;
     this.targetCam.pitch = a.pitch + (b.pitch - a.pitch) * su;
     this.targetCam.zoom = a.zoom + (b.zoom - a.zoom) * su;
-    this.targetCam.panX = this.defaultCam.panX;
-    this.targetCam.panY = this.defaultCam.panY;
+    this.targetCam.panX = a.panX + (b.panX - a.panX) * su;
+    this.targetCam.panY = a.panY + (b.panY - a.panY) * su;
 
     if (!isEngineRunning) {
       const spinGain = Math.sin(Math.min(1, p * 1.15) * Math.PI * 0.5);
-      this.crankAngle += dt * (4.2 * spinGain);
+      this.crankAngle += dt * (5.2 * spinGain);
     }
 
     this._needsRender = true;
@@ -1679,6 +2010,7 @@ export abstract class BaseMotor3DViewer {
     if (p >= 1) {
       this.assemblyAnimActive = false;
       this.assemblyProgress = 1.0;
+      this.cam = { ...this.defaultCam };
       this.targetCam = { ...this.defaultCam };
       const cb = this.assemblyCallbacks;
       this.assemblyCallbacks = undefined;
@@ -1697,36 +2029,48 @@ export abstract class BaseMotor3DViewer {
 
   protected drawPartListWithAssembly(parts: ScenePart[], overrideAlpha?: number): void {
     const animating = this.assemblyAnimActive && this.assemblyProgress < 0.999;
+    const exp = !animating ? this.getExplodeScale() : 0;
     for (const item of parts) {
       const color =
         overrideAlpha !== undefined
           ? [item.color[0], item.color[1], item.color[2], overrideAlpha]
           : item.color;
       if (!animating) {
-        const nMat =
-          item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+        if (exp > 0.001 && item.meta?.explode) {
+          this._explodeModelTmp.set(item.model);
+          this._explodeModelTmp[12] += item.meta.explode[0] * exp;
+          this._explodeModelTmp[13] += item.meta.explode[1] * exp;
+          this._explodeModelTmp[14] += item.meta.explode[2] * exp;
+          const nMat = this.normalMat3(this._explodeModelTmp, this._explodeNormTmp);
+          this.recordHoverPart(item.type, this._explodeModelTmp, item.meta);
+          this.drawItem(this.meshes[item.type], this._explodeModelTmp, color, item.spec, nMat);
+        } else {
+          const nMat =
+            item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
+          this.recordHoverPart(item.type, item.model, item.meta);
+          this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+        }
         continue;
       }
 
       const px = item.model[12];
       const py = item.model[13];
       const pz = item.model[14];
-      let startP = 0.48;
-      let endP = 0.84;
+      let startP = 0.24;
+      let endP = 0.62;
       let ox = px * 0.3;
       let oy = 0.35;
       let oz = pz >= 0 ? 1.25 : -1.25;
 
       if (Math.abs(pz) < 0.7 && py < 0.35 && Math.abs(px) < 1.35) {
-        startP = 0.04;
-        endP = 0.32;
+        startP = 0.02;
+        endP = 0.16;
         ox = 0;
         oy = -0.45;
         oz = 0;
       } else if (Math.abs(pz) < 0.96 && Math.abs(px) < 1.45) {
-        startP = 0.24;
-        endP = 0.54;
+        startP = 0.1;
+        endP = 0.26;
         ox = 0;
         oy = 0.95;
         oz = pz * 0.35;

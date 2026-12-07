@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { appState } from '../state/appState';
 import { buildStudioEnvironment } from './studioEnvironment';
-import { BaseMotor3DViewer, type Color4, type Vec3 } from './webglCore';
+import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Vec3 } from './webglCore';
 
 export interface EvViewerConfig {
   topology: string;
@@ -174,11 +174,13 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     }
 
     const camMoving = this.stepCamera(dt);
+    const exploding = this.stepExplode(dt);
     const hasIdleFlow = (this.config.viewMode || 'engine') === 'all';
     const shouldRender =
       this._needsRender ||
       animActive ||
       camMoving ||
+      exploding ||
       this.hooks.isOn() ||
       curRpm > 5 ||
       hasIdleFlow ||
@@ -293,6 +295,17 @@ addEvDriveUnit({ x = 0, y = 0, z = 0, scale = 1.0, isInWheel = false, flipDir = 
 
     const hs = this.getHousingAppearance(this.config.housingMat || 'Alumínio Fundido');
     const wd = this.getWindingStyle(this.config.winding || 'Hairpin Cobre');
+
+    this.setInspectMeta({
+      id: 'ev-stator',
+      namePt: `Estator & Carcaça ${mType}`,
+      nameEn: `${mType} Stator & Housing`,
+      sizePt: `Ø ${dMm} × ${lMm} mm · ${poles}P`,
+      sizeEn: `Ø ${dMm} × ${lMm} mm · ${poles}P`,
+      matPt: `${this.config.housingMat || 'Alumínio Fundido'} · ${this.config.winding || 'Cobre'}`,
+      matEn: `${this.config.housingMat || 'Cast Aluminum'} · ${this.config.winding || 'Copper'}`,
+      explode: [0, 0.92, 0],
+    });
 
     const baseR = (0.31 + Math.min(0.42, Math.max(-0.04, (dMm - 160) / 840) * 0.42)) * s;
     const rStat = isAxial ? baseR * 1.24 : baseR;
@@ -526,6 +539,16 @@ addEvDriveUnit({ x = 0, y = 0, z = 0, scale = 1.0, isInWheel = false, flipDir = 
 
     // Bloco de terminais trifásicos + Inversor opcional montado acima da unidade
     const termY = y + rStat * 1.07;
+    this.setInspectMeta({
+      id: 'ev-inverter',
+      namePt: `Inversor & Barramento HV`,
+      nameEn: `Inverter & HV Busbar`,
+      sizePt: `${Math.round(this.config.voltage || 800)} V · ${Math.round(this.config.currentLimit || 650)} A`,
+      sizeEn: `${Math.round(this.config.voltage || 800)} V · ${Math.round(this.config.currentLimit || 650)} A`,
+      matPt: `${this.config.inverter || 'SiC MOSFET'} · Alumínio CNC`,
+      matEn: `${this.config.inverter || 'SiC MOSFET'} · CNC Aluminum`,
+      explode: [0, 2.05, 0],
+    });
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(x, termY, z, 0, 0, 0, 0.16 * s, 0.07 * s, 0.24 * s), C_HV, [0.54, 40]);
 
     let hvPorts = null;
@@ -537,6 +560,7 @@ addEvDriveUnit({ x = 0, y = 0, z = 0, scale = 1.0, isInWheel = false, flipDir = 
         ];
         hvPorts = this.addInverterUnit(x - 0.04 * s, termY + 0.26 * s, z, s * 0.88, phaseTargets);
     }
+    this.setInspectMeta(null);
 
     return {
         x, y, z, rStat, lenCore, shaftR: 0.052 * s,
@@ -577,6 +601,16 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
     const boxD = Math.max(ringR * 2.14, crownGearR * 2.32);
 
     // Carcaça redutora EV em corte translúcido + parafusos de união
+    this.setInspectMeta({
+      id: 'ev-gearbox',
+      namePt: `Redutor & Diferencial EV`,
+      nameEn: `EV Reducer & Differential`,
+      sizePt: `${gb} · ${fd.toFixed(2)}:1`,
+      sizeEn: `${gb} · ${fd.toFixed(2)}:1`,
+      matPt: `Alumínio Fundido · Aço Cementado`,
+      matEn: `Cast Aluminum · Hardened Steel`,
+      explode: [d * 1.85, 0.65, 0],
+    });
     this.addPart(this.staticTrans, 'cyl', this.matTRS(xOrigin, 0, zCenter, 0, 0, Math.PI * 0.5, caseR, 0.58 * s, caseR), C_CASE, [0.48, 36]);
     this.addPart(this.staticTrans, 'bevelBox', this.matTRS(xDiff, 0, zCenter, 0, 0, 0, boxW, boxH, boxD), C_CASE, [0.46, 34]);
     for (let b = 0; b < 8; b++) {
@@ -705,6 +739,7 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
     if (diffType === 'e-LSD Vetorizado') {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xDiff + boxW * 0.26, 0.06 * s, zCenter + boxD * 0.26, Math.PI * 0.5, 0, 0, 0.068 * s, 0.14 * s, 0.068 * s), C_ELSD, [0.76, 62]);
     }
+    this.setInspectMeta(null);
 }
 
 buildStandaloneGearboxScene() {
@@ -743,6 +778,16 @@ addHvBatteryPack(cx: number, cy: number, cz: number, lenX: number, widthZ: numbe
     }
 
     // Base arrefecida + chapa térmica inferior + tampa superior em corte transparente
+    this.setInspectMeta({
+      id: 'ev-battery',
+      namePt: `Pack Bateria HV · ${packArch}`,
+      nameEn: `HV Battery Pack · ${packArch}`,
+      sizePt: `${kwh} kWh · ${Math.round(lenX * 920)}×${Math.round(widthZ * 920)} mm`,
+      sizeEn: `${kwh} kWh · ${Math.round(lenX * 920)}×${Math.round(widthZ * 920)} mm`,
+      matPt: `${chem} (${cellFmt})`,
+      matEn: `${chem} (${cellFmt})`,
+      explode: [0, 0.12, 2.1],
+    });
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, cy - thickY * 0.46, cz, 0, 0, 0, lenX * 1.04, 0.044, widthZ * 1.04), C_TRAY, [0.52, 38]);
     this.addPart(this.staticOpaque, 'box', this.matTRS(cx, cy - thickY * 0.36, cz, 0, 0, 0, lenX * 0.96, 0.020, widthZ * 0.96), C_COOLPLATE, [0.64, 48]);
     this.addPart(this.staticTrans, 'bevelBox', this.matTRS(cx, cy + 0.02, cz, 0, 0, 0, lenX, thickY, widthZ), [0.32, 0.38, 0.48, 1.0], [0.56, 46]);
@@ -839,6 +884,7 @@ addHvBatteryPack(cx: number, cy: number, cz: number, lenX: number, widthZ: numbe
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xBdu, cy + thickY * 0.52, cz, 0, 0, 0, 0.18, 0.04, 0.22), C_HV_ORANGE, [0.58, 42]);
     // Barramento coletor HV central
     this.addPart(this.staticOpaque, 'box', this.matTRS(cx, cy + thickY * 0.36, cz, 0, 0, 0, lenX * 0.76, 0.018, 0.044), C_HV_ORANGE, [0.56, 40]);
+    this.setInspectMeta(null);
 
     return {
         frontHv: [cx - lenX * 0.48, cy + thickY * 0.22, cz],
@@ -1053,34 +1099,25 @@ renderGL() {
     if (!w || !h) return;
     gl.viewport(0, 0, w, h);
     const studioOn = appState.isStudioBgEnabled();
+    const cinematicOn = appState.isFineTunerEnabled() || this.assemblyAnimActive ? 1.0 : 0.0;
     if (studioOn) {
-        gl.clearColor(0.012, 0.014, 0.020, 1.0);
+        if (cinematicOn > 0.5) {
+            gl.clearColor(0.003, 0.004, 0.007, 1.0);
+        } else {
+            gl.clearColor(0.012, 0.014, 0.020, 1.0);
+        }
     } else {
         gl.clearColor(0, 0, 0, 0);
     }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    const dist = this.baseDist / this.cam.zoom;
-    const cy = Math.cos(this.cam.pitch), sy = Math.sin(this.cam.pitch);
-    const cx = Math.cos(this.cam.yaw), sx = Math.sin(this.cam.yaw);
-
-    const rightX = cx, rightZ = -sx;
-    const tx = (this.sceneCenterX || 0) + this.cam.panX * rightX;
-    const ty = this.cam.panY;
-    const tz = this.cam.panX * rightZ;
-
-    const eye = [
-        tx + dist * cy * sx,
-        ty + dist * sy,
-        tz + dist * cy * cx
-    ];
-    const proj = this.matPersp(0.68, w / h, 0.1, 80.0);
-    const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
-    const viewProj = this.matMul(proj, view);
+    const { eye, viewProj } = this.computeCameraFraming(w, h);
+    this.syncRenderFrameHover(viewProj);
     const lowPerf = (appState.isPerfEnabled()) ? 1.0 : 0.0;
     this.meshes = (lowPerf > 0.5 && this.loMeshes) ? this.loMeshes : (this.hiMeshes || this.meshes);
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
+    if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
     gl.uniform3fv(this.loc.uCamPos, eye);
     this._boundMesh = null;
 
@@ -1116,6 +1153,27 @@ renderGL() {
     const C_COPPER = [0.88, 0.48, 0.20, 1.0];
     const C_CARBON = [0.12, 0.14, 0.18, 1.0];
 
+    const evRotorMeta: PartInspectMeta = {
+        id: 'ev-rotor',
+        namePt: `Rotor EV · ${this.config.poles || 8} Pólos`,
+        nameEn: `EV Rotor · ${this.config.poles || 8} Poles`,
+        sizePt: `Ø ${Math.round((Number(this.config.statorDiam) || 240) * 0.62)} × ${Math.round(Number(this.config.stackLen) || 165)} mm`,
+        sizeEn: `Ø ${Math.round((Number(this.config.statorDiam) || 240) * 0.62)} × ${Math.round(Number(this.config.stackLen) || 165)} mm`,
+        matPt: this.config.rotorType || 'Neodímio N52',
+        matEn: this.config.rotorType || 'Neodymium N52',
+        explode: [-1.75, 0.92, 0],
+    };
+    const evGearMeta: PartInspectMeta = {
+        id: 'ev-gears',
+        namePt: `Engrenagem & Eixo EV`,
+        nameEn: `EV Gearset & Half-Shafts`,
+        sizePt: `Relação ${(parseFloat(String(this.config.finalDrive)) || 9.73).toFixed(2)}:1`,
+        sizeEn: `Ratio ${(parseFloat(String(this.config.finalDrive)) || 9.73).toFixed(2)}:1`,
+        matPt: `Aço Ni-Cr Cementado`,
+        matEn: `Case-Hardened Ni-Cr Steel`,
+        explode: [1.85, 0.65, 0],
+    };
+
     const evPStep = lowPerf > 0.5 ? 2 : 1;
     for (const er of this.dynamicEvRotors) {
         const ang = er.angle || 0;
@@ -1126,25 +1184,25 @@ renderGL() {
             for (const discSide of [-1, 1]) {
                 const dz = er.cz + discSide * er.lenCore * 0.36;
                 const discM = this.matTRS(er.cx, er.cy, dz, Math.PI * 0.5, 0, ang, er.rRotor, er.lenCore * 0.18, er.rRotor);
-                this.drawItem(this.meshes.cyl, discM, er.rotorType === 'Manga Carbono (Alta RPM)' ? C_CARBON : C_ROTOR_STEEL, [0.68, 52], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, er.rotorType === 'Manga Carbono (Alta RPM)' ? C_CARBON : C_ROTOR_STEEL, [0.68, 52], evRotorMeta);
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
                     const mr = er.rRotor * 0.72;
                     const mCol = (er.rotorType === 'Halbach Array' && p % 2 === 1) ? C_MAG_CYAN : C_MAG_N52;
                     const mSize = Math.min(0.11 * s, (er.rRotor * 1.45) / nP);
                     const magM = this.matTRS(er.cx + Math.cos(pa) * mr, er.cy + Math.sin(pa) * mr, dz - discSide * er.lenCore * 0.06, 0, 0, pa, er.rRotor * 0.34, mSize, 0.036 * s);
-                    this.drawItem(this.meshes.box, magM, mCol, [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', magM, mCol, [0.84, 68], evRotorMeta);
                 }
             }
             const sideDir = er.cz >= 0 ? 1 : -1;
             const hubM = this.matTRS(er.cx, er.cy, er.cz + sideDir * er.lenCore * 0.56, Math.PI * 0.5, 0, ang, er.rRotor * 0.82, 0.032 * s, er.rRotor * 0.82);
-            this.drawItem(this.meshes.cyl, hubM, [0.64, 0.68, 0.74, 1.0], [0.82, 66], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, [0.64, 0.68, 0.74, 1.0], [0.82, 66], evRotorMeta);
             if (lowPerf < 0.5) {
                 for (let k = 0; k < 5; k++) {
                     const ka = ang + (k * Math.PI * 2) / 5;
                     const lugR = er.rRotor * 0.32;
                     const lugM = this.matTRS(er.cx + Math.cos(ka) * lugR, er.cy + Math.sin(ka) * lugR, er.cz + sideDir * (er.lenCore * 0.64), Math.PI * 0.5, 0, ka, 0.022 * s, 0.05 * s, 0.022 * s);
-                    this.drawItem(this.meshes.hex, lugM, [0.88, 0.90, 0.95, 1.0], [0.88, 72], viewProj);
+                    this.drawDynamicItem(this.meshes.hex, 'hex', lugM, [0.88, 0.90, 0.95, 1.0], [0.88, 72], evRotorMeta);
                 }
             }
         } else if (er.isAxial) {
@@ -1152,14 +1210,14 @@ renderGL() {
             for (const discSide of [-1, 1]) {
                 const dx = er.cx + discSide * er.lenCore * 0.36;
                 const discM = this.matSpinX(dx, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor, er.lenCore * 0.18, er.rRotor);
-                this.drawItem(this.meshes.cyl, discM, er.rotorType === 'Manga Carbono (Alta RPM)' ? C_CARBON : C_ROTOR_STEEL, [0.68, 52], viewProj);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, er.rotorType === 'Manga Carbono (Alta RPM)' ? C_CARBON : C_ROTOR_STEEL, [0.68, 52], evRotorMeta);
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
                     const mr = er.rRotor * 0.72;
                     const mCol = (er.rotorType === 'Halbach Array' && p % 2 === 1) ? C_MAG_CYAN : C_MAG_N52;
                     const mSize = Math.min(0.11 * s, (er.rRotor * 1.45) / nP);
                     const magM = this.matTRS(dx - discSide * er.lenCore * 0.06, er.cy + Math.cos(pa) * mr, er.cz + Math.sin(pa) * mr, pa, 0, 0, 0.036 * s, er.rRotor * 0.34, mSize);
-                    this.drawItem(this.meshes.box, magM, mCol, [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', magM, mCol, [0.84, 68], evRotorMeta);
                 }
             }
         } else {
@@ -1170,19 +1228,19 @@ renderGL() {
                 ? er.rRotor * 1.02
                 : (er.rotorType === 'Neodímio N52 (V-Shape)' ? er.rRotor * 0.80 : (er.rotorType === 'Rotor Bobinado (EESM)' ? er.rRotor * 0.78 : er.rRotor * 0.88));
             const coreM = this.matSpinX(er.cx, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, rCore, er.lenCore * 0.98, rCore);
-            this.drawItem(this.meshes.cyl, coreM, bodyCol, bodySpec);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', coreM, bodyCol, bodySpec, evRotorMeta);
 
             if (er.rotorType === 'Gaiola de Cobre') {
                 for (const eS of [-1, 1]) {
                     const endRM = this.matSpinX(er.cx + eS * er.lenCore * 0.49, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor * 0.98, 0.035 * s, er.rRotor * 0.98);
-                    this.drawItem(this.meshes.cyl, endRM, C_COPPER, [0.86, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', endRM, C_COPPER, [0.86, 68], evRotorMeta);
                 }
                 const barCnt = Math.max(10, nP * 2);
                 for (let b = 0; b < barCnt; b += evPStep) {
                     const ba = ang + (b * Math.PI * 2) / barCnt;
                     const br = er.rRotor * 0.92;
                     const barM = this.matTRS(er.cx, er.cy + Math.cos(ba) * br, er.cz + Math.sin(ba) * br, ba, 0, 0, er.lenCore * 1.01, 0.028 * s, 0.024 * s);
-                    this.drawItem(this.meshes.box, barM, C_COPPER, [0.86, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', barM, C_COPPER, [0.86, 68], evRotorMeta);
                 }
             } else if (er.rotorType === 'Rotor Bobinado (EESM)') {
                 for (let p = 0; p < nP; p += evPStep) {
@@ -1190,12 +1248,12 @@ renderGL() {
                     const pr = er.rRotor * 0.86;
                     const poleW = Math.min(0.08 * s, (er.rRotor * 1.3) / nP);
                     const poleM = this.matTRS(er.cx, er.cy + Math.cos(pa) * pr, er.cz + Math.sin(pa) * pr, pa, 0, 0, er.lenCore * 0.86, er.rRotor * 0.24, poleW);
-                    this.drawItem(this.meshes.bevelBox, poleM, C_COPPER, [0.82, 62], viewProj);
+                    this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', poleM, C_COPPER, [0.82, 62], evRotorMeta);
                 }
                 // Anéis coletores no eixo traseiro
                 for (const srOff of [-0.04, 0.04]) {
                     const srM = this.matSpinX(er.cx - er.lenCore * 0.56 + srOff * s, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor * 0.34, 0.024 * s, er.rRotor * 0.34);
-                    this.drawItem(this.meshes.cyl, srM, [0.84, 0.62, 0.24, 1.0], [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', srM, [0.84, 0.62, 0.24, 1.0], [0.84, 68], evRotorMeta);
                 }
             } else if (er.rotorType === 'Halbach Array') {
                 for (let p = 0; p < nP; p += evPStep) {
@@ -1204,20 +1262,20 @@ renderGL() {
                     const mCol = p % 2 === 0 ? C_MAG_N52 : C_MAG_CYAN;
                     const arcW = Math.min(0.11 * s, (er.rRotor * 1.6) / nP);
                     const magM = this.matTRS(er.cx, er.cy + Math.cos(pa) * mr, er.cz + Math.sin(pa) * mr, pa, 0, 0, er.lenCore * 0.94, 0.035 * s, arcW);
-                    this.drawItem(this.meshes.box, magM, mCol, [0.86, 70], viewProj);
+                    this.drawDynamicItem(this.meshes.box, 'box', magM, mCol, [0.86, 70], evRotorMeta);
                 }
             } else if (er.rotorType === 'Manga Carbono (Alta RPM)') {
                 for (const eS of [-1, 1]) {
                     const capM = this.matSpinX(er.cx + eS * er.lenCore * 0.48, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor * 1.04, 0.036 * s, er.rRotor * 1.04);
-                    this.drawItem(this.meshes.cyl, capM, [0.76, 0.72, 0.60, 1.0], [0.84, 68], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', capM, [0.76, 0.72, 0.60, 1.0], [0.84, 68], evRotorMeta);
                 }
                 const stripeM = this.matTRS(er.cx, er.cy + Math.cos(ang) * er.rRotor * 1.03, er.cz + Math.sin(ang) * er.rRotor * 1.03, ang, 0, 0, er.lenCore * 0.84, 0.018 * s, 0.032 * s);
-                this.drawItem(this.meshes.box, stripeM, [0.24, 0.78, 0.96, 1.0], [0.72, 54], viewProj);
+                this.drawDynamicItem(this.meshes.box, 'box', stripeM, [0.24, 0.78, 0.96, 1.0], [0.72, 54], evRotorMeta);
             } else {
                 // Neodímio N52 (V-Shape): ranhuras V expostas no núcleo laminado com pratos de retenção
                 for (const eS of [-1, 1]) {
                     const endPlateM = this.matSpinX(er.cx + eS * er.lenCore * 0.48, er.cy, er.cz, ang, 0, 0, Math.PI * 0.5, er.rRotor * 0.96, 0.024 * s, er.rRotor * 0.96);
-                    this.drawItem(this.meshes.cyl, endPlateM, C_ROTOR_STEEL, [0.72, 56], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', endPlateM, C_ROTOR_STEEL, [0.72, 56], evRotorMeta);
                 }
                 for (let p = 0; p < nP; p += evPStep) {
                     const pa = ang + (p * Math.PI * 2) / nP;
@@ -1225,13 +1283,13 @@ renderGL() {
                     for (const vSign of [-1, 1]) {
                         const va = pa + vSign * 0.16;
                         const magM = this.matTRS(er.cx, er.cy + Math.cos(va) * mr, er.cz + Math.sin(va) * mr, va + vSign * 0.36, 0, 0, er.lenCore * 0.92, 0.075 * s, 0.024 * s);
-                        this.drawItem(this.meshes.box, magM, C_MAG_N52, [0.86, 72], viewProj);
+                        this.drawDynamicItem(this.meshes.box, 'box', magM, C_MAG_N52, [0.86, 72], evRotorMeta);
                     }
                 }
             }
             // Veio estriado central que roda sempre com o rotor
             const markerM = this.matTRS(er.cx, er.cy + Math.cos(ang) * (er.rRotor * 0.25), er.cz + Math.sin(ang) * (er.rRotor * 0.25), ang, 0, 0, er.lenCore * 1.06, 0.032 * s, 0.032 * s);
-            this.drawItem(this.meshes.box, markerM, [0.92, 0.38, 0.24, 1.0], [0.70, 52], viewProj);
+            this.drawDynamicItem(this.meshes.box, 'box', markerM, [0.92, 0.38, 0.24, 1.0], [0.70, 52], evRotorMeta);
         }
     }
 
@@ -1240,29 +1298,29 @@ renderGL() {
         const ang = r.angle !== undefined ? r.angle : this.crankAngle * (r.speedMult || 1);
         if (r.type === 'evGear') {
             const gearM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
-            this.drawItem(this.meshes.gear, gearM, r.colorRim, [0.78, 60], viewProj);
+            this.drawDynamicItem(this.meshes.gear, 'gear', gearM, r.colorRim, [0.78, 60], evGearMeta);
         } else if (r.type === 'coolingFan') {
             const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.26, 0.045, r.r * 0.26);
-            this.drawItem(this.meshes.cyl, hubM, r.colorHub, [0.78, 62], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, r.colorHub, [0.78, 62], evRotorMeta);
             const wheelM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, 0.068, r.r);
-            this.drawItem(this.meshes.impeller, wheelM, r.colorBlade, [0.82, 66], viewProj);
+            this.drawDynamicItem(this.meshes.impeller, 'impeller', wheelM, r.colorBlade, [0.82, 66], evRotorMeta);
         } else if (r.type === 'zAxle') {
             // Coroa principal do diferencial a rodar em torno de Z
             const crownM = this.matTRS(r.cx, r.cy, r.cz, Math.PI * 0.5, 0, ang, r.ringR, 0.085, r.ringR);
-            this.drawItem(this.meshes.gear, crownM, r.C_GEAR, [0.78, 62], viewProj);
+            this.drawDynamicItem(this.meshes.gear, 'gear', crownM, r.C_GEAR, [0.78, 62], evGearMeta);
             const carrierCol = r.diffType === 'LSD Mecânico' ? r.C_BRONZE : (r.diffType === 'e-LSD Vetorizado' ? r.C_ELSD : (r.diffType === 'Spool Direto' ? [0.84, 0.26, 0.22, 1.0] : r.C_GEAR));
             const carrierLen = Math.min(0.22, r.ringR * 0.64);
             const carrierM = this.matTRS(r.cx, r.cy, r.cz, Math.PI * 0.5, 0, ang, r.ringR * 0.54, carrierLen, r.ringR * 0.54);
-            this.drawItem(this.meshes.cyl, carrierM, carrierCol, [0.74, 58], viewProj);
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', carrierM, carrierCol, [0.74, 58], evGearMeta);
             if (r.showHalfShafts) {
                 for (const side of [-1, 1]) {
                     const sz = r.cz + side * (r.spanZ * 0.55);
                     const axM = this.matTRS(r.cx, r.cy, sz, Math.PI * 0.5, 0, ang, r.shaftR, r.spanZ * 0.90, r.shaftR);
-                    this.drawItem(this.meshes.cyl, axM, r.C_AXLE, [0.68, 52], viewProj);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', axM, r.C_AXLE, [0.68, 52], evGearMeta);
                     const bootM = this.matTRS(r.cx, r.cy, r.cz + side * r.spanZ * 0.30, Math.PI * 0.5, 0, ang, r.shaftR * 1.55, 0.14, r.shaftR * 1.55);
-                    if (lowPerf < 0.5) this.drawItem(this.meshes.cyl, bootM, r.C_BOOT, [0.22, 16], viewProj);
+                    if (lowPerf < 0.5) this.drawDynamicItem(this.meshes.cyl, 'cyl', bootM, r.C_BOOT, [0.22, 16], evGearMeta);
                     const outerFlange = this.matTRS(r.cx, r.cy, r.cz + side * r.spanZ, Math.PI * 0.5, 0, ang, r.shaftR * 2.1, 0.06, r.shaftR * 2.1);
-                    this.drawItem(this.meshes.gear, outerFlange, r.C_GEAR, [0.80, 64], viewProj);
+                    this.drawDynamicItem(this.meshes.gear, 'gear', outerFlange, r.C_GEAR, [0.80, 64], evGearMeta);
                 }
             }
         }
@@ -1296,7 +1354,7 @@ renderGL() {
     }
 
     // Carcaças exteriores em corte transparente
-    if (this.cutaway) {
+    if (this.isCutawayRender()) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);

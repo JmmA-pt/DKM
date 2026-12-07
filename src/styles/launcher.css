@@ -168,7 +168,7 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 22px;
+    gap: 18px;
     align-items: stretch;
 }
 
@@ -396,7 +396,7 @@
     text-transform: uppercase;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
     .launcher-cards-grid {
         grid-template-columns: 1fr;
     }
