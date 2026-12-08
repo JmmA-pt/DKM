@@ -192,9 +192,6 @@ export function buildStudioEnvironment(
           const barSpec: Spec2 = isLit ? [1.22, -1.0] : [0.42, 28];
           pushPart('box', viewer.matTRS(brdX + 0.044, sy, 1.32 - (1.10 - sw) * 0.5, 0, 0, 0, 0.014, 0.026, sw), barCol, barSpec, 'negX', negXLim);
         }
-        // Subtle tactile plaque at the bottom-right of the 3D board for the discreet clue button
-        pushPart('bevelBox', viewer.matTRS(brdX + 0.044, brdY - 0.64, 1.32, 0, 0, 0, 0.018, 0.14, 0.62), [0.10, 0.14, 0.20, 1.0], [0.68, 52], 'negX', negXLim);
-        pushPart('box', viewer.matTRS(brdX + 0.054, brdY - 0.64, 1.32, 0, 0, 0, 0.010, 0.032, 0.44), [0.22, 0.86, 0.98, 1.0], [1.12, -1.0], 'negX', negXLim);
       }
     }
   }

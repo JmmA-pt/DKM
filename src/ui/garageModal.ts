@@ -1,4 +1,5 @@
 import { DB_I18N } from '../i18n/common';
+import { getRotatingClue } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
 import type { EngineMode, EngineSnapshot, SavedEngine } from '../types/powertrain';
@@ -91,6 +92,12 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
   function syncStoragePill() {
     if (storagePill) {
       storagePill.textContent = 'LocalStorage · Browser';
+      const clue = getRotatingClue(3);
+      storagePill.title = clue ? `“${appState.appLang === 'en' ? clue.clueEn : clue.cluePt}”` : '';
+    }
+    if (inputSearch) {
+      const sClue = getRotatingClue(7);
+      inputSearch.title = sClue ? `“${appState.appLang === 'en' ? sClue.clueEn : sClue.cluePt}”` : '';
     }
   }
 

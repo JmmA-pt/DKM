@@ -1,7 +1,14 @@
 import { engineAudio } from '../audio/engineAudio';
 import { LAUNCHER_I18N } from '../i18n/common';
+import {
+  ENGINE_EASTER_EGGS,
+  type EngineEasterEgg,
+  getDiscoveredEasterEggIds,
+  getRotatingClue,
+} from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import type { AppLang, EngineMode } from '../types/powertrain';
+import { createGuideModal } from './guideModal';
 
 export interface LauncherHooks {
   onEnterIce: (isHybrid: boolean, lang: AppLang) => void;
@@ -9,6 +16,7 @@ export interface LauncherHooks {
   onDeactivateAll: () => void;
   onLangChanged: (lang: AppLang) => void;
   onFineTunerActivated?: () => void;
+  onSelectDiscoveredEgg?: (egg: EngineEasterEgg) => void;
 }
 
 export interface LauncherController {
@@ -46,12 +54,77 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
   const btnSettingsFineTuner = document.getElementById('settings-btn-fine-tuner');
   const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings];
+  const guideModal = createGuideModal({ closeSettings: () => setSettingsOpen(false) });
 
   let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
   let shellEnterTimer: ReturnType<typeof setTimeout> | null = null;
   let isLaunchingMode = false;
 
+  const settingsEggsRow = document.getElementById('settings-eggs-row') as HTMLElement | null;
+  const settingsEggsCount = document.getElementById('settings-eggs-count');
+  const settingsEggsWhisper = document.getElementById('settings-eggs-whisper');
+  const settingsEggsList = document.getElementById('settings-eggs-list');
+
+  function renderSettingsEasterEggs() {
+    const lang: AppLang = appState.appLang === 'en' ? 'en' : 'pt';
+    const t = LAUNCHER_I18N[lang] || LAUNCHER_I18N.pt;
+    const discoveredIds = getDiscoveredEasterEggIds();
+    const total = ENGINE_EASTER_EGGS.length;
+    const foundEggs = ENGINE_EASTER_EGGS.filter((e) => discoveredIds.includes(e.id));
+
+    const launcherSub = document.getElementById('launcher-subtitle');
+    if (launcherSub) {
+      const subClue = getRotatingClue(1);
+      launcherSub.title = subClue ? `“${lang === 'en' ? subClue.clueEn : subClue.cluePt}”` : '';
+    }
+
+    if (settingsEggsRow) {
+      settingsEggsRow.hidden = foundEggs.length === 0;
+    }
+    if (settingsEggsCount) {
+      settingsEggsCount.textContent = `${discoveredIds.length} / ${total}`;
+    }
+    const remaining = ENGINE_EASTER_EGGS.filter((e) => !discoveredIds.includes(e.id));
+    if (settingsEggsWhisper) {
+      if (remaining.length === 0) {
+        settingsEggsWhisper.textContent = t.settingsEggsAllDone;
+      } else {
+        const clueObj = getRotatingClue(new Date().getMinutes());
+        const clue = clueObj ? (lang === 'en' ? clueObj.clueEn : clueObj.cluePt) : '';
+        settingsEggsWhisper.textContent = clue ? `“${clue}”` : '';
+      }
+    }
+    if (settingsEggsList) {
+      settingsEggsList.innerHTML = '';
+      for (const egg of foundEggs) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'settings-egg-item';
+
+        const title = document.createElement('span');
+        title.className = 'settings-egg-title';
+        title.textContent = `🏆 ${egg.triggerLabel}`;
+
+        const car = document.createElement('span');
+        car.className = 'settings-egg-car';
+        car.textContent = egg.carName;
+
+        const eng = document.createElement('span');
+        eng.className = 'settings-egg-engine';
+        eng.textContent = egg.engineCode;
+
+        btn.append(title, car, eng);
+        btn.addEventListener('click', () => {
+          setSettingsOpen(false);
+          hooks.onSelectDiscoveredEgg?.(egg);
+        });
+        settingsEggsList.appendChild(btn);
+      }
+    }
+  }
+
   function setSettingsOpen(isOpen: boolean) {
+    if (isOpen) renderSettingsEasterEggs();
     if (settingsBackdrop) settingsBackdrop.hidden = !isOpen;
     settingsTriggers.forEach((btn) => {
       if (!btn) return;
@@ -111,6 +184,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-perf-desc', t.settingsPerfDesc);
     setTxt('settings-fine-tuner-lbl', t.settingsFineTunerLbl);
     setTxt('settings-fine-tuner-desc', t.settingsFineTunerDesc);
+    setTxt('settings-guide-lbl', t.settingsGuideLbl);
+    setTxt('settings-guide-desc', t.settingsGuideDesc);
+    setTxt('settings-btn-guide', t.settingsGuideBtn);
+    setTxt('settings-eggs-lbl', t.settingsEggsLbl);
+    renderSettingsEasterEggs();
+    guideModal.syncLang();
 
     appState.syncStudioBgUI();
     appState.syncPerfUI();

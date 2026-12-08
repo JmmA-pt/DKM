@@ -1,7 +1,7 @@
 import {
-  ENGINE_EASTER_EGGS,
   type EngineEasterEgg,
-  getDiscoveredEasterEggIds,
+  getContextualClueForEngine,
+  getUndiscoveredClueEggs,
   markEasterEggDiscovered,
   matchEngineEasterEgg,
 } from '../physics/easterEggs';
@@ -57,6 +57,7 @@ export interface FineTunerController {
   onModeVisibilityChange(): void;
   playIntroAnimation(): void;
   stopIntroAnimation(): void;
+  loadEasterEgg(egg: EngineEasterEgg): void;
 }
 
 const FT_I18N = {
@@ -91,13 +92,6 @@ const FT_I18N = {
     aiRecLbl: 'O QUE AJUSTAR (RECOMENDAÇÕES):',
     rangePrefix: 'Alcance',
     withBoxPrefix: 'Conjunto c/ caixa',
-    boardBtn: '💡',
-    boardBtnTitle: 'Abrir pistas do quadro da oficina',
-    boardTitle: 'QUADRO DE PISTAS · OFICINA',
-    boardSubtitle: '2 pistas afixadas no quadro da oficina. Descobre os códigos secretos no campo de descrição da IA.',
-    boardClueTag: 'PISTA',
-    boardFoundTag: '🏆 DESCOBERTO',
-    boardDiscTitle: 'EASTER EGGS DESCOBERTOS (CLICA PARA CARREGAR)',
   },
   en: {
     panelTitle: 'FINE TUNER MODE',
@@ -130,13 +124,6 @@ const FT_I18N = {
     aiRecLbl: 'RECOMMENDED ADJUSTMENTS:',
     rangePrefix: 'Est. Range',
     withBoxPrefix: 'Full assembly',
-    boardBtn: '💡',
-    boardBtnTitle: 'Open workshop board clues',
-    boardTitle: 'WORKSHOP CLUE BOARD',
-    boardSubtitle: '2 clues pinned on the workshop board. Discover the secret codes in the AI description box.',
-    boardClueTag: 'CLUE',
-    boardFoundTag: '🏆 DISCOVERED',
-    boardDiscTitle: 'DISCOVERED EASTER EGGS (CLICK TO LOAD)',
   },
 } as const;
 
@@ -148,12 +135,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const introStage = byId<HTMLElement>('ft-intro-stage');
   const introFill = byId<HTMLElement>('ft-intro-fill');
   const btnIntroSkip = byId<HTMLButtonElement>('ft-intro-skip');
-
-  const btnBoard = byId<HTMLButtonElement>('ft-board-3d-btn');
-  const boardPopover = byId<HTMLElement>('ft-board-popover');
-  const boardClose = byId<HTMLButtonElement>('ft-board-close');
-  const boardProgress = byId<HTMLElement>('ft-board-progress');
-  const boardGrid = byId<HTMLElement>('ft-board-grid');
 
   const btnReplay = byId<HTMLButtonElement>('ft-btn-replay');
   const btnCollapse = byId<HTMLButtonElement>('ft-btn-collapse');
@@ -183,6 +164,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const aiHeadline = byId<HTMLElement>('ft-ai-headline');
   const aiTips = byId<HTMLElement>('ft-ai-tips');
   const aiRecText = byId<HTMLElement>('ft-ai-rec-text');
+  const whisperNote = byId<HTMLElement>('ft-whisper-note');
 
   let archetypeId: VehicleArchetypeId = 'gt';
   let goal: FineTunerGoal = 'balanced';
@@ -190,6 +172,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   let isIntroPlaying = false;
   let activeIntroViewer: FineTunerAssemblyViewer | null = null;
   let activeEasterEgg: EngineEasterEgg | null = null;
+  let promptHintIdx = 0;
 
   function syncWeightInputs(nextT: number) {
     vehicleWeightTonnes = clampVehicleWeightTonnes(nextT);
@@ -202,59 +185,19 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     }
   }
 
-  function renderBoardUI() {
+  function syncRotatingPromptPlaceholder() {
+    if (!inputPrompt) return;
+    if (document.activeElement === inputPrompt || inputPrompt.value.trim()) return;
     const lang = appState.appLang === 'en' ? 'en' : 'pt';
     const t = FT_I18N[lang];
-    const discovered = getDiscoveredEasterEggIds();
-    const total = ENGINE_EASTER_EGGS.length;
-
-    if (btnBoard) {
-      btnBoard.textContent = `${t.boardBtn} ${discovered.length}/${total}`;
-      btnBoard.title = t.boardBtnTitle;
+    const remaining = getUndiscoveredClueEggs();
+    if (!remaining.length || promptHintIdx % 2 === 0) {
+      inputPrompt.placeholder = t.promptPlaceholder;
+    } else {
+      const egg = remaining[Math.floor(promptHintIdx / 2) % remaining.length];
+      inputPrompt.placeholder = `“${lang === 'en' ? egg.clueEn : egg.cluePt}”`;
     }
-    if (boardProgress) {
-      boardProgress.textContent = `${discovered.length} / ${total}`;
-    }
-
-    if (boardGrid) {
-      boardGrid.innerHTML = '';
-      const allFound = discovered.length >= total;
-      if (allFound) {
-        ENGINE_EASTER_EGGS.forEach((egg) => {
-          const card = document.createElement('div');
-          card.className = 'ft-clue-card is-found';
-
-          const tag = document.createElement('div');
-          tag.className = 'ft-clue-tag';
-          tag.textContent = `🏆 ${egg.triggerLabel}`;
-
-          const eng = document.createElement('div');
-          eng.className = 'ft-clue-unlocked';
-          eng.textContent = egg.engineCode;
-
-          card.append(tag, eng);
-          boardGrid.appendChild(card);
-        });
-      } else {
-        const remaining = ENGINE_EASTER_EGGS.filter((e) => !discovered.includes(e.id));
-        const pair = remaining.slice(0, 2);
-        pair.forEach((egg, idx) => {
-          const card = document.createElement('div');
-          card.className = 'ft-clue-card';
-
-          const tag = document.createElement('div');
-          tag.className = 'ft-clue-tag';
-          tag.textContent = `${t.boardClueTag} #${discovered.length + idx + 1}`;
-
-          const text = document.createElement('div');
-          text.className = 'ft-clue-text';
-          text.textContent = `“${lang === 'en' ? egg.clueEn : egg.cluePt}”`;
-
-          card.append(tag, text);
-          boardGrid.appendChild(card);
-        });
-      }
-    }
+    promptHintIdx++;
   }
 
   function render() {
@@ -330,7 +273,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (aiScore) aiScore.textContent = `${ai.score} / 100`;
     if (aiHeadline) {
       aiHeadline.textContent = activeEasterEgg
-        ? `🏆 EASTER EGG · ${activeEasterEgg.carName}`
+        ? `🏆 SECRET · ${activeEasterEgg.carName}`
         : ai.headline;
     }
     if (aiRecText) {
@@ -339,6 +282,19 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
             lang === 'en' ? activeEasterEgg.storyEn : activeEasterEgg.storyPt
           }`
         : ai.recommendedSummary;
+    }
+    if (whisperNote) {
+      if (activeEasterEgg) {
+        whisperNote.hidden = true;
+      } else {
+        const ctxEgg = getContextualClueForEngine(ctx.iceConfig);
+        if (ctxEgg) {
+          whisperNote.textContent = `💭 “${lang === 'en' ? ctxEgg.clueEn : ctxEgg.cluePt}”`;
+          whisperNote.hidden = false;
+        } else {
+          whisperNote.hidden = true;
+        }
+      }
     }
 
     if (aiTips) {
@@ -401,7 +357,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       }
     }
     render();
-    renderBoardUI();
+    syncRotatingPromptPlaceholder();
   }
 
   function stopIntroAnimation() {
@@ -457,15 +413,10 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher') {
       stopIntroAnimation();
       if (panel) panel.hidden = true;
-      if (boardPopover) {
-        delete boardPopover.dataset.open;
-        boardPopover.hidden = true;
-      }
-      if (btnBoard) btnBoard.hidden = true;
       return;
     }
     render();
-    renderBoardUI();
+    syncRotatingPromptPlaceholder();
   }
 
   function applyPromptIntent(forceEasterEgg = false) {
@@ -487,7 +438,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
         hooks.applyIceEasterEgg?.(egg.config);
       }
       render();
-      renderBoardUI();
       return;
     }
     activeEasterEgg = null;
@@ -539,7 +489,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (Number.isFinite(parsed)) {
       syncWeightInputs(Math.max(MIN_VEHICLE_WEIGHT_T, Math.min(MAX_VEHICLE_WEIGHT_T, parsed)));
       render();
-      renderBoardUI();
     }
   };
   rangeWeight?.addEventListener('input', () => onWeightChange(rangeWeight.value));
@@ -551,34 +500,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     btnCollapse.textContent = collapsed ? '▸' : '▾';
   });
 
-  const setBoardOpen = (open: boolean) => {
-    if (!boardPopover) return;
-    if (open) {
-      renderBoardUI();
-      boardPopover.dataset.open = '1';
-      if (btnBoard && btnBoard.style.left) {
-        boardPopover.style.left = btnBoard.style.left;
-        boardPopover.style.top = btnBoard.style.top;
-      }
-      boardPopover.hidden = false;
-      const viewer = hooks.getContext().viewer as { _needsRender?: boolean } | null | undefined;
-      if (viewer) viewer._needsRender = true;
-    } else {
-      delete boardPopover.dataset.open;
-      boardPopover.hidden = true;
-    }
-  };
-
-  btnBoard?.addEventListener('click', () => {
-    const isOpen = boardPopover?.dataset.open === '1';
-    setBoardOpen(!isOpen);
-  });
-  boardClose?.addEventListener('click', () => setBoardOpen(false));
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && boardPopover?.dataset.open === '1') {
-      setBoardOpen(false);
-    }
-  });
+  setInterval(syncRotatingPromptPlaceholder, 11000);
 
   btnReplay?.addEventListener('click', () => playIntroAnimation());
   btnIntroSkip?.addEventListener('click', () => stopIntroAnimation());
@@ -599,11 +521,17 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   syncWeightInputs(vehicleWeightTonnes);
   syncLang(appState.appLang);
 
+  function loadEasterEgg(egg: EngineEasterEgg) {
+    if (inputPrompt) inputPrompt.value = egg.triggerLabel;
+    applyPromptIntent(true);
+  }
+
   return {
     refresh: render,
     syncLang,
     onModeVisibilityChange,
     playIntroAnimation,
     stopIntroAnimation,
+    loadEasterEgg,
   };
 }

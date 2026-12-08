@@ -2,6 +2,7 @@ import { engineAudio } from '../audio/engineAudio';
 import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
 import { IceMotor3DViewer } from '../graphics/iceViewer';
 import { ICE_I18N } from '../i18n/ice';
+import { getRotatingClue } from '../physics/easterEggs';
 import {
   computeDamperWeightStats,
   computeIceDyno,
@@ -430,6 +431,8 @@ export function createIceController(
           dynoLiveReadout.textContent = `${lt.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(hs.powerKw)} · ${fmtT(hs.torqueNm)}`;
         } else {
           dynoLiveReadout.textContent = lt.engineOff;
+          const dClue = getRotatingClue(5);
+          dynoLiveReadout.title = dClue ? `“${currentLang === 'en' ? dClue.clueEn : dClue.cluePt}”` : '';
         }
       } else {
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;

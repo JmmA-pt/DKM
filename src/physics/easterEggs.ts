@@ -773,7 +773,7 @@ export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
   return bestEgg;
 }
 
-const DISCOVERED_EGGS_KEY = 'dkm_discovered_easter_eggs';
+const DISCOVERED_EGGS_KEY = 'dkm_discovered_secrets_v2';
 
 export function getDiscoveredEasterEggIds(): string[] {
   try {
@@ -798,6 +798,64 @@ export function markEasterEggDiscovered(id: string): boolean {
   return true;
 }
 
-export function getBoardClueEggs(): EngineEasterEgg[] {
-  return ENGINE_EASTER_EGGS.filter((e) => e.featuredOnBoard);
+export function getUndiscoveredClueEggs(): EngineEasterEgg[] {
+  const discovered = new Set(getDiscoveredEasterEggIds());
+  return ENGINE_EASTER_EGGS.filter((e) => !discovered.has(e.id));
+}
+
+export function getContextualClueForEngine(cfg?: Partial<IceConfig>): EngineEasterEgg | null {
+  const remaining = getUndiscoveredClueEggs();
+  if (!remaining.length || !cfg) return null;
+  const fmt = cfg.formato || '';
+  const cyl = Number(cfg.cilindros) || 0;
+  const adm = cfg.admissao || '';
+  const cam = cfg.camshaft || '';
+  const hyb = Boolean(cfg.hybrid_enabled);
+
+  const exact = remaining.find((egg) => {
+    const ec = egg.config;
+    if (ec.formato !== fmt) return false;
+    if (fmt === 'WANKEL') return ec.cilindros === cyl || true;
+    if (hyb && ec.hybrid_enabled) return true;
+    if (ec.cilindros === cyl && (!adm || ec.admissao === adm)) return true;
+    if (cam === 'Freevalve' && ec.camshaft === 'Freevalve') return true;
+    return false;
+  });
+  if (exact) return exact;
+
+  return remaining.find((egg) => egg.config.formato === fmt) || null;
+}
+
+const PART_CLUE_PREFS: Record<string, string[]> = {
+  'ice-wankel': ['brap_machine', 'le_mans_1991'],
+  'ice-turbo': ['r32_relic', 'nissan_r33_godzilla_father', 'nissan_r34_jdm_legend', 'nissan_r35_godzilla', 'tokyo_titan', 'audi_s1'],
+  'ice-supercharger': ['freedom_v8'],
+  'ice-gearbox': ['koenigsegg_why_shift', 'crimson_twelve_head'],
+  'ice-hybrid-motor': ['koenigsegg_why_shift'],
+  'ice-head': ['koenigsegg_50_tt_v8', 'koenigsegg_tfg', 'yamahas_revenge', 'forbidden_v16'],
+  'ice-block': ['forbidden_v16', 'tokyo_titan'],
+  'ice-crank': ['koenigsegg_50_tt_v8', 'nissan_r33_godzilla_father'],
+  'ice-valvetrain': ['koenigsegg_tfg', 'audi_s1'],
+  'ice-exhaust': ['yamahas_revenge', 'le_mans_1991'],
+  'ice-intake': ['nissan_r34_jdm_legend', 'r32_relic'],
+  'ice-flywheel': ['crimson_twelve_head', 'nissan_r35_godzilla'],
+};
+
+export function getRotatingClue(slotOffset = 0): EngineEasterEgg | null {
+  const remaining = getUndiscoveredClueEggs();
+  if (!remaining.length) return null;
+  const idx = Math.abs(Math.floor(slotOffset)) % remaining.length;
+  return remaining[idx];
+}
+
+export function getClueForPartId(partId: string): EngineEasterEgg | null {
+  const remaining = getUndiscoveredClueEggs();
+  if (!remaining.length) return null;
+  const prefs = PART_CLUE_PREFS[partId];
+  if (!prefs) return null;
+  for (const id of prefs) {
+    const found = remaining.find((e) => e.id === id);
+    if (found) return found;
+  }
+  return null;
 }

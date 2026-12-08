@@ -1,4 +1,5 @@
 import type { BaseMotor3DViewer, PartInspectMeta } from '../graphics/webglCore';
+import { getClueForPartId } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import type { AppLang } from '../types/powertrain';
 
@@ -52,6 +53,13 @@ function renderPartTooltip(
   matDiv.append(matStrong, matText);
 
   el.append(nameDiv, sizeDiv, matDiv);
+  const whisperEgg = getClueForPartId(meta.id);
+  if (whisperEgg) {
+    const wDiv = document.createElement('div');
+    wDiv.className = 'part-inspect-whisper';
+    wDiv.textContent = `“${isEn ? whisperEgg.clueEn : whisperEgg.cluePt}”`;
+    el.append(wDiv);
+  }
   el.hidden = false;
 
   const maxX = Math.max(12, window.innerWidth - 265);

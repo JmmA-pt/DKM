@@ -43,6 +43,12 @@ launcherCtrl = createLauncherController({
     }
     fineTunerCtrl?.playIntroAnimation();
   },
+  onSelectDiscoveredEgg: (egg) => {
+    if (!appState.isFineTunerEnabled()) {
+      appState.setFineTunerEnabled(true);
+    }
+    fineTunerCtrl?.loadEasterEgg(egg);
+  },
 });
 
 iceCtrl = createIceController(

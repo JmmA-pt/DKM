@@ -139,7 +139,6 @@ export abstract class BaseMotor3DViewer {
   private hoverPool: Array<{ type: MeshType; model: Float32Array; meta: PartInspectMeta }> = [];
   private hoverCount = 0;
   private lastViewProj: Float32Array | null = null;
-  protected lastEye: Vec3 | null = null;
   private hoverCallback?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void;
   private _explodeModelTmp = new Float32Array(16);
   private _explodeNormTmp = new Float32Array(9);
@@ -1251,77 +1250,6 @@ export abstract class BaseMotor3DViewer {
   protected syncRenderFrameHover(viewProj: Float32Array): void {
     this.lastViewProj = viewProj;
     this.hoverCount = 0;
-    this.syncBoardButtonHotspot(viewProj);
-  }
-
-  private projectPointToScreen(
-    wx: number,
-    wy: number,
-    wz: number,
-    m: Float32Array,
-    rect: DOMRect
-  ): { x: number; y: number } | null {
-    const cx = m[0] * wx + m[4] * wy + m[8] * wz + m[12];
-    const cy = m[1] * wx + m[5] * wy + m[9] * wz + m[13];
-    const cw = m[3] * wx + m[7] * wy + m[11] * wz + m[15];
-    if (cw <= 0.1) return null;
-    const ndcX = cx / cw;
-    const ndcY = cy / cw;
-    if (Math.abs(ndcX) > 0.94 || Math.abs(ndcY) > 0.94) return null;
-    return {
-      x: rect.left + (ndcX * 0.5 + 0.5) * rect.width,
-      y: rect.top + (1.0 - (ndcY * 0.5 + 0.5)) * rect.height,
-    };
-  }
-
-  private syncBoardButtonHotspot(viewProj: Float32Array): void {
-    const btn = document.getElementById('ft-board-3d-btn');
-    const pop = document.getElementById('ft-board-popover');
-    if (!btn) return;
-    if (!appState.isFineTunerEnabled() || !appState.isStudioBgEnabled() || this.assemblyAnimActive) {
-      btn.hidden = true;
-      if (pop) pop.hidden = true;
-      return;
-    }
-    const shell = this.canvas.closest('.app-mode-shell') as HTMLElement | null;
-    if (shell && shell.hidden) {
-      return;
-    }
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      btn.hidden = true;
-      if (pop) pop.hidden = true;
-      return;
-    }
-    const cxScene = this.sceneCenterX || 0;
-    if (this.lastEye && this.lastEye[0] <= cxScene - 9.6 + 0.35) {
-      btn.hidden = true;
-      if (pop) pop.hidden = true;
-      return;
-    }
-    const brdX = cxScene - 9.6 + 0.14;
-    const brdY = -1.62 + 2.55;
-    const btnPos = this.projectPointToScreen(brdX, brdY - 0.64, 1.32, viewProj, rect);
-    if (!btnPos) {
-      btn.hidden = true;
-    } else {
-      btn.style.left = `${btnPos.x.toFixed(1)}px`;
-      btn.style.top = `${btnPos.y.toFixed(1)}px`;
-      btn.hidden = false;
-    }
-
-    if (pop && pop.dataset.open === '1') {
-      const popPos = this.projectPointToScreen(brdX, brdY, 0.0, viewProj, rect);
-      if (!popPos) {
-        pop.hidden = true;
-      } else {
-        const clampedX = Math.max(230, Math.min(window.innerWidth - 230, popPos.x));
-        const clampedY = Math.max(120, Math.min(window.innerHeight - 120, popPos.y));
-        pop.style.left = `${clampedX.toFixed(1)}px`;
-        pop.style.top = `${clampedY.toFixed(1)}px`;
-        pop.hidden = false;
-      }
-    }
   }
 
   public setExplodedView(enabled: boolean): void {
@@ -1906,7 +1834,7 @@ export abstract class BaseMotor3DViewer {
       Math.abs(this.targetCam.panY - this.cam.panY) > 1e-4;
 
     if (camMoving) {
-      const damp = 1 - Math.exp(-14 * dt);
+      const damp = 1 - Math.exp(-(this.assemblyAnimActive ? 18 : 14) * dt);
       this.cam.yaw += (this.targetCam.yaw - this.cam.yaw) * damp;
       this.cam.pitch += (this.targetCam.pitch - this.cam.pitch) * damp;
       this.cam.zoom += (this.targetCam.zoom - this.cam.zoom) * damp;
@@ -1937,7 +1865,6 @@ export abstract class BaseMotor3DViewer {
     const tz = this.cam.panX * rightZ;
 
     const eye: Vec3 = [tx + dist * cy * sx, ty + dist * sy, tz + dist * cy * cx];
-    this.lastEye = eye;
     const proj = this.matPersp(0.68, w / h, 0.04, 80.0);
     const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
     const viewProj = this.matMul(proj, view);
@@ -2072,18 +1999,19 @@ export abstract class BaseMotor3DViewer {
     this.assemblyStage = stage;
 
     const kfs = [
-      { p: 0.0, yaw: -1.38, pitch: 0.14, zoom: 1.52, panX: -0.95, panY: 0.02 },
-      { p: 0.18, yaw: -0.42, pitch: 0.1, zoom: 2.35, panX: -0.55, panY: 0.22 },
-      { p: 0.38, yaw: 0.14, pitch: 0.04, zoom: 3.35, panX: 0.02, panY: 0.28 },
-      { p: 0.56, yaw: 1.05, pitch: 0.26, zoom: 2.85, panX: 0.45, panY: 0.12 },
-      { p: 0.74, yaw: 2.55, pitch: 0.34, zoom: 2.05, panX: 0.15, panY: 0.18 },
+      { p: 0.0, yaw: -1.42, pitch: 0.12, zoom: 1.55, panX: -0.92, panY: -0.04 },
+      { p: 0.14, yaw: -0.52, pitch: 0.08, zoom: 2.55, panX: -0.35, panY: 0.16 },
+      { p: 0.32, yaw: 0.18, pitch: 0.05, zoom: 3.40, panX: 0.04, panY: 0.28 },
+      { p: 0.50, yaw: 1.12, pitch: 0.24, zoom: 2.75, panX: 0.42, panY: 0.16 },
+      { p: 0.66, yaw: 2.38, pitch: 0.30, zoom: 2.10, panX: 0.22, panY: 0.12 },
+      { p: 0.80, yaw: 3.85, pitch: 0.38, zoom: 1.58, panX: -0.10, panY: 0.10 },
       {
-        p: 0.9,
-        yaw: 4.35,
-        pitch: 0.44,
-        zoom: 1.32,
+        p: 0.91,
+        yaw: 5.25,
+        pitch: 0.42,
+        zoom: 1.24,
         panX: this.defaultCam.panX,
-        panY: this.defaultCam.panY + 0.05,
+        panY: this.defaultCam.panY + 0.06,
       },
       {
         p: 1.0,
@@ -2109,8 +2037,9 @@ export abstract class BaseMotor3DViewer {
     this.targetCam.panY = a.panY + (b.panY - a.panY) * su;
 
     if (!isEngineRunning) {
-      const spinGain = Math.sin(Math.min(1, p * 1.15) * Math.PI * 0.5);
-      this.crankAngle += dt * (5.2 * spinGain);
+      const baseSpin = Math.sin(Math.min(1, p * 1.1) * Math.PI * 0.85);
+      const revBlip = p > 0.42 && p < 0.80 ? Math.sin(((p - 0.42) / 0.38) * Math.PI) : 0;
+      this.crankAngle += dt * (2.6 + 6.4 * baseSpin + 4.8 * revBlip);
     }
 
     this._needsRender = true;
@@ -2165,24 +2094,85 @@ export abstract class BaseMotor3DViewer {
       const px = item.model[12];
       const py = item.model[13];
       const pz = item.model[14];
-      let startP = 0.24;
-      let endP = 0.62;
-      let ox = px * 0.3;
-      let oy = 0.35;
-      let oz = pz >= 0 ? 1.25 : -1.25;
+      const partId = item.meta?.id || '';
+      const microStagger = ((Math.abs(px * 0.19 + py * 0.13 + pz * 0.23) * 10) % 1) * 0.07;
 
-      if (Math.abs(pz) < 0.7 && py < 0.35 && Math.abs(px) < 1.35) {
-        startP = 0.02;
-        endP = 0.16;
+      let startP = 0.36;
+      let endP = 0.64;
+      let ox = px * 0.35;
+      let oy = 0.42;
+      let oz = pz >= 0 ? 1.35 : -1.35;
+
+      if (
+        partId === 'ice-crank' ||
+        partId === 'ice-conrod' ||
+        partId === 'ice-piston' ||
+        partId === 'ice-sump' ||
+        partId === 'ice-flywheel' ||
+        partId === 'ice-damper' ||
+        partId === 'ev-rotor' ||
+        partId === 'ev-shaft'
+      ) {
+        startP = 0.01 + microStagger;
+        endP = 0.22 + microStagger;
+        ox = partId === 'ice-flywheel' ? 1.1 : partId === 'ice-damper' ? -1.1 : 0;
+        oy = partId === 'ice-sump' ? -0.85 : -0.42;
+        oz = 0;
+      } else if (
+        partId === 'ice-block' ||
+        partId === 'ice-head' ||
+        partId === 'ice-valvetrain' ||
+        partId === 'ice-timing' ||
+        partId === 'ice-wankel' ||
+        partId === 'ev-stator' ||
+        partId === 'ev-housing'
+      ) {
+        startP = 0.14 + microStagger;
+        endP = 0.40 + microStagger;
+        ox = partId === 'ice-timing' ? -0.95 : 0;
+        oy = partId === 'ice-block' ? 0.85 : 1.15;
+        oz = pz * 0.32;
+      } else if (
+        partId === 'ice-intake' ||
+        partId === 'ice-turbo' ||
+        partId === 'ice-supercharger' ||
+        partId === 'ice-intercooler' ||
+        partId === 'ice-exhaust' ||
+        partId === 'ev-inverter' ||
+        partId === 'ev-battery'
+      ) {
+        startP = 0.36 + microStagger;
+        endP = 0.66 + microStagger;
+        ox = partId === 'ice-intercooler' ? -1.4 : px * 0.4;
+        oy = partId === 'ice-supercharger' || partId === 'ev-inverter' ? 1.1 : 0.35;
+        oz = partId === 'ice-exhaust' || partId === 'ice-turbo' ? -1.5 : 1.45;
+      } else if (
+        partId === 'ice-gearbox' ||
+        partId === 'ice-hybrid' ||
+        partId === 'ice-hybrid-motor' ||
+        partId === 'ev-gearbox' ||
+        partId === 'ev-diff'
+      ) {
+        startP = 0.56 + microStagger;
+        endP = 0.84 + microStagger;
+        ox = partId === 'ice-gearbox' ? 1.65 : 0.45;
+        oy = partId === 'ice-hybrid' ? -0.55 : 0.25;
+        oz = partId === 'ice-hybrid' ? 1.35 : pz * 0.3;
+      } else if (Math.abs(pz) < 0.7 && py < 0.35 && Math.abs(px) < 1.35) {
+        startP = 0.02 + microStagger;
+        endP = 0.20 + microStagger;
         ox = 0;
-        oy = -0.45;
+        oy = -0.5;
         oz = 0;
       } else if (Math.abs(pz) < 0.96 && Math.abs(px) < 1.45) {
-        startP = 0.1;
-        endP = 0.26;
+        startP = 0.14 + microStagger;
+        endP = 0.36 + microStagger;
         ox = 0;
-        oy = 0.95;
+        oy = 1.05;
         oz = pz * 0.35;
+      } else {
+        startP += microStagger;
+        endP += microStagger;
       }
 
       const localT = (this.assemblyProgress - startP) / Math.max(0.01, endP - startP);
@@ -2195,8 +2185,13 @@ export abstract class BaseMotor3DViewer {
         continue;
       }
 
-      const easeInv = Math.pow(1.0 - localT, 3);
+      const inv = 1.0 - localT;
+      const easeInv = inv * inv * inv;
+      const popScale = 0.82 + 0.18 * (1.0 - inv * inv);
       this._animModelTmp.set(item.model);
+      for (let i = 0; i < 12; i++) {
+        if (i % 4 !== 3) this._animModelTmp[i] *= popScale;
+      }
       this._animModelTmp[12] = px + ox * easeInv;
       this._animModelTmp[13] = py + oy * easeInv;
       this._animModelTmp[14] = pz + oz * easeInv;

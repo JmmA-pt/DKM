@@ -1843,6 +1843,52 @@
                     </div>
                     <button type="button" class="btn-3d-ctrl" id="settings-btn-fine-tuner" aria-pressed="false">Desativado</button>
                 </div>
+                <div class="settings-row" id="settings-guide-row">
+                    <div class="settings-row-info">
+                        <span class="settings-row-label" id="settings-guide-lbl">Guia do Simulador</span>
+                        <small class="settings-row-desc" id="settings-guide-desc">Explicação em 7 passos: motorizações, páginas, componentes e Fine Tuner</small>
+                    </div>
+                    <button type="button" class="btn-3d-ctrl" id="settings-btn-guide">7 Passos</button>
+                </div>
+                <div class="settings-eggs-box" id="settings-eggs-row" hidden>
+                    <div class="settings-eggs-header">
+                        <span class="settings-row-label" id="settings-eggs-lbl">Secrets Descobertos</span>
+                        <span class="settings-eggs-count" id="settings-eggs-count">0 / 15</span>
+                    </div>
+                    <small class="settings-row-desc settings-eggs-whisper" id="settings-eggs-whisper"></small>
+                    <div class="settings-eggs-list" id="settings-eggs-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Guia do Simulador em 7 Passos -->
+    <div id="guide-backdrop" class="guide-backdrop" hidden>
+        <div id="guide-modal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+            <div class="guide-modal-header">
+                <div class="guide-header-left">
+                    <span class="ficha-titulo" id="guide-modal-title">GUIA DO SIMULADOR</span>
+                    <span class="guide-step-pill" id="guide-step-pill">1 / 7</span>
+                </div>
+                <button type="button" class="btn-popover-close" id="btn-guide-close" aria-label="Fechar">×</button>
+            </div>
+            <div class="guide-steps-dots" id="guide-steps-dots" role="tablist" aria-label="Passos do guia">
+                <button type="button" class="guide-step-dot ativo" data-guide-step="0">1</button>
+                <button type="button" class="guide-step-dot" data-guide-step="1">2</button>
+                <button type="button" class="guide-step-dot" data-guide-step="2">3</button>
+                <button type="button" class="guide-step-dot" data-guide-step="3">4</button>
+                <button type="button" class="guide-step-dot" data-guide-step="4">5</button>
+                <button type="button" class="guide-step-dot" data-guide-step="5">6</button>
+                <button type="button" class="guide-step-dot" data-guide-step="6">7</button>
+            </div>
+            <div class="guide-modal-body" id="guide-modal-body">
+                <h3 class="guide-step-title" id="guide-step-title">1 · Tipos de Motorização</h3>
+                <p class="guide-step-lead" id="guide-step-lead"></p>
+                <div class="guide-items-grid" id="guide-step-items"></div>
+            </div>
+            <div class="guide-modal-footer">
+                <button type="button" class="btn-3d-ctrl" id="btn-guide-prev">← Anterior</button>
+                <button type="button" class="btn-3d-ctrl ativo" id="btn-guide-next">Seguinte →</button>
             </div>
         </div>
     </div>
@@ -1952,22 +1998,11 @@
                 <div class="ft-ai-rec">
                     <small class="ft-ai-rec-lbl" id="ft-ai-rec-lbl">O QUE AJUSTAR (RECOMENDAÇÕES):</small>
                     <div class="ft-ai-rec-text" id="ft-ai-rec-text">V8 96×94 mm · Biturbo · Injeção</div>
+                    <div class="ft-whisper-note" id="ft-whisper-note" hidden></div>
                 </div>
             </div>
         </div>
     </aside>
-
-    <!-- Botão discreto ancorado ao Quadro 3D da Oficina -->
-    <button type="button" id="ft-board-3d-btn" class="ft-board-3d-btn" hidden title="Abrir pistas do quadro">💡 0/15</button>
-
-    <!-- Painel de pistas ancorado diretamente sobre o Quadro 3D -->
-    <div id="ft-board-popover" class="ft-board-popover" hidden role="region" aria-label="Pistas do Quadro">
-        <div class="ft-board-header">
-            <span class="ft-board-progress" id="ft-board-progress">0 / 15</span>
-            <button type="button" class="btn-popover-close" id="ft-board-close" aria-label="Fechar">×</button>
-        </div>
-        <div class="ft-board-grid" id="ft-board-grid"></div>
-    </div>
 
     <!-- Base de Dados de Motores (Garagem) -->
     <div id="db-backdrop" class="db-backdrop" hidden>
