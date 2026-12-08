@@ -111,6 +111,10 @@ fineTunerCtrl = createFineTunerPanel({
     iceCtrl.applyPartialConfig(patch);
     fineTunerCtrl.refresh();
   },
+  onEasterEggDiscovered: () => {
+    iceCtrl.refreshStudioBg();
+    evCtrl.refreshStudioBg();
+  },
 });
 
 garageCtrl = createGarageModal({

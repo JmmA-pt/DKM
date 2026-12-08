@@ -10,6 +10,9 @@ export interface EngineEasterEgg {
   weightT: number;
   storyPt: string;
   storyEn: string;
+  cluePt: string;
+  clueEn: string;
+  featuredOnBoard?: boolean;
   config: Partial<IceConfig>;
   aliases: string[];
 }
@@ -25,6 +28,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.9,
     storyPt: 'Força bruta americana no estado puro! Um V8 HEMI 6.2L com supercompressor de 1.5 bar a beber E85, projetado para arrancar o asfalto na reta de 1/4 de milha com binário instantâneo.',
     storyEn: 'Pure American muscle unleashed! A 6.2L supercharged HEMI V8 running 1.5 bar of boost on E85, engineered to twist the chassis and devour the quarter-mile with instant low-end torque.',
+    cluePt: 'Liberdade americana em estado bruto: oito cilindros, um compressor voraz e sede insaciável de etanol.',
+    clueEn: 'Raw American freedom: eight cylinders, a ravenous supercharger, and an unquenchable thirst for ethanol.',
+    featuredOnBoard: true,
     aliases: ['freedom v8', 'freedomv8'],
     config: {
       formato: 'V',
@@ -70,6 +76,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.4,
     storyPt: 'Engenharia sueca levada ao extremo: um V8 flat-plane de 5.0L biturbo em alumínio billet, distribuição DOHC de 4 válvulas por cilindro e turbos paralelos a 1.7 bar que gritam até às 8500 RPM a beber E85.',
     storyEn: 'Swedish engineering pushed to the limit: a 5.0L billet-aluminum twin-turbo flat-plane V8 with DOHC 4-valve heads and parallel turbos at 1.7 bar screaming to 8500 RPM on E85.',
+    cluePt: 'O pai dos deuses nórdicos forjado em alumínio sueco: cambota plana, dois turbos e fúria até às 8500 RPM.',
+    clueEn: 'The all-father of Norse gods forged in Swedish billet: flat-plane crank, twin turbos, and fury to 8500 RPM.',
     aliases: ['odin v8', 'odinv8'],
     config: {
       formato: 'V',
@@ -117,6 +125,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.6,
     storyPt: 'Quem precisa de caixa de velocidades? O sistema Koenigsegg Direct Drive (KDD) liga o V8 5.0L biturbo diretamente às rodas através de um acoplamento hidráulico e 3 motores elétricos de fluxo axial de 800V.',
     storyEn: 'Who needs gears? Koenigsegg Direct Drive (KDD) couples the 5.0L twin-turbo V8 straight to the rear axle via a hydraulic coupling and three 800V axial-flux electric motors for seamless hypercar thrust.',
+    cluePt: 'E se um hipercarro simplesmente recusasse ter caixa de velocidades? Um único golpe de força até ao limite.',
+    clueEn: 'What if a hypercar flat-out refused to shift gears? One relentless surge all the way to Vmax.',
+    featuredOnBoard: true,
     aliases: ['why shift', 'whyshift'],
     config: {
       formato: 'V',
@@ -175,6 +186,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.9,
     storyPt: 'O "Tiny Friendly Giant": apenas 3 cilindros e 2.0L, mas capaz de humilhar supercarros! Graças à tecnologia Freevalve sem cames e dois turbos sequenciais a 2.0 bar, extrai potência extrema num bloco ultracompacto.',
     storyEn: 'The "Tiny Friendly Giant": just 3 cylinders and 2.0L, yet built to humble supercars! Camless Freevalve actuation and sequential twin-turbos at 2.0 bar unlock colossal output from a featherweight block.',
+    cluePt: 'Um pequeno gigante amigável: apenas três cilindros sem árvore de cames, nascido para humilhar supercarros.',
+    clueEn: 'A tiny, friendly giant: just three camless cylinders born to humiliate exotic supercars.',
+    featuredOnBoard: true,
     aliases: ['tfg', 'tiny friendly giant'],
     config: {
       formato: 'I',
@@ -221,6 +235,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.1,
     storyPt: 'A lenda selvagem do Grupo B! Um 5 cilindros em linha de 2.1L com 20 válvulas e turbo a 2.2 bar, famoso pelo rugido assimétrico e pelo sistema anti-lag que cuspia fogo nos troços de rali.',
     storyEn: 'The untamed Group B rally legend! A 2.1L 20-valve inline-5 pushing 2.2 bar of boost, famous for its warbling off-beat exhaust note and fire-spitting anti-lag across gravel stages.',
+    cluePt: 'Cinco cilindros a uivar na gravilha, chamas pelo escape e a loucura sem regras do Grupo B.',
+    clueEn: 'Five cylinders howling across gravel, fire spitting from the tailpipe, and lawless Group B madness.',
     aliases: ['audi s1', 'quattro s1'],
     config: {
       formato: 'I',
@@ -266,6 +282,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.5,
     storyPt: 'Uma sinfonia mecânica afinada pela divisão acústica da Yamaha! Um V10 atmosférico de 4.8L com pistões de titânio e 10 borboletas individuais (ITBs) que sobe das 0 às 9500 RPM num piscar de olhos.',
     storyEn: 'A mechanical symphony tuned by Yamaha’s acoustic engineers! A 4.8L naturally aspirated V10 with titanium internals and 10 individual throttle bodies that screams to 9500 RPM faster than an analog tach can follow.',
+    cluePt: 'A vingança acústica de quem fabrica pianos: dez cilindros atmosféricos afinados como uma ópera às 9500 RPM.',
+    clueEn: 'The acoustic revenge of piano makers: ten naturally aspirated cylinders tuned like an opera at 9500 RPM.',
+    featuredOnBoard: true,
     aliases: ["yamaha's revenge", 'yamahas revenge', 'yamaha revenge'],
     config: {
       formato: 'V',
@@ -311,6 +330,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.4,
     storyPt: 'O coração do "Godzilla"! O lendário RB26DETT de 6 cilindros em linha, bloco de ferro fundido indestrutível, 6 ITBs e dois turbos paralelos, nascido para dominar o Grupo A em pista e estrada.',
     storyEn: 'The beating heart of "Godzilla"! The iconic RB26DETT inline-6 with an iron block, 6 individual throttle bodies, and parallel twin-turbos, homologated to dominate Group A touring car racing.',
+    cluePt: 'Uma relíquia indomável de 1989 que reescreveu as regras do Grupo A e acordou o monstro japonês.',
+    clueEn: 'An untamed 1989 relic that rewrote Group A racing and awakened the Japanese monster.',
     aliases: ['r32 relic', 'r32relic'],
     config: {
       formato: 'I',
@@ -357,6 +378,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 2.0,
     storyPt: 'Uma obra-prima quase proibida na era moderna: 16 cilindros em V a 90° com 8.3 litros, totalmente atmosférico e desenvolvido com a Cosworth para girar até às 9000 RPM com precisão cirúrgica.',
     storyEn: 'A near-forbidden masterpiece of the modern era: an 8.3-liter 90° V16, purely naturally aspirated and co-engineered with Cosworth to spin effortlessly to 9000 RPM.',
+    cluePt: 'Dezasseis cilindros puros, sem qualquer turbo — uma joia mecânica quase proibida no século XXI.',
+    clueEn: 'Sixteen pure cylinders with zero turbos — a mechanical jewel that feels almost forbidden today.',
     aliases: ['forbidden v16', 'forbiddenv16'],
     config: {
       formato: 'V',
@@ -402,6 +425,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.5,
     storyPt: 'O titã de Tóquio! O 2JZ-GTE de 3.0L em linha com bloco de ferro sobredimensionado e turbos sequenciais, capaz de aguentar pressões absurdas sem pestanejar — um ícone absoluto da engenharia JDM.',
     storyEn: 'The Tokyo Titan! Toyota’s 3.0L 2JZ-GTE inline-6 with an overbuilt cast-iron block and sequential twin-turbos, revered worldwide for its bulletproof bottom end and relentless boost potential.',
+    cluePt: 'O titã das madrugadas de Tóquio: seis cilindros em ferro fundido que engolem pressão sem pestanejar.',
+    clueEn: 'The titan of Tokyo’s midnight highways: an iron inline-six that swallows boost without blinking.',
     aliases: ['tokyo titan', 'tokyotitan'],
     config: {
       formato: 'I',
@@ -448,6 +473,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.3,
     storyPt: 'Sem pistões, só rotores triangulares! O 13B-REW bi-rotor Wankel com turbos sequenciais gira suave até às 8500 RPM, entregando o inconfundível "brap-brap" e uma leveza imbatível no eixo dianteiro.',
     storyEn: 'No pistons, just spinning triangles! The twin-rotor 13B-REW Wankel with sequential twin-turbos revs silky-smooth to 8500 RPM, delivering the unmistakable rotary "brap" and razor-sharp front-end balance.',
+    cluePt: 'Zero pistões, só triângulos a girar até ao redline com um "brap-brap" que vicia na primeira aceleradela.',
+    clueEn: 'Zero pistons, just spinning triangles screaming to redline with a "brap-brap" that hooks you at first rev.',
     aliases: ['brap machine', 'brapmachine'],
     config: {
       formato: 'WANKEL',
@@ -491,6 +518,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.0,
     storyPt: 'O grito que conquistou Le Mans em 1991! O quadri-rotor R26B atmosférico com trombetas de admissão variáveis e 9000 RPM produziu um dos sons mais arrepiantes da história do automobilismo.',
     storyEn: 'The scream that conquered Le Mans in 1991! The naturally aspirated 4-rotor R26B with variable-length velocity stacks and a 9000 RPM redline created one of the most spine-tingling soundtracks in motorsport history.',
+    cluePt: 'Quatro rotores a rasgar a noite de 1991: o grito que entrou para a imortalidade em Le Mans.',
+    clueEn: 'Four rotors tearing through the 1991 night: the scream that carved immortality at Le Mans.',
+    featuredOnBoard: true,
     aliases: ['le mans 1991', 'lemans 1991', 'le mans 91'],
     config: {
       formato: 'WANKEL',
@@ -532,6 +562,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     weightT: 1.5,
     storyPt: 'Elegância italiana com alma de corrida! Um 12 cilindros opostos (Flat-12) de 4.9L com cabeças pintadas a vermelho, centro de gravidade baixíssimo e caixa manual de grelha aberta (Gated Manual).',
     storyEn: 'Italian grand touring drama! A 4.9L Flat-12 with signature red cam covers, an ultra-low center of gravity, and a classic gated manual gearbox.',
+    cluePt: 'Doze cilindros opostos escondidos sob cabeças pintadas a vermelho carmesim e grelha metálica clássica.',
+    clueEn: 'Twelve flat-opposed cylinders hidden beneath crimson cam covers and a classic gated shifter.',
     aliases: ['crimson twelve head', 'crimson twelve', 'crimson 12 head'],
     config: {
       formato: 'B',
@@ -566,6 +598,152 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       hybrid_enabled: false,
     },
   },
+  {
+    id: 'nissan_r33_godzilla_father',
+    triggerLabel: 'Godzilla father',
+    carName: 'Nissan Skyline GT-R (BCNR33 / R33)',
+    engineCode: 'RB26DETT 2.6L I6 Twin-Turbo (R33 Spec)',
+    archetypeId: 'track',
+    goal: 'performance',
+    weightT: 1.5,
+    storyPt: 'O pai da geração moderna dos GT-R de Nürburgring! O R33 herdou o lendário RB26DETT 2.6L de 6 cilindros em linha em ferro fundido, cambota reforçada, 6 borboletas individuais (ITBs) e dois turbos paralelos, sendo o primeiro carro de produção a baixar dos 8 minutos no Inferno Verde.',
+    storyEn: 'The father of modern Nürburgring GT-Rs! The R33 carried an evolved iron-block 2.6L RB26DETT inline-6 with an upgraded crankshaft collar, 6 individual throttle bodies, and parallel twin-turbos—becoming the first production car to lap the Nordschleife under 8 minutes.',
+    cluePt: 'O pai do monstro moderno: o primeiro carro de produção a quebrar os 8 minutos no Inferno Verde.',
+    clueEn: 'The father of the modern monster: the first production car to shatter the 8-minute mark at the Green Hell.',
+    aliases: ['godzilla father', 'godzillafather'],
+    config: {
+      formato: 'I',
+      cilindros: 6,
+      bore: 86,
+      stroke: 74,
+      ciclo: '4T',
+      camshaft: 'DOHC',
+      valve_type: 'Molas',
+      num_valvulas: 4,
+      material: 'Ferro Fundido',
+      piston_material: 'Forged',
+      admissao: 'Biturbo',
+      turbo_config: 'Paralelo',
+      turbo_bar: 1.2,
+      sc_bar: 0,
+      intake_type: 'ITBs',
+      intake_material: 'Alumínio Fundido',
+      radiator_type: 'Duplo Núcleo',
+      fuel_system: 'Injeção',
+      combustivel: 'Gasolina 98',
+      compression_ratio: 8.5,
+      max_rpm: 8000,
+      flywheel: 'Aligeirado Cromoly',
+      damper: 'Fluido Viscoso',
+      gearbox_type: 'Manual',
+      gearbox_speeds: 5,
+      clutch_type: 'Duplo Disco Aço',
+      final_drive: 4.1,
+      exhaust_type: 'Sport Cat-Back',
+      exhaust_tips: 'Simples',
+      exhaust_junction: 'Sem União',
+      exhaust_diameter: 76,
+      hybrid_enabled: false,
+    },
+  },
+  {
+    id: 'nissan_r34_jdm_legend',
+    triggerLabel: 'JDM legend',
+    carName: 'Nissan Skyline GT-R (BNR34 / R34 V-Spec)',
+    engineCode: 'RB26DETT 2.6L I6 Ball-Bearing Twin-Turbo',
+    archetypeId: 'track',
+    goal: 'performance',
+    weightT: 1.6,
+    storyPt: 'A lenda suprema da cultura JDM! No R34, o RB26DETT recebeu turbos cerâmicos de rolamentos de esferas para resposta imediata, 6 ITBs de precisão e caixa manual Getrag de 6 velocidades para devorar qualquer estrada ou circuito.',
+    storyEn: 'The ultimate JDM icon! In the R34, the RB26DETT gained ball-bearing twin-turbos for razor-sharp boost response, 6 individual throttle bodies, and a rugged 6-speed Getrag manual built for midnight touge and circuit domination.',
+    cluePt: 'A lenda absoluta JDM: seis cilindros biturbo de rolamentos, seis velocidades e aura imortal.',
+    clueEn: 'The ultimate JDM legend: ball-bearing twin-turbo six, six gears, and immortal street aura.',
+    aliases: ['jdm legend', 'jdmlegend'],
+    config: {
+      formato: 'I',
+      cilindros: 6,
+      bore: 86,
+      stroke: 74,
+      ciclo: '4T',
+      camshaft: 'DOHC',
+      valve_type: 'Molas',
+      num_valvulas: 4,
+      material: 'Ferro Fundido',
+      piston_material: 'Forged',
+      admissao: 'Biturbo',
+      turbo_config: 'Paralelo',
+      turbo_bar: 1.4,
+      sc_bar: 0,
+      intake_type: 'ITBs',
+      intake_material: 'Alumínio Billet',
+      radiator_type: 'Duplo Núcleo',
+      fuel_system: 'Injeção',
+      combustivel: 'Gasolina 98',
+      compression_ratio: 8.5,
+      max_rpm: 8200,
+      flywheel: 'Aligeirado Cromoly',
+      damper: 'ATI Super Damper',
+      gearbox_type: 'Manual',
+      gearbox_speeds: 6,
+      clutch_type: 'Duplo Disco Aço',
+      final_drive: 3.73,
+      exhaust_type: 'Titânio Valvetronic',
+      exhaust_tips: 'Simples',
+      exhaust_junction: 'Sem União',
+      exhaust_diameter: 80,
+      hybrid_enabled: false,
+    },
+  },
+  {
+    id: 'nissan_r35_godzilla',
+    triggerLabel: 'Godzilla',
+    carName: 'Nissan GT-R (R35)',
+    engineCode: 'VR38DETT 3.8L Twin-Turbo V6',
+    archetypeId: 'supercar',
+    goal: 'performance',
+    weightT: 1.7,
+    storyPt: 'O verdadeiro Godzilla da era moderna! Montado à mão por mestres Takumi em sala limpa: um V6 a 60° de 3.8L em alumínio com camisas revestidas a plasma, biturbo paralelo e caixa DCT de 6 velocidades que catapultou o R35 contra os maiores supercarros do planeta.',
+    storyEn: 'The modern-day Godzilla! Hand-assembled by Takumi master craftsmen in a clean room: a 3.8L plasma-sprayed aluminum 60° V6 with parallel twin-turbos and a 6-speed dual-clutch transaxle engineered to humiliate exotic supercars.',
+    cluePt: 'O próprio Godzilla renascido: montado à mão por mestres Takumi para caçar supercarros europeus.',
+    clueEn: 'Godzilla reborn: hand-built by Takumi masters in a clean room to hunt European exotics.',
+    featuredOnBoard: true,
+    aliases: ['godzilla'],
+    config: {
+      formato: 'V',
+      v_angle: '60',
+      cilindros: 6,
+      bore: 95.5,
+      stroke: 88.5,
+      ciclo: '4T',
+      camshaft: 'DOHC',
+      valve_type: 'VVT',
+      num_valvulas: 4,
+      material: 'Alumínio',
+      piston_material: 'Forged',
+      admissao: 'Biturbo',
+      turbo_config: 'Paralelo',
+      turbo_bar: 1.3,
+      sc_bar: 0,
+      intake_type: 'Dual-Plenum',
+      intake_material: 'Alumínio Fundido',
+      radiator_type: 'Duplo Núcleo',
+      fuel_system: 'Injeção',
+      combustivel: 'Gasolina 98',
+      compression_ratio: 9.0,
+      max_rpm: 7100,
+      flywheel: 'Aligeirado Cromoly',
+      damper: 'ATI Super Damper',
+      gearbox_type: 'DCT',
+      gearbox_speeds: 6,
+      clutch_type: 'Duplo Disco Aço',
+      final_drive: 3.73,
+      exhaust_type: 'Titânio Valvetronic',
+      exhaust_tips: 'Quádrupla',
+      exhaust_junction: 'Y-Pipe',
+      exhaust_diameter: 76,
+      hybrid_enabled: false,
+    },
+  },
 ];
 
 export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
@@ -578,13 +756,48 @@ export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
     .trim();
   if (!norm) return null;
 
+  let bestEgg: EngineEasterEgg | null = null;
+  let bestScore = -1;
   for (const egg of ENGINE_EASTER_EGGS) {
     for (const alias of egg.aliases) {
       const aNorm = alias.replace(/['’`]/g, '');
-      if (norm === aNorm || norm.includes(aNorm)) {
+      if (norm === aNorm) {
         return egg;
+      }
+      if (norm.includes(aNorm) && aNorm.length > bestScore) {
+        bestScore = aNorm.length;
+        bestEgg = egg;
       }
     }
   }
-  return null;
+  return bestEgg;
+}
+
+const DISCOVERED_EGGS_KEY = 'dkm_discovered_easter_eggs';
+
+export function getDiscoveredEasterEggIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(DISCOVERED_EGGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markEasterEggDiscovered(id: string): boolean {
+  const existing = getDiscoveredEasterEggIds();
+  if (existing.includes(id)) return false;
+  existing.push(id);
+  try {
+    window.localStorage.setItem(DISCOVERED_EGGS_KEY, JSON.stringify(existing));
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
+
+export function getBoardClueEggs(): EngineEasterEgg[] {
+  return ENGINE_EASTER_EGGS.filter((e) => e.featuredOnBoard);
 }

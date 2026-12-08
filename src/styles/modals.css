@@ -970,3 +970,130 @@ body.exploded-view-locked .subsystem-popover input {
     color: #e2e8f0;
     font-weight: 600;
 }
+
+/* Botão discreto ancorado ao quadro 3D da oficina */
+.ft-board-3d-btn {
+    position: fixed;
+    z-index: 26;
+    transform: translate(-50%, -50%);
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(226, 232, 240, 0.82);
+    background: rgba(10, 15, 24, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    opacity: 0.52;
+    cursor: pointer;
+    transition: opacity 0.18s ease, transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    pointer-events: auto;
+}
+
+.ft-board-3d-btn:hover,
+.ft-board-3d-btn:focus-visible {
+    opacity: 1;
+    color: #f8fafc;
+    background: rgba(15, 23, 38, 0.88);
+    border-color: rgba(56, 189, 248, 0.65);
+    transform: translate(-50%, -50%) scale(1.06);
+}
+
+.ft-board-3d-btn[hidden] {
+    display: none !important;
+}
+
+/* Painel compacto de pistas ancorado diretamente sobre o Quadro 3D */
+.ft-board-popover {
+    position: fixed;
+    z-index: 27;
+    transform: translate(-50%, -50%);
+    width: min(520px, 88vw);
+    max-height: 58vh;
+    overflow-y: auto;
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(11, 16, 26, 0.90) 0%, rgba(7, 11, 19, 0.94) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ft-board-popover[hidden] {
+    display: none !important;
+}
+
+.ft-board-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ft-board-progress {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
+.ft-board-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.ft-clue-card {
+    position: relative;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: rgba(18, 25, 38, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-top: 2px solid #38bdf8;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ft-clue-card.is-found {
+    border-top-color: #f59e0b;
+    background: rgba(28, 24, 16, 0.72);
+}
+
+.ft-clue-tag {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7dd3fc;
+}
+
+.ft-clue-card.is-found .ft-clue-tag {
+    color: #fbbf24;
+}
+
+.ft-clue-text {
+    font-size: 0.74rem;
+    font-style: italic;
+    color: #e2e8f0;
+    line-height: 1.38;
+}
+
+.ft-clue-unlocked {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: #fde68a;
+    margin-top: 2px;
+}

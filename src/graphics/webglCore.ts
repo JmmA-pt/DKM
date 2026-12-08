@@ -139,6 +139,7 @@ export abstract class BaseMotor3DViewer {
   private hoverPool: Array<{ type: MeshType; model: Float32Array; meta: PartInspectMeta }> = [];
   private hoverCount = 0;
   private lastViewProj: Float32Array | null = null;
+  protected lastEye: Vec3 | null = null;
   private hoverCallback?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void;
   private _explodeModelTmp = new Float32Array(16);
   private _explodeNormTmp = new Float32Array(9);
@@ -252,27 +253,57 @@ export abstract class BaseMotor3DViewer {
         float rough = clamp(1.0 - (uSpec.y - 10.0) / 72.0, 0.06, 0.94);
 
         float latheGrain = sin(vWorldPos.x * 135.0 + vWorldPos.z * 26.0) * 0.5 + 0.5;
+        float latheFine = sin(vWorldPos.x * 310.0 + vWorldPos.y * 45.0) * 0.5 + 0.5;
         float castNoise = fract(sin(dot(floor(vWorldPos * 92.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float castNoise2 = fract(sin(dot(floor(vWorldPos * 210.0 + vec3(3.1, 7.7, 1.9)), vec3(19.31, 61.17, 47.23))) * 29173.31);
+        float twill = sin((vWorldPos.x + vWorldPos.z) * 180.0) * sin((vWorldPos.x - vWorldPos.z + vWorldPos.y) * 180.0);
+        float isCarbon = isMatte * (1.0 - smoothstep(0.10, 0.26, maxC));
+
+        if (cin > 0.5) {
+          // Subtle procedural micro-normal perturbation for realistic cast / CNC / carbon surfaces
+          vec3 nPerturb = vec3(
+            (castNoise - 0.5) * 0.08 + (latheFine - 0.5) * 0.05 * isBrushed,
+            (castNoise2 - 0.5) * 0.06,
+            (castNoise - 0.5) * 0.08 + twill * 0.05 * isCarbon
+          );
+          float bumpWeight = (1.0 - isMirror * 0.72) * (1.0 - isClearcoat * 0.65);
+          N = normalize(N + nPerturb * bumpWeight);
+          R = reflect(-V, N);
+        }
+
         float microTex = mix((castNoise - 0.5) * 0.065, (latheGrain - 0.5) * 0.055, isBrushed + isMirror * 0.4);
-        vec3 baseCol = clamp(uColor.rgb * (1.0 + microTex - isMatte * 0.04), 0.0, 1.0);
+        if (cin > 0.5) {
+          microTex += (castNoise2 - 0.5) * 0.032 * (1.0 - isMirror) + twill * 0.045 * isCarbon;
+        }
+        vec3 baseCol = clamp(uColor.rgb * (1.0 + microTex - isMatte * 0.03), 0.0, 1.0);
 
         float vertAo = mix(0.62, 1.0, smoothstep(-1.35, 0.75, vWorldPos.y));
         float cavAo = mix(0.70, 1.0, smoothstep(-0.65, 0.45, N.y));
         float ao = vertAo * cavAo;
-        float aoPow = mix(ao, pow(ao, 1.50), cin);
+        float aoPow = mix(ao, pow(ao, 1.24), cin);
 
         float hemi = 0.5 + 0.5 * N.y;
         vec3 ambient = mix(vec3(0.16, 0.19, 0.25), vec3(0.58, 0.64, 0.74), hemi);
         float diff1 = max(dot(N, L1), 0.0);
         float diff2 = max(dot(N, L2), 0.0);
         float diff3 = max(dot(N, L3), 0.0);
+        vec3 L4 = normalize(vec3(0.08, 0.24, 0.96));
+        float diffFill = max(dot(N, L4), 0.0);
 
         vec3 H1 = normalize(L1 + V);
         vec3 H2 = normalize(L2 + V);
-        float shin = max(4.0, uSpec.y) * mix(1.0, 1.48, cin) * (1.0 + isMirror * 0.45 + isClearcoat * 0.35 - isMatte * 0.45);
+        vec3 H4 = normalize(L4 + V);
+        float shin = max(4.0, uSpec.y) * mix(1.0, 1.32, cin) * (1.0 + isMirror * 0.45 + isClearcoat * 0.35 - isMatte * 0.45);
         float brushAniso = 1.0 + isBrushed * (latheGrain - 0.5) * 0.42;
         float spec1 = pow(max(dot(N, H1), 1e-4), shin) * uSpec.x * (1.15 - isMatte * 0.65) * brushAniso;
         float spec2 = pow(max(dot(N, H2), 1e-4), max(2.0, shin * 0.55)) * uSpec.x * (0.48 - isMatte * 0.30);
+        if (cin > 0.5) {
+          // Dual-lobe microfacet specular: crisp sharp glint + realistic satin sheen + front fill specular
+          float specCore = pow(max(dot(N, H1), 1e-4), shin * 2.3) * uSpec.x * (0.58 - isMatte * 0.40);
+          float specBroad = pow(max(dot(N, H1), 1e-4), max(3.0, shin * 0.28)) * uSpec.x * 0.20 * (1.0 - isMatte * 0.45);
+          float specFill = pow(max(dot(N, H4), 1e-4), max(4.0, shin * 0.65)) * uSpec.x * 0.24;
+          spec1 = spec1 * 0.78 + specCore + specBroad + specFill;
+        }
 
         // Softbox / horizon environment reflections tailored per material
         float skyBand = smoothstep(0.12 - rough * 0.20, 0.82, R.y) * smoothstep(-0.15, 0.75, 1.0 - abs(R.z));
@@ -283,35 +314,41 @@ export abstract class BaseMotor3DViewer {
                     + vec3(0.96, 0.98, 1.0) * (sharpStrip * (isMirror * 0.75 + isClearcoat * 0.45))
                     + vec3(0.46, 0.64, 0.84) * (sideStrip * (0.22 + isBrushed * 0.24 + isMirror * 0.30)) * brushAniso
                     + vec3(0.28, 0.22, 0.18) * floorBounce;
+        if (cin > 0.5) {
+          float ceilTube1 = smoothstep(0.70, 0.96, R.y) * smoothstep(0.45, 0.92, 1.0 - abs(abs(R.z) - 0.36) * 2.2);
+          float warmBounce = smoothstep(0.10, 0.85, R.x) * (1.0 - rough * 0.50);
+          envCol += vec3(1.0, 0.98, 0.94) * ceilTube1 * (0.28 + isMirror * 0.35 + isClearcoat * 0.24)
+                  + vec3(0.76, 0.62, 0.48) * warmBounce * (0.14 + isBrushed * 0.14);
+        }
 
         float ndotv = clamp(dot(N, V), 0.0, 1.0);
-        float fres = pow(clamp(1.0 - ndotv, 1e-4, 1.0), mix(3.0, 4.2, cin));
+        float fres = pow(clamp(1.0 - ndotv, 1e-4, 1.0), mix(3.0, 3.8, cin));
         vec3 F0 = mix(vec3(0.04), baseCol, metal);
         vec3 fresTint = F0 + (vec3(1.0) - F0) * fres;
 
         float diffGain = mix(1.0, 0.56, metal) * (1.0 - isMirror * 0.22);
         vec3 specTint = mix(vec3(1.0), baseCol * 0.68 + vec3(0.32), metal * (1.0 - isClearcoat));
 
-        // Darker, high-contrast studio lighting in Fine Tuner Cinematic mode
-        vec3 ambKey = mix(ambient * 0.40, ambient * 0.13 + vec3(0.010, 0.012, 0.018), cin);
-        vec3 keyTint = mix(vec3(1.0), vec3(1.05, 0.92, 0.78), cin);
-        vec3 rimTint = mix(vec3(1.0), vec3(0.44, 0.74, 1.04), cin);
-        vec3 keySpec = specTint * keyTint * (spec1 * mix(1.05, 1.28, cin));
-        vec3 rimSpec = specTint * rimTint * (spec2 * mix(0.85, 1.22, cin));
-        vec3 fresCol = mix(vec3(0.76, 0.86, 1.0), vec3(0.48, 0.80, 1.05), cin);
+        // Realistic studio lighting in Fine Tuner mode, slightly toned down to preserve moody contrast
+        vec3 ambKey = mix(ambient * 0.40, ambient * 0.25 + vec3(0.016, 0.018, 0.024), cin);
+        vec3 keyTint = mix(vec3(1.0), vec3(1.03, 0.96, 0.88), cin);
+        vec3 rimTint = mix(vec3(1.0), vec3(0.62, 0.82, 1.02), cin);
+        vec3 keySpec = specTint * keyTint * (spec1 * mix(1.05, 1.08, cin));
+        vec3 rimSpec = specTint * rimTint * (spec2 * mix(0.85, 1.02, cin));
+        vec3 fresCol = mix(vec3(0.76, 0.86, 1.0), vec3(0.70, 0.84, 1.00), cin);
 
-        float matRefl = mix(0.14 + 0.38 * metal, 0.20 + 0.46 * metal, cin);
+        float matRefl = mix(0.14 + 0.38 * metal, 0.20 + 0.42 * metal, cin);
         matRefl = mix(matRefl, 0.04, isMatte);
         matRefl += isClearcoat * 0.18 + isMirror * 0.26;
-        float fresGain = mix(0.10 + 0.16 * uSpec.x, 0.18 + 0.26 * uSpec.x, cin) * (1.0 - isMatte * 0.65);
+        float fresGain = mix(0.10 + 0.16 * uSpec.x, 0.13 + 0.20 * uSpec.x, cin) * (1.0 - isMatte * 0.60);
 
-        vec3 col = baseCol * (ambKey + (diff1 * mix(0.76, 0.58, cin) * keyTint + diff2 * mix(0.34, 0.24, cin) * rimTint + diff3 * mix(0.18, 0.07, cin)) * diffGain) * aoPow
+        vec3 col = baseCol * (ambKey + (diff1 * mix(0.76, 0.68, cin) * keyTint + diff2 * mix(0.34, 0.31, cin) * rimTint + diff3 * mix(0.18, 0.11, cin) + diffFill * (0.14 * cin)) * diffGain) * aoPow
                  + keySpec + rimSpec
                  + envCol * fresTint * matRefl * aoPow
                  + fresCol * (fres * fresGain);
         if (cin > 0.5) {
-          // Roll off bright highlights smoothly without lifting dark shadows
-          col = col / (col * 0.52 + vec3(0.96));
+          // Gentle highlight roll-off slightly less bright while keeping PBR contrast
+          col = (col * 0.98) / (col * 0.24 + vec3(0.95));
         }
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
       }
@@ -1214,6 +1251,77 @@ export abstract class BaseMotor3DViewer {
   protected syncRenderFrameHover(viewProj: Float32Array): void {
     this.lastViewProj = viewProj;
     this.hoverCount = 0;
+    this.syncBoardButtonHotspot(viewProj);
+  }
+
+  private projectPointToScreen(
+    wx: number,
+    wy: number,
+    wz: number,
+    m: Float32Array,
+    rect: DOMRect
+  ): { x: number; y: number } | null {
+    const cx = m[0] * wx + m[4] * wy + m[8] * wz + m[12];
+    const cy = m[1] * wx + m[5] * wy + m[9] * wz + m[13];
+    const cw = m[3] * wx + m[7] * wy + m[11] * wz + m[15];
+    if (cw <= 0.1) return null;
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    if (Math.abs(ndcX) > 0.94 || Math.abs(ndcY) > 0.94) return null;
+    return {
+      x: rect.left + (ndcX * 0.5 + 0.5) * rect.width,
+      y: rect.top + (1.0 - (ndcY * 0.5 + 0.5)) * rect.height,
+    };
+  }
+
+  private syncBoardButtonHotspot(viewProj: Float32Array): void {
+    const btn = document.getElementById('ft-board-3d-btn');
+    const pop = document.getElementById('ft-board-popover');
+    if (!btn) return;
+    if (!appState.isFineTunerEnabled() || !appState.isStudioBgEnabled() || this.assemblyAnimActive) {
+      btn.hidden = true;
+      if (pop) pop.hidden = true;
+      return;
+    }
+    const shell = this.canvas.closest('.app-mode-shell') as HTMLElement | null;
+    if (shell && shell.hidden) {
+      return;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      btn.hidden = true;
+      if (pop) pop.hidden = true;
+      return;
+    }
+    const cxScene = this.sceneCenterX || 0;
+    if (this.lastEye && this.lastEye[0] <= cxScene - 9.6 + 0.35) {
+      btn.hidden = true;
+      if (pop) pop.hidden = true;
+      return;
+    }
+    const brdX = cxScene - 9.6 + 0.14;
+    const brdY = -1.62 + 2.55;
+    const btnPos = this.projectPointToScreen(brdX, brdY - 0.64, 1.32, viewProj, rect);
+    if (!btnPos) {
+      btn.hidden = true;
+    } else {
+      btn.style.left = `${btnPos.x.toFixed(1)}px`;
+      btn.style.top = `${btnPos.y.toFixed(1)}px`;
+      btn.hidden = false;
+    }
+
+    if (pop && pop.dataset.open === '1') {
+      const popPos = this.projectPointToScreen(brdX, brdY, 0.0, viewProj, rect);
+      if (!popPos) {
+        pop.hidden = true;
+      } else {
+        const clampedX = Math.max(230, Math.min(window.innerWidth - 230, popPos.x));
+        const clampedY = Math.max(120, Math.min(window.innerHeight - 120, popPos.y));
+        pop.style.left = `${clampedX.toFixed(1)}px`;
+        pop.style.top = `${clampedY.toFixed(1)}px`;
+        pop.hidden = false;
+      }
+    }
   }
 
   public setExplodedView(enabled: boolean): void {
@@ -1829,6 +1937,7 @@ export abstract class BaseMotor3DViewer {
     const tz = this.cam.panX * rightZ;
 
     const eye: Vec3 = [tx + dist * cy * sx, ty + dist * sy, tz + dist * cy * cx];
+    this.lastEye = eye;
     const proj = this.matPersp(0.68, w / h, 0.04, 80.0);
     const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
     const viewProj = this.matMul(proj, view);

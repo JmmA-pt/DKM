@@ -1075,6 +1075,7 @@ const BOXER_FIRING_ORDERS: Record<number, number[]> = {
   4: [1, 4, 3, 2],
   6: [1, 6, 2, 4, 3, 5],
   8: [1, 6, 3, 8, 5, 2, 7, 4],
+  12: [1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9],
 };
 
 const WANKEL_FIRING_ORDERS: Record<number, number[]> = {

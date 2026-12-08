@@ -1,3 +1,4 @@
+import { ENGINE_EASTER_EGGS, getDiscoveredEasterEggIds } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import type { BaseMotor3DViewer, Color4, MeshType, ScenePart, Spec2 } from './webglCore';
 
@@ -130,6 +131,72 @@ export function buildStudioEnvironment(
     pushPart('box', viewer.matTRS(cx - halfW + 0.305, floorY + 2.22, -3.42, 0, 0, 0, 0.02, 0.04, 0.14), accent, [1.28, -1.0], 'negX', negXLim);
     pushPart('cyl', viewer.matTRS(cx - halfW + 0.24, wallMidY + 0.2, 3.1, 0, 0, 0, 0.18, wallH - 0.5, 0.18), C_STEEL_BRUSH, [0.74, 56], 'negX', negXLim);
     pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.24, floorY + 1.1, 3.1, 0, 0, 0, 0.34, 0.42, 0.44), C_STEEL_DARK, [0.6, 44], 'negX', negXLim);
+
+    // Fine Tuner exclusive engineering & telemetry board mounted on -X wall (opposite garage door)
+    if (appState.isFineTunerEnabled()) {
+      const brdX = cx - halfW + 0.085;
+      const brdY = floorY + 2.55;
+      const brdW = 4.25;
+      const brdH = 1.88;
+      // Outer aluminum frame + satin glass telemetry panel
+      pushPart('bevelBox', viewer.matTRS(brdX, brdY, 0, 0, 0, 0, 0.06, brdH + 0.12, brdW + 0.12), C_STEEL_DARK, [0.66, 52], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.022, brdY, 0, 0, 0, 0, 0.028, brdH, brdW), [0.055, 0.072, 0.095, 1.0], [0.72, 60], 'negX', negXLim);
+      // Top LED light hood illuminating the board
+      pushPart('bevelBox', viewer.matTRS(brdX + 0.10, brdY + brdH * 0.5 + 0.12, 0, 0, 0, 0, 0.22, 0.055, brdW * 0.92), C_STEEL, [0.70, 54], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.13, brdY + brdH * 0.5 + 0.088, 0, 0, 0, 0, 0.06, 0.022, brdW * 0.88), C_LED, [1.25, -1.0], 'negX', negXLim);
+      // Bottom marker/tool tray + 4 corner chrome standoffs
+      pushPart('bevelBox', viewer.matTRS(brdX + 0.085, brdY - brdH * 0.5 - 0.04, 0, 0, 0, 0, 0.14, 0.042, brdW * 0.86), C_STEEL_BRUSH, [0.76, 58], 'negX', negXLim);
+      for (const sy of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          pushPart('cyl', viewer.matTRS(brdX + 0.036, brdY + sy * (brdH * 0.46), sz * (brdW * 0.47), 0, 0, Math.PI * 0.5, 0.032, 0.045, 0.032), C_CHROME, [0.85, 68], 'negX', negXLim);
+        }
+      }
+      // Header bar + dyno telemetry grid & curve bars on the board
+      pushPart('box', viewer.matTRS(brdX + 0.038, brdY + brdH * 0.39, 0, 0, 0, 0, 0.014, 0.075, brdW * 0.92), [0.09, 0.16, 0.24, 1.0], [0.5, 36], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, -brdW * 0.30, 0, 0, 0, 0.016, 0.032, 0.92), accent, [1.22, -1.0], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, brdW * 0.24, 0, 0, 0, 0.016, 0.026, 0.76), [0.22, 0.86, 0.98, 1.0], [1.18, -1.0], 'negX', negXLim);
+      if (!lowPerf) {
+        // Subtle graph grid lines + dual dyno traces (Power red/amber & Torque cyan)
+        for (let gy = -2; gy <= 1; gy++) {
+          pushPart('box', viewer.matTRS(brdX + 0.038, brdY + gy * 0.22, -0.58, 0, 0, 0, 0.008, 0.012, 2.35), [0.16, 0.22, 0.30, 1.0], [0.35, 24], 'negX', negXLim);
+        }
+        const tqHeights = [0.24, 0.48, 0.62, 0.68, 0.66, 0.60, 0.50];
+        const hpHeights = [0.10, 0.24, 0.40, 0.56, 0.72, 0.84, 0.80];
+        for (let i = 0; i < 6; i++) {
+          const z0 = -1.62 + i * 0.34;
+          const z1 = z0 + 0.34;
+          const yTq0 = brdY - 0.54 + tqHeights[i];
+          const yTq1 = brdY - 0.54 + tqHeights[i + 1];
+          const angTq = -Math.atan2(yTq1 - yTq0, z1 - z0);
+          const lenTq = Math.hypot(z1 - z0, yTq1 - yTq0);
+          pushPart('box', viewer.matTRS(brdX + 0.044, (yTq0 + yTq1) * 0.5, (z0 + z1) * 0.5, angTq, 0, 0, 0.014, 0.028, lenTq + 0.02), [0.22, 0.86, 0.98, 1.0], [1.18, -1.0], 'negX', negXLim);
+
+          const yHp0 = brdY - 0.58 + hpHeights[i];
+          const yHp1 = brdY - 0.58 + hpHeights[i + 1];
+          const angHp = -Math.atan2(yHp1 - yHp0, z1 - z0);
+          const lenHp = Math.hypot(z1 - z0, yHp1 - yHp0);
+          pushPart('box', viewer.matTRS(brdX + 0.046, (yHp0 + yHp1) * 0.5, (z0 + z1) * 0.5, angHp, 0, 0, 0.014, 0.030, lenHp + 0.02), [0.96, 0.36, 0.22, 1.0], [1.20, -1.0], 'negX', negXLim);
+        }
+        // Easter Egg discovery progress bars on the right half of the board (light up as secrets are found)
+        const discoveredCnt = getDiscoveredEasterEggIds().length;
+        const totalEggs = Math.max(1, ENGINE_EASTER_EGGS.length);
+        const litBars = Math.round((discoveredCnt / totalEggs) * 5);
+        for (let si = 0; si < 5; si++) {
+          const sy = brdY + 0.24 - si * 0.19;
+          const isLit = si < litBars;
+          const sw = isLit ? 0.96 : 0.34 + ((si * 37) % 4) * 0.10;
+          pushPart('box', viewer.matTRS(brdX + 0.040, sy, 1.32, 0, 0, 0, 0.012, 0.045, 1.10), [0.11, 0.15, 0.21, 1.0], [0.45, 32], 'negX', negXLim);
+          const barCol: Color4 = isLit
+            ? (si % 2 === 0 ? accent : [0.24, 0.88, 0.72, 1.0])
+            : [0.18, 0.24, 0.32, 1.0];
+          const barSpec: Spec2 = isLit ? [1.22, -1.0] : [0.42, 28];
+          pushPart('box', viewer.matTRS(brdX + 0.044, sy, 1.32 - (1.10 - sw) * 0.5, 0, 0, 0, 0.014, 0.026, sw), barCol, barSpec, 'negX', negXLim);
+        }
+        // Subtle tactile plaque at the bottom-right of the 3D board for the discreet clue button
+        pushPart('bevelBox', viewer.matTRS(brdX + 0.044, brdY - 0.64, 1.32, 0, 0, 0, 0.018, 0.14, 0.62), [0.10, 0.14, 0.20, 1.0], [0.68, 52], 'negX', negXLim);
+        pushPart('box', viewer.matTRS(brdX + 0.054, brdY - 0.64, 1.32, 0, 0, 0, 0.010, 0.032, 0.44), [0.22, 0.86, 0.98, 1.0], [1.12, -1.0], 'negX', negXLim);
+      }
+    }
   }
 
   {

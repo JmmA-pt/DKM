@@ -187,6 +187,7 @@ describe('icePhysics', () => {
     expect(getEngineFiringOrder('I', 6)).toEqual([1, 5, 3, 6, 2, 4]);
     expect(getEngineFiringOrder('VR', 6)).toEqual([1, 5, 3, 6, 2, 4]);
     expect(getEngineFiringOrder('B', 6)).toEqual([1, 6, 2, 4, 3, 5]);
+    expect(getEngineFiringOrder('B', 12)).toEqual([1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9]);
     expect(getEngineFiringOrder('V', 8)).toEqual([1, 5, 4, 8, 6, 3, 7, 2]);
     expect(getEngineFiringOrder('V', 10)).toEqual([1, 6, 5, 10, 2, 7, 3, 8, 4, 9]);
     expect(getEngineFiringOrder('V', 12)).toEqual([1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9]);

@@ -1878,7 +1878,6 @@
                 <button type="button" class="btn-3d-ctrl ft-mode-btn ativo" data-ft-mode="ice" id="ft-mode-ice">ICE</button>
                 <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="hybrid" id="ft-mode-hybrid">Híbrido</button>
                 <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="electric" id="ft-mode-electric">Elétrico</button>
-                <span class="ft-cinema-pill" id="ft-cinema-pill">Cinematic 3D</span>
             </div>
             <div class="ft-controls-grid">
                 <div class="campo-grupo">
@@ -1957,6 +1956,18 @@
             </div>
         </div>
     </aside>
+
+    <!-- Botão discreto ancorado ao Quadro 3D da Oficina -->
+    <button type="button" id="ft-board-3d-btn" class="ft-board-3d-btn" hidden title="Abrir pistas do quadro">💡 0/15</button>
+
+    <!-- Painel de pistas ancorado diretamente sobre o Quadro 3D -->
+    <div id="ft-board-popover" class="ft-board-popover" hidden role="region" aria-label="Pistas do Quadro">
+        <div class="ft-board-header">
+            <span class="ft-board-progress" id="ft-board-progress">0 / 15</span>
+            <button type="button" class="btn-popover-close" id="ft-board-close" aria-label="Fechar">×</button>
+        </div>
+        <div class="ft-board-grid" id="ft-board-grid"></div>
+    </div>
 
     <!-- Base de Dados de Motores (Garagem) -->
     <div id="db-backdrop" class="db-backdrop" hidden>
