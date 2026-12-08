@@ -241,8 +241,9 @@ describe('icePhysics', () => {
       }
     }
 
-    // Verify 4T Boxer opposing pairs reach TDC symmetrically 360 deg apart in the cycle
+    // Verify 4T Boxer opposing pairs reach TDC symmetrically 360 deg apart in the cycle (B4, B6, B8)
     for (const n of FORMAT_CYL_LIMITS.B) {
+      if (n === 12) continue; // B12 uses the Flat-12 firing order (1-12-5-8-3-10-6-7-2-11-4-9)
       const fireAngles = computeUnitFireAngles('B', n, false);
       const half = n / 2;
       for (let i = 0; i < half; i++) {
