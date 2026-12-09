@@ -52,6 +52,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   ) as HTMLInputElement | null;
   const btnSettingsBg = document.getElementById('settings-btn-bg-toggle');
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
+  const btnSettingsCad = document.getElementById('settings-btn-cad-toggle');
+  const settingsCadWarning = document.getElementById('settings-cad-warning') as HTMLElement | null;
+  const btnSettingsCadConfirm = document.getElementById('settings-cad-confirm');
+  const btnSettingsCadCancel = document.getElementById('settings-cad-cancel');
   const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings];
   const guideModal = createGuideModal({ closeSettings: () => setSettingsOpen(false) });
 
@@ -123,7 +127,11 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   }
 
   function setSettingsOpen(isOpen: boolean) {
-    if (isOpen) renderSettingsEasterEggs();
+    if (isOpen) {
+      renderSettingsEasterEggs();
+    } else if (settingsCadWarning) {
+      settingsCadWarning.hidden = true;
+    }
     if (settingsBackdrop) settingsBackdrop.hidden = !isOpen;
     settingsTriggers.forEach((btn) => {
       if (!btn) return;
@@ -181,6 +189,11 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-bg-desc', t.settingsBgDesc);
     setTxt('settings-perf-lbl', t.settingsPerfLbl);
     setTxt('settings-perf-desc', t.settingsPerfDesc);
+    setTxt('settings-cad-lbl', t.settingsCadLbl);
+    setTxt('settings-cad-desc', t.settingsCadDesc);
+    setTxt('settings-cad-warn-text', t.settingsCadWarn);
+    setTxt('settings-cad-confirm', t.settingsCadConfirm);
+    setTxt('settings-cad-cancel', t.settingsCadCancel);
     setTxt('settings-guide-lbl', t.settingsGuideLbl);
     setTxt('settings-guide-desc', t.settingsGuideDesc);
     setTxt('settings-btn-guide', t.settingsGuideBtn);
@@ -190,6 +203,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
 
     appState.syncStudioBgUI();
     appState.syncPerfUI();
+    appState.syncCadRealismUI();
     appState.syncFineTunerUI();
 
     settingsTriggers.forEach((btn) => {
@@ -345,7 +359,27 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   });
   btnSettingsSound?.addEventListener('click', () => engineAudio.toggleMute());
   btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
-  btnSettingsPerf?.addEventListener('click', () => appState.togglePerfMode());
+  btnSettingsPerf?.addEventListener('click', () => {
+    appState.togglePerfMode();
+    if (settingsCadWarning) settingsCadWarning.hidden = true;
+  });
+  btnSettingsCad?.addEventListener('click', () => {
+    if (appState.isCadRealismEnabled()) {
+      appState.setCadRealismEnabled(false);
+      if (settingsCadWarning) settingsCadWarning.hidden = true;
+      return;
+    }
+    if (settingsCadWarning) {
+      settingsCadWarning.hidden = !settingsCadWarning.hidden;
+    }
+  });
+  btnSettingsCadConfirm?.addEventListener('click', () => {
+    appState.setCadRealismEnabled(true);
+    if (settingsCadWarning) settingsCadWarning.hidden = true;
+  });
+  btnSettingsCadCancel?.addEventListener('click', () => {
+    if (settingsCadWarning) settingsCadWarning.hidden = true;
+  });
 
   if (rangeSettingsSound) {
     const onVol = () => engineAudio.setVolume(rangeSettingsSound.value);

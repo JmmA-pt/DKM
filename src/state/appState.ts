@@ -5,6 +5,7 @@ type BoolListener = (enabled: boolean) => void;
 const PERF_STORAGE_KEY = 'dkm_perf_mode';
 const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
 const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
+const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 
 class AppStateStore {
   public activePowertrainMode: PowertrainMode = 'launcher';
@@ -12,19 +13,23 @@ class AppStateStore {
   private perfEnabled = false;
   private studioEnabled = false;
   private fineTunerEnabled = false;
+  private cadRealismEnabled = false;
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
   private fineTunerListeners = new Set<BoolListener>();
+  private cadRealismListeners = new Set<BoolListener>();
 
   constructor() {
     try {
       this.perfEnabled = localStorage.getItem(PERF_STORAGE_KEY) === '1';
       this.studioEnabled = localStorage.getItem(STUDIO_STORAGE_KEY) === '1';
       this.fineTunerEnabled = localStorage.getItem(FINE_TUNER_STORAGE_KEY) === '1';
+      this.cadRealismEnabled = localStorage.getItem(CAD_REALISM_STORAGE_KEY) === '1' && !this.perfEnabled;
     } catch {
       this.perfEnabled = false;
       this.studioEnabled = false;
       this.fineTunerEnabled = false;
+      this.cadRealismEnabled = false;
     }
   }
 
@@ -34,6 +39,9 @@ class AppStateStore {
 
   public setPerfEnabled(next: boolean): void {
     this.perfEnabled = Boolean(next);
+    if (this.perfEnabled && this.cadRealismEnabled) {
+      this.setCadRealismEnabled(false);
+    }
     try {
       localStorage.setItem(PERF_STORAGE_KEY, this.perfEnabled ? '1' : '0');
     } catch {
@@ -141,6 +149,55 @@ class AppStateStore {
   public syncFineTunerUI(): void {
     if (document.body) {
       document.body.classList.toggle('fine-tuner-active', this.fineTunerEnabled);
+    }
+  }
+
+  public isCadRealismEnabled(): boolean {
+    return this.cadRealismEnabled;
+  }
+
+  public setCadRealismEnabled(next: boolean): void {
+    this.cadRealismEnabled = Boolean(next);
+    if (this.cadRealismEnabled && this.perfEnabled) {
+      this.perfEnabled = false;
+      try {
+        localStorage.setItem(PERF_STORAGE_KEY, '0');
+      } catch {
+        // Ignore storage quota / privacy mode errors
+      }
+      this.syncPerfUI();
+      for (const cb of this.perfListeners) cb(false);
+    }
+    try {
+      localStorage.setItem(CAD_REALISM_STORAGE_KEY, this.cadRealismEnabled ? '1' : '0');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    this.syncCadRealismUI();
+    for (const cb of this.cadRealismListeners) cb(this.cadRealismEnabled);
+  }
+
+  public onCadRealismChange(cb: BoolListener): () => void {
+    this.cadRealismListeners.add(cb);
+    return () => this.cadRealismListeners.delete(cb);
+  }
+
+  public syncCadRealismUI(): void {
+    if (document.body) {
+      document.body.classList.toggle('cad-realism-active', this.cadRealismEnabled);
+    }
+    const lang = this.appLang === 'en' ? 'en' : 'pt';
+    const btn = document.getElementById('settings-btn-cad-toggle');
+    if (btn) {
+      btn.classList.toggle('ativo', this.cadRealismEnabled);
+      btn.setAttribute('aria-pressed', this.cadRealismEnabled ? 'true' : 'false');
+      btn.textContent = this.cadRealismEnabled
+        ? lang === 'en'
+          ? 'On'
+          : 'Ativo'
+        : lang === 'en'
+          ? 'Off'
+          : 'Desativado';
     }
   }
 }

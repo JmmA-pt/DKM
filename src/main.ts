@@ -176,6 +176,11 @@ appState.onPerfChange(() => {
   evCtrl.refreshPerfMode();
 });
 
+appState.onCadRealismChange(() => {
+  iceCtrl.refreshPerfMode();
+  evCtrl.refreshPerfMode();
+});
+
 appState.onFineTunerChange(() => {
   if (!appState.isFineTunerEnabled()) {
     if (appState.activePowertrainMode === 'electric' && evCtrl.getPage() === 4) {

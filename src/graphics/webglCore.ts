@@ -83,6 +83,7 @@ export interface UniformLocations {
   uCamPos: WebGLUniformLocation | null;
   uLowPerf: WebGLUniformLocation | null;
   uCinematic: WebGLUniformLocation | null;
+  uCadRealism: WebGLUniformLocation | null;
 }
 
 export abstract class BaseMotor3DViewer {
@@ -210,6 +211,7 @@ export abstract class BaseMotor3DViewer {
       uniform vec3 uCamPos;
       uniform float uLowPerf;
       uniform float uCinematic;
+      uniform float uCadRealism;
       void main() {
         if (uSpec.y < 0.0) {
           gl_FragColor = vec4(uColor.rgb * uSpec.x, uColor.a);
@@ -219,7 +221,8 @@ export abstract class BaseMotor3DViewer {
         vec3 V = normalize(uCamPos - vWorldPos);
         vec3 L1 = normalize(vec3(0.55, 0.88, 0.65));
         vec3 L2 = normalize(vec3(-0.78, 0.35, -0.55));
-        float cin = clamp(uCinematic, 0.0, 1.0);
+        float cad = clamp(uCadRealism, 0.0, 1.0);
+        float cin = max(clamp(uCinematic, 0.0, 1.0), cad);
         if (uLowPerf > 0.5) {
           float d1 = max(dot(N, L1), 0.0);
           float d2 = max(dot(N, L2), 0.0);
@@ -260,11 +263,12 @@ export abstract class BaseMotor3DViewer {
 
         if (cin > 0.5) {
           // Subtle procedural micro-normal perturbation for realistic cast / CNC / carbon surfaces
+          float bumpScale = mix(1.0, 1.38, cad);
           vec3 nPerturb = vec3(
             (castNoise - 0.5) * 0.08 + (latheFine - 0.5) * 0.05 * isBrushed,
             (castNoise2 - 0.5) * 0.06,
             (castNoise - 0.5) * 0.08 + twill * 0.05 * isCarbon
-          );
+          ) * bumpScale;
           float bumpWeight = (1.0 - isMirror * 0.72) * (1.0 - isClearcoat * 0.65);
           N = normalize(N + nPerturb * bumpWeight);
           R = reflect(-V, N);
@@ -318,6 +322,13 @@ export abstract class BaseMotor3DViewer {
           float warmBounce = smoothstep(0.10, 0.85, R.x) * (1.0 - rough * 0.50);
           envCol += vec3(1.0, 0.98, 0.94) * ceilTube1 * (0.28 + isMirror * 0.35 + isClearcoat * 0.24)
                   + vec3(0.76, 0.62, 0.48) * warmBounce * (0.14 + isBrushed * 0.14);
+          if (cad > 0.5) {
+            // CAD studio multi-bay softbox & horizon specular bands
+            float bayStrip = smoothstep(0.62, 0.95, R.y) * smoothstep(0.25, 0.88, 1.0 - abs(abs(R.x) - 0.42) * 2.1);
+            float rimBand = smoothstep(0.78, 0.98, 1.0 - abs(R.y)) * (0.35 + 0.65 * abs(R.x));
+            envCol += vec3(0.95, 0.98, 1.0) * bayStrip * (0.30 + isMirror * 0.42 + isBrushed * 0.22 + isClearcoat * 0.26)
+                    + vec3(0.54, 0.72, 0.94) * rimBand * (0.14 + isMirror * 0.20 + isBrushed * 0.14);
+          }
         }
 
         float ndotv = clamp(dot(N, V), 0.0, 1.0);
@@ -346,8 +357,14 @@ export abstract class BaseMotor3DViewer {
                  + envCol * fresTint * matRefl * aoPow
                  + fresCol * (fres * fresGain);
         if (cin > 0.5) {
-          // Gentle highlight roll-off slightly less bright while keeping PBR contrast
-          col = (col * 0.98) / (col * 0.24 + vec3(0.95));
+          if (cad > 0.5) {
+            // ACES Filmic tone mapping for CAD-level dynamic range & metallic contrast
+            col *= 1.08;
+            col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+          } else {
+            // Gentle highlight roll-off slightly less bright while keeping PBR contrast
+            col = (col * 0.98) / (col * 0.24 + vec3(0.95));
+          }
         }
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
       }
@@ -399,6 +416,7 @@ export abstract class BaseMotor3DViewer {
       uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
       uLowPerf: gl.getUniformLocation(prog, 'uLowPerf'),
       uCinematic: gl.getUniformLocation(prog, 'uCinematic'),
+      uCadRealism: gl.getUniformLocation(prog, 'uCadRealism'),
     };
 
     gl.enableVertexAttribArray(this.loc.aPos);
@@ -1773,7 +1791,8 @@ export abstract class BaseMotor3DViewer {
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const perfOn = appState.isPerfEnabled();
-    const dpr = Math.min(window.devicePixelRatio || 1, perfOn ? 1 : 2);
+    const cadOn = appState.isCadRealismEnabled();
+    const dpr = Math.min(window.devicePixelRatio || 1, cadOn ? 3 : perfOn ? 1 : 2);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -1879,6 +1898,7 @@ export abstract class BaseMotor3DViewer {
     if (!w || !h) return null;
     gl.viewport(0, 0, w, h);
     const studioOn = appState.isStudioBgEnabled();
+    const cadRealism = appState.isCadRealismEnabled() ? 1.0 : 0.0;
     const cinematicOn = appState.isFineTunerEnabled() || this.assemblyAnimActive ? 1.0 : 0.0;
     if (studioOn) {
       if (cinematicOn > 0.5) {
@@ -1906,6 +1926,7 @@ export abstract class BaseMotor3DViewer {
     gl.uniform3fv(this.loc.uCamPos, eye);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
     if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
+    if (this.loc.uCadRealism) gl.uniform1f(this.loc.uCadRealism, cadRealism);
 
     if (!this._staticSorted) {
       this._staticSorted = true;

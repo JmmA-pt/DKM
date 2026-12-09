@@ -3546,9 +3546,10 @@ renderGL() {
     if (!w || !h) return;
     gl.viewport(0, 0, w, h);
     const studioOn = appState.isStudioBgEnabled();
+    const cadRealism = appState.isCadRealismEnabled() ? 1.0 : 0.0;
     const cinematicOn = appState.isFineTunerEnabled() || this.assemblyAnimActive ? 1.0 : 0.0;
     if (studioOn) {
-        if (cinematicOn > 0.5) {
+        if (cinematicOn > 0.5 || cadRealism > 0.5) {
             gl.clearColor(0.003, 0.004, 0.007, 1.0);
         } else {
             gl.clearColor(0.012, 0.014, 0.020, 1.0);
@@ -3565,6 +3566,7 @@ renderGL() {
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
     if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
+    if (this.loc.uCadRealism) gl.uniform1f(this.loc.uCadRealism, cadRealism);
     gl.uniform3fv(this.loc.uCamPos, eye);
     this._boundMesh = null;
 
