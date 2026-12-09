@@ -197,9 +197,11 @@ export interface SavedEngine {
 
 export type VehicleArchetypeId =
   | 'city'
+  | 'compact_hatch'
   | 'track'
   | 'gt'
   | 'supercar'
+  | 'hypercar'
   | 'offroad'
   | 'truck_light'
   | 'truck_heavy';

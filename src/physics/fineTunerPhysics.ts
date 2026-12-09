@@ -44,30 +44,79 @@ export interface VehicleArchetypeSpec {
 export const VEHICLE_ARCHETYPES: Record<VehicleArchetypeId, VehicleArchetypeSpec> = {
   city: {
     id: 'city',
-    labelPt: 'Citadino / Compacto',
-    labelEn: 'City / Compact Hatch',
-    defaultWeightT: 1.2,
-    minSuggestedT: 1.0,
-    maxSuggestedT: 1.6,
-    cdA: 0.64,
-    crr: 0.0105,
-    tankLiters: 45,
-    bayMaxMm: { length: 640, width: 620, depth: 680 },
-    targetKwPerT: 75,
-    targetNmPerT: 130,
+    labelPt: 'Citadino',
+    labelEn: 'City Car',
+    defaultWeightT: 1.05,
+    minSuggestedT: 0.9,
+    maxSuggestedT: 1.3,
+    cdA: 0.60,
+    crr: 0.010,
+    tankLiters: 38,
+    bayMaxMm: { length: 580, width: 560, depth: 640 },
+    targetKwPerT: 65,
+    targetNmPerT: 115,
     icePreset: {
       formato: 'I',
       cilindros: 3,
-      bore: 78,
-      stroke: 82,
+      bore: 74,
+      stroke: 80,
       ciclo: '4T',
       combustivel: 'Gasolina 95',
       fuel_system: 'Injeção',
       admissao: 'Turbo',
-      turbo_bar: 0.9,
+      turbo_bar: 0.6,
       sc_bar: 0,
-      compression_ratio: 11.2,
-      max_rpm: 6500,
+      compression_ratio: 11.4,
+      max_rpm: 6200,
+      material: 'Alumínio',
+      piston_material: 'Alumínio',
+      valve_type: 'VVT',
+      camshaft: 'DOHC',
+      num_valvulas: 4,
+      intake_type: 'Plenum OEM',
+      intake_material: 'Plástico ABS',
+      flywheel: 'Dupla Massa',
+      gearbox_type: 'Manual',
+      gearbox_speeds: 5,
+      final_drive: 3.9,
+    },
+    evPreset: {
+      topology: 'Single',
+      motor_type: 'PMSM',
+      stator_diam: 185,
+      stack_len: 115,
+      battery_chem: 'LFP (LiFePO4)',
+      battery_kwh: 40,
+      drive_mode: 'Eco',
+      max_rpm: 13000,
+    },
+  },
+  compact_hatch: {
+    id: 'compact_hatch',
+    labelPt: 'Compacto / Hatchback',
+    labelEn: 'Compact Hatchback',
+    defaultWeightT: 1.3,
+    minSuggestedT: 1.1,
+    maxSuggestedT: 1.65,
+    cdA: 0.65,
+    crr: 0.0105,
+    tankLiters: 48,
+    bayMaxMm: { length: 680, width: 650, depth: 700 },
+    targetKwPerT: 105,
+    targetNmPerT: 165,
+    icePreset: {
+      formato: 'I',
+      cilindros: 4,
+      bore: 82,
+      stroke: 85,
+      ciclo: '4T',
+      combustivel: 'Gasolina 95',
+      fuel_system: 'Injeção',
+      admissao: 'Turbo',
+      turbo_bar: 1.1,
+      sc_bar: 0,
+      compression_ratio: 10.8,
+      max_rpm: 6800,
       material: 'Alumínio',
       piston_material: 'Alumínio',
       valve_type: 'VVT',
@@ -83,12 +132,12 @@ export const VEHICLE_ARCHETYPES: Record<VehicleArchetypeId, VehicleArchetypeSpec
     evPreset: {
       topology: 'Single',
       motor_type: 'PMSM',
-      stator_diam: 200,
-      stack_len: 130,
+      stator_diam: 210,
+      stack_len: 140,
       battery_chem: 'LFP (LiFePO4)',
-      battery_kwh: 52,
+      battery_kwh: 60,
       drive_mode: 'Normal',
-      max_rpm: 14000,
+      max_rpm: 14500,
     },
   },
   track: {
@@ -203,17 +252,75 @@ export const VEHICLE_ARCHETYPES: Record<VehicleArchetypeId, VehicleArchetypeSpec
   },
   supercar: {
     id: 'supercar',
-    labelPt: 'Supercarro / Hypercar',
-    labelEn: 'Supercar / Hypercar',
-    defaultWeightT: 1.5,
+    labelPt: 'Supercarro',
+    labelEn: 'Supercar',
+    defaultWeightT: 1.48,
+    minSuggestedT: 1.2,
+    maxSuggestedT: 1.85,
+    cdA: 0.66,
+    crr: 0.012,
+    tankLiters: 72,
+    bayMaxMm: { length: 980, width: 860, depth: 780 },
+    targetKwPerT: 360,
+    targetNmPerT: 390,
+    icePreset: {
+      formato: 'V',
+      v_angle: '90',
+      cilindros: 8,
+      bore: 90,
+      stroke: 82,
+      ciclo: '4T',
+      combustivel: 'Gasolina 102',
+      fuel_system: 'Injeção',
+      admissao: 'Turbo',
+      turbo_config: 'Biturbo',
+      turbo_bar: 1.7,
+      sc_bar: 0,
+      compression_ratio: 10.4,
+      max_rpm: 8800,
+      material: 'Alumínio',
+      piston_material: 'Forjado',
+      valve_type: 'VVT',
+      camshaft: 'DOHC',
+      num_valvulas: 4,
+      intake_type: 'Dual-Plenum',
+      intake_material: 'Fibra de Carbono',
+      flywheel: 'Leve',
+      gearbox_type: 'DCT',
+      gearbox_speeds: 7,
+      final_drive: 3.73,
+    },
+    evPreset: {
+      topology: 'Dual AWD',
+      motor_type: 'Axial Flux',
+      stator_diam: 245,
+      stack_len: 155,
+      rotor_type: 'Manga Carbono (Alta RPM)',
+      bearing_type: 'Cerâmica Si3N4',
+      cooling: 'Imersão Dielétrica',
+      field_weakening: 'Agressivo',
+      voltage: 800,
+      inverter: 'SiC Racing 1200A',
+      current_limit: 820,
+      battery_chem: 'NMC 811',
+      battery_kwh: 95,
+      drive_mode: 'Ludicrous',
+      max_rpm: 18500,
+    },
+  },
+  hypercar: {
+    id: 'hypercar',
+    labelPt: 'Hypercar',
+    labelEn: 'Hypercar',
+    defaultWeightT: 1.45,
     minSuggestedT: 1.1,
     maxSuggestedT: 1.9,
-    cdA: 0.66,
+    cdA: 0.62,
     crr: 0.0125,
     tankLiters: 75,
-    bayMaxMm: { length: 1080, width: 920, depth: 820 },
-    targetKwPerT: 420,
-    targetNmPerT: 430,
+    bayMaxMm: { length: 1120, width: 940, depth: 840 },
+    targetKwPerT: 520,
+    targetNmPerT: 480,
     icePreset: {
       formato: 'V',
       v_angle: '90',
@@ -228,7 +335,7 @@ export const VEHICLE_ARCHETYPES: Record<VehicleArchetypeId, VehicleArchetypeSpec
       turbo_bar: 2.0,
       sc_bar: 0.7,
       compression_ratio: 10.8,
-      max_rpm: 9500,
+      max_rpm: 9800,
       material: 'Titanium Billet',
       piston_material: 'Titânio',
       valve_type: 'Pneumático',
@@ -861,9 +968,14 @@ export function inferIntentFromPrompt(
     archId = 'offroad';
     if (!matchedWeight) suggestedWeightT = 2.5;
     matchedArch = true;
-  } else if (/(hyper|hiper|supercar|supercarro|superdesportivo|super\s*car|\bf1\b|formula|le mans|\blmp\b|top speed|velocidade maxima|350|400)/.test(q)) {
+  } else if (/(hyper|hiper|hypercar|hipercarro|\bf1\b|formula|le mans|\blmp\b|top speed|velocidade maxima|380|400|450)/.test(q)) {
+    archId = 'hypercar';
+    if (!matchedWeight) suggestedWeightT = 1.45;
+    goal = 'performance';
+    matchedArch = true;
+  } else if (/(supercar|supercarro|superdesportivo|super\s*car|320|350)/.test(q)) {
     archId = 'supercar';
-    if (!matchedWeight) suggestedWeightT = 1.4;
+    if (!matchedWeight) suggestedWeightT = 1.48;
     goal = 'performance';
     matchedArch = true;
   } else if (/(track|pista|drift|time attack|\brace\b|racing|corrida|rally|rali|desportiv|sport|coupe|drag|arrancada|circuito|competicao)/.test(q)) {
@@ -875,9 +987,13 @@ export function inferIntentFromPrompt(
     archId = 'gt';
     if (!matchedWeight) suggestedWeightT = 1.8;
     matchedArch = true;
-  } else if (/(city|citadino|urbano|cidade|compacto|compact|hatch|utilitario|pequeno|kei|daily|dia a dia|barato)/.test(q)) {
+  } else if (/(compacto|compact|hatchback|hatch|hot\s*hatch)/.test(q)) {
+    archId = 'compact_hatch';
+    if (!matchedWeight) suggestedWeightT = 1.3;
+    matchedArch = true;
+  } else if (/(city|citadino|urbano|cidade|utilitario|pequeno|kei|daily|dia a dia|barato)/.test(q)) {
     archId = 'city';
-    if (!matchedWeight) suggestedWeightT = 1.1;
+    if (!matchedWeight) suggestedWeightT = 1.05;
     goal = 'economy';
     matchedArch = true;
   } else if (matchedWeight) {
