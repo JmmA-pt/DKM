@@ -52,7 +52,6 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   ) as HTMLInputElement | null;
   const btnSettingsBg = document.getElementById('settings-btn-bg-toggle');
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
-  const btnSettingsFineTuner = document.getElementById('settings-btn-fine-tuner');
   const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings];
   const guideModal = createGuideModal({ closeSettings: () => setSettingsOpen(false) });
 
@@ -182,8 +181,6 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-bg-desc', t.settingsBgDesc);
     setTxt('settings-perf-lbl', t.settingsPerfLbl);
     setTxt('settings-perf-desc', t.settingsPerfDesc);
-    setTxt('settings-fine-tuner-lbl', t.settingsFineTunerLbl);
-    setTxt('settings-fine-tuner-desc', t.settingsFineTunerDesc);
     setTxt('settings-guide-lbl', t.settingsGuideLbl);
     setTxt('settings-guide-desc', t.settingsGuideDesc);
     setTxt('settings-btn-guide', t.settingsGuideBtn);
@@ -349,17 +346,6 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   btnSettingsSound?.addEventListener('click', () => engineAudio.toggleMute());
   btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
   btnSettingsPerf?.addEventListener('click', () => appState.togglePerfMode());
-  btnSettingsFineTuner?.addEventListener('click', () => {
-    const next = !appState.isFineTunerEnabled();
-    appState.setFineTunerEnabled(next);
-    if (next) {
-      setSettingsOpen(false);
-      if (appState.activePowertrainMode === 'launcher' || (screenLauncher && !screenLauncher.hidden)) {
-        enterPowertrainMode('ice');
-      }
-      hooks.onFineTunerActivated?.();
-    }
-  });
 
   if (rangeSettingsSound) {
     const onVol = () => engineAudio.setVolume(rangeSettingsSound.value);

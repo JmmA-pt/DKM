@@ -1124,6 +1124,25 @@ select.input-cyber option {
     color: #e2e8f0;
 }
 
+.btn-page-num[data-page-target="4"] {
+    color: #f5c451;
+    border-color: rgba(245, 196, 81, 0.45);
+    background: rgba(245, 196, 81, 0.12);
+}
+
+.btn-page-num[data-page-target="4"]:hover {
+    color: #fde68a;
+    border-color: rgba(245, 196, 81, 0.75);
+    background: rgba(245, 196, 81, 0.22);
+}
+
+.btn-page-num[data-page-target="4"].ativo {
+    color: #fff3c4;
+    border-color: rgba(245, 196, 81, 0.9);
+    background: rgba(245, 196, 81, 0.32);
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.28);
+}
+
 .config-page {
     display: none;
     width: 100%;

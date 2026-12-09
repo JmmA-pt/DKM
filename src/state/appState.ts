@@ -142,19 +142,6 @@ class AppStateStore {
     if (document.body) {
       document.body.classList.toggle('fine-tuner-active', this.fineTunerEnabled);
     }
-    const lang = this.appLang === 'en' ? 'en' : 'pt';
-    const btn = document.getElementById('settings-btn-fine-tuner');
-    if (btn) {
-      btn.classList.toggle('ativo', this.fineTunerEnabled);
-      btn.setAttribute('aria-pressed', this.fineTunerEnabled ? 'true' : 'false');
-      btn.textContent = this.fineTunerEnabled
-        ? lang === 'en'
-          ? 'On'
-          : 'Ativo'
-        : lang === 'en'
-          ? 'Off'
-          : 'Desativado';
-    }
   }
 }
 
