@@ -1717,7 +1717,7 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
         colorHub: [0.80, 0.84, 0.88, 1.0]
     });
     const px = pulleyX - 0.04;
-    this.addPipe(this.staticOpaque, [
+    this.addTimingDrive([
         [px, y, z - 0.18],
         [px, 0, -0.25],
         [px, -0.25, 0],
@@ -1726,6 +1726,50 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
         [px, y + 0.19, z],
         [px, y, z - 0.18]
     ], 0.030, C_BELT, [0.15, 10]);
+}
+
+addTimingDrive(pts: Vec3[], radius: number, beltColor: Color4, beltSpec: Spec2) {
+    if (!appState.isCadRealismEnabled()) {
+        this.addPipe(this.staticOpaque, pts, radius, beltColor, beltSpec);
+        return;
+    }
+    // Real articulated metallic roller timing chain for CAD Realism mode
+    const pitch = Math.max(0.046, radius * 1.95);
+    const C_OUTER_PLATE: Color4 = [0.46, 0.50, 0.56, 1.0];
+    const C_INNER_PLATE: Color4 = [0.28, 0.32, 0.38, 1.0];
+    const C_PIN: Color4 = [0.78, 0.82, 0.88, 1.0];
+    let linkIdx = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const dz = b[2] - a[2];
+        const segLen = Math.hypot(dx, dy, dz);
+        if (segLen < 1e-4) continue;
+        const steps = Math.max(1, Math.round(segLen / pitch));
+        const rx = Math.atan2(dy, dz);
+        const plateLen = (segLen / steps) * 1.12;
+        const plateH = radius * 1.45;
+        const plateThick = radius * 0.42;
+        for (let s = 0; s < steps; s++) {
+            const t = (s + 0.5) / steps;
+            const px = a[0] + dx * t;
+            const py = a[1] + dy * t;
+            const pz = a[2] + dz * t;
+            const isOuter = (linkIdx & 1) === 0;
+            const lateralOff = isOuter ? radius * 0.85 : radius * 0.50;
+            const col = isOuter ? C_OUTER_PLATE : C_INNER_PLATE;
+            const spec: Spec2 = isOuter ? [0.72, 56] : [0.58, 46];
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px - lateralOff, py, pz, -rx, 0, 0, plateThick, plateH, plateLen), col, spec);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px + lateralOff, py, pz, -rx, 0, 0, plateThick, plateH, plateLen), col, spec);
+            const pinX = a[0] + dx * (s / steps);
+            const pinY = a[1] + dy * (s / steps);
+            const pinZ = a[2] + dz * (s / steps);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(pinX, pinY, pinZ, 0, 0, Math.PI * 0.5, radius * 0.52, radius * 2.35, radius * 0.52), C_PIN, [0.84, 68]);
+            linkIdx++;
+        }
+    }
 }
 
 addConeFilter(cx: number, cy: number, cz: number, dirX = -1) {
@@ -2370,7 +2414,7 @@ rebuildScene() {
             colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.76, 0.80, 0.86, 1.0]
         });
         if (is2Stroke || isFreevalve) {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, 0, -0.25],
                 [tx, wpY, -blockZ * 0.22 - 0.12],
                 [tx, wpY + 0.10, -blockZ * 0.22],
@@ -2380,7 +2424,7 @@ rebuildScene() {
                 [tx, 0, -0.25]
             ], 0.026, C_BELT, [0.15, 10]);
         } else if (camMode === 'DOHC') {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, 0, -0.25],
                 [tx, wpY, -blockZ * 0.22 - 0.12],
                 [tx, deckDist + 0.22, camZEx - 0.18],
@@ -2393,7 +2437,7 @@ rebuildScene() {
                 [tx, 0, -0.25]
             ], 0.028, C_BELT, [0.15, 10]);
         } else if (camMode === 'SOHC') {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, 0, -0.25],
                 [tx, wpY, -blockZ * 0.22 - 0.12],
                 [tx, deckDist + 0.23, -0.23],
@@ -2407,7 +2451,7 @@ rebuildScene() {
         } else {
             const ohvY = deckDist * 0.36;
             const ohvZ = blockZ * 0.28;
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, 0, -0.25],
                 [tx, wpY, -blockZ * 0.22 - 0.12],
                 [tx, ohvY + 0.18, ohvZ],
@@ -2680,7 +2724,7 @@ rebuildScene() {
             colorHub: [0.76, 0.80, 0.86, 1.0]
         });
         if (is2Stroke || isFreevalve) {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.24, 0],
                 [tx, 0, -0.24],
                 [tx, altY + 0.07, -0.18],
@@ -2688,7 +2732,7 @@ rebuildScene() {
                 [tx, -0.24, 0]
             ], 0.026, C_BELT, [0.15, 10]);
         } else if (camMode === 'OHV') {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.24, 0],
                 [tx, 0.24, -0.16],
                 [tx, altY + 0.07, -0.18],
@@ -2696,7 +2740,7 @@ rebuildScene() {
                 [tx, -0.24, 0]
             ], 0.028, C_BELT, [0.15, 10]);
         } else {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.24, 0],
                 [tx, -0.18, -camZOut],
                 [tx, 0, -camZOut - 0.20],
@@ -2972,7 +3016,7 @@ rebuildScene() {
         if (is2Stroke || isFreevalve) {
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.60, 0.34, 0.34, 0, 0, Math.PI * 0.5, 0.14, 0.28, 0.14), C_ALT, [0.6, 48]);
             this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: 0.34, cz: 0.34, r: 0.11, thick: 0.07, speedMult: 1.8, colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.76, 0.80, 0.86, 1.0] });
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.25, 0],
                 [tx, 0, -0.24],
                 [tx, 0.34, 0.34],
@@ -2980,7 +3024,7 @@ rebuildScene() {
                 [tx, -0.25, 0]
             ], 0.026, C_BELT, [0.15, 10]);
         } else if (camMode === 'OHV') {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.25, 0],
                 [tx, 0, -0.22],
                 [tx, 0.26, -0.18],
@@ -2990,7 +3034,7 @@ rebuildScene() {
                 [tx, -0.25, 0]
             ], 0.028, C_BELT, [0.15, 10]);
         } else {
-            this.addPipe(this.staticOpaque, [
+            this.addTimingDrive([
                 [tx, -0.25, 0],
                 [tx, 0, -0.24],
                 [tx, camY, -camZ - 0.18],
@@ -3209,7 +3253,7 @@ rebuildScene() {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.65, wpY, wpZ, 0, 0, Math.PI * 0.5, 0.14, 0.22, 0.14), C_HEAD, [0.55, 44]);
         this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: altY, cz: altZ, r: 0.12, thick: 0.07, speedMult: 1.8, colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.76, 0.80, 0.86, 1.0] });
         this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: wpY, cz: wpZ, r: 0.13, thick: 0.07, speedMult: 1.35, colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.68, 0.72, 0.78, 1.0] });
-        this.addPipe(this.staticOpaque, [
+        this.addTimingDrive([
             [tx, -0.25, 0],
             [tx, wpY, wpZ - 0.12],
             [tx, altY + 0.08, altZ],

@@ -1,3 +1,4 @@
+import { engineAudio } from '../audio/engineAudio';
 import {
   type EngineEasterEgg,
   getContextualClueForEngine,
@@ -421,10 +422,19 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (introFill) introFill.style.width = '0%';
     if (introStage) introStage.textContent = t.stages[0];
 
+    let lastAudioStage = -1;
+    engineAudio.unlock();
+
     viewer.startAssemblySequence(durationMs, {
       onProgress: (p, stage) => {
         if (introFill) introFill.style.width = `${Math.round(p * 100)}%`;
         if (introStage) introStage.textContent = t.stages[stage] || t.stages[0];
+        if (stage !== lastAudioStage) {
+          lastAudioStage = stage;
+          const audioMode =
+            ctx.mode === 'electric' ? 'electric' : ctx.mode === 'hybrid' ? 'hybrid' : 'ice';
+          engineAudio.playAssemblyCue(stage, audioMode);
+        }
       },
       onComplete: () => {
         isIntroPlaying = false;

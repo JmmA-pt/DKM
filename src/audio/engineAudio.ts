@@ -634,6 +634,85 @@ class EngineAudioSynthesizer {
       0.03
     );
   }
+
+  public playAssemblyCue(stage: number, mode: 'ice' | 'hybrid' | 'electric'): void {
+    if (this.muted || this.volume <= 0.01) return;
+    const n = this.ensureInit();
+    if (!n || !this.ctx) return;
+    const ctx = this.ctx;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const vol = Math.min(0.5, this.volume * 0.42);
+
+    const tone = (
+      type: OscillatorType,
+      f0: number,
+      f1: number,
+      startOffset: number,
+      dur: number,
+      gainPeak: number
+    ) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now + startOffset);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + startOffset + dur);
+      g.gain.setValueAtTime(0.0001, now + startOffset);
+      g.gain.linearRampToValueAtTime(gainPeak * vol, now + startOffset + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur + 0.02);
+    };
+
+    const burst = (freq: number, q: number, startOffset: number, dur: number, gainPeak: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(ctx);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(freq, now + startOffset);
+      filt.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + startOffset);
+      g.gain.linearRampToValueAtTime(gainPeak * vol, now + startOffset + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(ctx.destination);
+      src.start(now + startOffset);
+      src.stop(now + startOffset + dur + 0.02);
+    };
+
+    if (stage <= 0) {
+      // Stage 0: Block / Core seating + metallic wrench lock
+      tone('sine', 120, 48, 0, 0.22, 0.75);
+      tone('triangle', 420, 220, 0.06, 0.09, 0.35);
+      burst(900, 2.2, 0.02, 0.08, 0.45);
+    } else if (stage === 1) {
+      // Stage 1: Internal kinematics / crank & pistons or rotor assembly clicks
+      tone('triangle', 340, 520, 0, 0.08, 0.42);
+      tone('triangle', 510, 760, 0.09, 0.09, 0.38);
+      burst(1600, 3.0, 0.03, 0.06, 0.35);
+    } else if (stage === 2) {
+      // Stage 2: Valvetrain / Induction / HV lock-in + pneumatic seat
+      burst(1400, 1.8, 0, 0.16, 0.45);
+      tone('sine', 640, 960, 0.04, 0.12, 0.36);
+      tone('triangle', 260, 180, 0.10, 0.14, 0.32);
+    } else {
+      // Stage 3: Final seal & ignition / HV arming
+      if (mode === 'electric') {
+        tone('sine', 240, 720, 0, 0.28, 0.45);
+        tone('triangle', 360, 1080, 0.04, 0.30, 0.28);
+      } else {
+        tone('sawtooth', 72, 135, 0, 0.22, 0.42);
+        tone('sine', 110, 58, 0.14, 0.26, 0.65);
+        burst(550, 1.4, 0.02, 0.18, 0.40);
+      }
+    }
+  }
 }
 
 export const engineAudio = new EngineAudioSynthesizer();
