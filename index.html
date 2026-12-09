@@ -1149,11 +1149,11 @@
                     </div>
                     <div class="campo-grupo">
                         <label for="input-bore" id="lbl-bore">DIÂMETRO (mm)</label>
-                        <input type="number" id="input-bore" class="input-cyber" value="86.0" step="0.5" min="20" max="1000">
+                        <input type="number" id="input-bore" class="input-cyber" value="75.0" step="0.5" min="20" max="1000">
                     </div>
                     <div class="campo-grupo">
                         <label for="input-stroke" id="lbl-stroke">CURSO (mm)</label>
-                        <input type="number" id="input-stroke" class="input-cyber" value="86.0" step="0.5" min="20" max="1000">
+                        <input type="number" id="input-stroke" class="input-cyber" value="79.0" step="0.5" min="20" max="1000">
                     </div>
                     <div class="campo-grupo">
                         <label for="select-v-angle" id="lbl-v-angle">ÂNGULO EM V</label>
@@ -1350,8 +1350,8 @@
                     </div>
                     <div class="summary-pill">
                         <span id="lbl-sum-disp">CILINDRADA</span>
-                        <strong id="sum-disp-val">2.00 L</strong>
-                        <small id="sum-geo-sub">86×86 mm · 7500 RPM</small>
+                        <strong id="sum-disp-val">1.40 L</strong>
+                        <small id="sum-geo-sub">75×79 mm · 7500 RPM</small>
                     </div>
                     <div class="summary-pill dyno-est-power">
                         <span id="lbl-est-power">POTÊNCIA EST.</span>
@@ -1829,6 +1829,16 @@
                         <small class="settings-row-desc" id="settings-bg-desc">Sala fechada, piso preto, porta de garagem, vigas e objetos</small>
                     </div>
                     <button type="button" class="btn-3d-ctrl" id="settings-btn-bg-toggle" aria-pressed="false">Desativado</button>
+                </div>
+                <div class="settings-row" id="settings-garage-rgb-row">
+                    <div class="settings-row-info">
+                        <span class="settings-row-label" id="settings-garage-rgb-lbl">Cor da Garagem (RGB)</span>
+                        <small class="settings-row-desc" id="settings-garage-rgb-desc">Personaliza a cor RGB das paredes e iluminação da garagem 3D</small>
+                    </div>
+                    <div class="settings-sound-controls">
+                        <input type="color" id="settings-input-garage-rgb" class="settings-color-input" value="#1e293b" aria-label="Cor RGB da garagem">
+                        <button type="button" class="btn-3d-ctrl" id="settings-btn-garage-rgb-reset">Padrão</button>
+                    </div>
                 </div>
                 <div class="settings-row" id="settings-perf-row">
                     <div class="settings-row-info">

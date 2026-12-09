@@ -12,7 +12,10 @@ export function buildStudioEnvironment(
   const lowPerf = appState.isPerfEnabled();
   const cx = viewer.sceneCenterX || 0;
   const floorY = typeof opts.floorY === 'number' ? opts.floorY : -1.62;
-  const accent: Color4 = opts.accent || [0.95, 0.42, 0.16, 1.0];
+  const customRgb = appState.getGarageRgbVec3();
+  const accent: Color4 = customRgb
+    ? [customRgb[0], customRgb[1], customRgb[2], 1.0]
+    : opts.accent || [0.95, 0.42, 0.16, 1.0];
 
   const halfW = 9.6;
   const halfZ = 7.6;
@@ -31,12 +34,24 @@ export function buildStudioEnvironment(
     list.push({ type, model, color, spec, clipSide: clipSide || null, clipLim: clipLim || 0 });
   };
 
-  const C_FLOOR: Color4 = [0.028, 0.031, 0.038, 1.0];
+  const tintTile = (base: number, mult: number): Color4 =>
+    customRgb
+      ? [
+          base * 0.45 + customRgb[0] * mult,
+          base * 0.45 + customRgb[1] * mult,
+          base * 0.45 + customRgb[2] * mult,
+          1.0,
+        ]
+      : [base, base * 1.06, base * 1.24, 1.0];
+
+  const C_FLOOR: Color4 = customRgb
+    ? [0.02 + customRgb[0] * 0.03, 0.022 + customRgb[1] * 0.03, 0.028 + customRgb[2] * 0.03, 1.0]
+    : [0.028, 0.031, 0.038, 1.0];
   const C_FLOOR_SEAM: Color4 = [0.014, 0.016, 0.02, 1.0];
   const C_GROUT: Color4 = [0.015, 0.017, 0.022, 1.0];
-  const C_TILE_A: Color4 = [0.038, 0.041, 0.049, 1.0];
-  const C_TILE_B: Color4 = [0.052, 0.056, 0.066, 1.0];
-  const C_TILE_C: Color4 = [0.044, 0.047, 0.056, 1.0];
+  const C_TILE_A: Color4 = tintTile(0.038, 0.09);
+  const C_TILE_B: Color4 = tintTile(0.052, 0.13);
+  const C_TILE_C: Color4 = tintTile(0.044, 0.11);
   const C_STEEL: Color4 = [0.18, 0.2, 0.24, 1.0];
   const C_STEEL_DARK: Color4 = [0.1, 0.11, 0.14, 1.0];
   const C_STEEL_BRUSH: Color4 = [0.46, 0.5, 0.56, 1.0];

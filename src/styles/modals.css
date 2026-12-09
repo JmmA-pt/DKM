@@ -553,6 +553,16 @@
     gap: 8px;
 }
 
+.settings-color-input {
+    width: 38px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.85);
+    cursor: pointer;
+}
+
 /* Fine Tuner Cinematic Assembly HUD */
 .ft-intro-banner {
     position: fixed;
@@ -1011,6 +1021,11 @@ body.exploded-view-locked .subsystem-popover input {
     background: rgba(245, 158, 11, 0.16);
     color: #fde68a;
     box-shadow: 0 0 14px rgba(245, 158, 11, 0.25);
+}
+
+body:not(.fine-tuner-page-open) #btn-3d-exploded,
+body:not(.fine-tuner-page-open) #ev-btn-3d-exploded {
+    display: none;
 }
 
 /* Tooltip compacto ao passar por cima de componentes 3D */

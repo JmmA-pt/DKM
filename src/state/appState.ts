@@ -6,6 +6,8 @@ const PERF_STORAGE_KEY = 'dkm_perf_mode';
 const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
 const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
+const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
+const DEFAULT_GARAGE_RGB = '#1e293b';
 
 class AppStateStore {
   public activePowertrainMode: PowertrainMode = 'launcher';
@@ -14,10 +16,12 @@ class AppStateStore {
   private studioEnabled = false;
   private fineTunerEnabled = false;
   private cadRealismEnabled = false;
+  private garageRgb = '';
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
   private fineTunerListeners = new Set<BoolListener>();
   private cadRealismListeners = new Set<BoolListener>();
+  private garageRgbListeners = new Set<() => void>();
 
   constructor() {
     try {
@@ -25,11 +29,14 @@ class AppStateStore {
       this.studioEnabled = localStorage.getItem(STUDIO_STORAGE_KEY) === '1';
       this.fineTunerEnabled = localStorage.getItem(FINE_TUNER_STORAGE_KEY) === '1';
       this.cadRealismEnabled = localStorage.getItem(CAD_REALISM_STORAGE_KEY) === '1' && !this.perfEnabled;
+      const savedRgb = localStorage.getItem(GARAGE_RGB_STORAGE_KEY) || '';
+      this.garageRgb = /^#[0-9a-fA-F]{6}$/.test(savedRgb) ? savedRgb : '';
     } catch {
       this.perfEnabled = false;
       this.studioEnabled = false;
       this.fineTunerEnabled = false;
       this.cadRealismEnabled = false;
+      this.garageRgb = '';
     }
   }
 
@@ -198,6 +205,41 @@ class AppStateStore {
         : lang === 'en'
           ? 'Off'
           : 'Desativado';
+    }
+  }
+
+  public getGarageRgb(): string {
+    return this.garageRgb;
+  }
+
+  public getGarageRgbVec3(): [number, number, number] | null {
+    if (!/^#[0-9a-fA-F]{6}$/.test(this.garageRgb)) return null;
+    const n = parseInt(this.garageRgb.slice(1), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  public setGarageRgb(hex: string): void {
+    const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toLowerCase() : '';
+    this.garageRgb = clean;
+    try {
+      if (clean) localStorage.setItem(GARAGE_RGB_STORAGE_KEY, clean);
+      else localStorage.removeItem(GARAGE_RGB_STORAGE_KEY);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    this.syncGarageRgbUI();
+    for (const cb of this.garageRgbListeners) cb();
+  }
+
+  public onGarageRgbChange(cb: () => void): () => void {
+    this.garageRgbListeners.add(cb);
+    return () => this.garageRgbListeners.delete(cb);
+  }
+
+  public syncGarageRgbUI(): void {
+    const input = document.getElementById('settings-input-garage-rgb') as HTMLInputElement | null;
+    if (input) {
+      input.value = this.garageRgb || DEFAULT_GARAGE_RGB;
     }
   }
 }

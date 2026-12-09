@@ -494,6 +494,8 @@ export function createEvController(
       document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
       if (isFineTunerPage && !appState.isFineTunerEnabled()) {
         appState.setFineTunerEnabled(true);
+      } else if (!isFineTunerPage) {
+        explodedHandle?.clear();
       }
     }
     if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);

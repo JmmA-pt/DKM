@@ -171,6 +171,11 @@ appState.onStudioBgChange(() => {
   evCtrl.refreshStudioBg();
 });
 
+appState.onGarageRgbChange(() => {
+  iceCtrl.refreshStudioBg();
+  evCtrl.refreshStudioBg();
+});
+
 appState.onPerfChange(() => {
   iceCtrl.refreshPerfMode();
   evCtrl.refreshPerfMode();

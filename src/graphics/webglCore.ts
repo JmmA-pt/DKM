@@ -263,7 +263,7 @@ export abstract class BaseMotor3DViewer {
 
         if (cin > 0.5) {
           // Subtle procedural micro-normal perturbation for realistic cast / CNC / carbon surfaces
-          float bumpScale = mix(1.0, 1.38, cad);
+          float bumpScale = mix(1.0, 1.48, cad);
           vec3 nPerturb = vec3(
             (castNoise - 0.5) * 0.08 + (latheFine - 0.5) * 0.05 * isBrushed,
             (castNoise2 - 0.5) * 0.06,
@@ -283,7 +283,7 @@ export abstract class BaseMotor3DViewer {
         float vertAo = mix(0.62, 1.0, smoothstep(-1.35, 0.75, vWorldPos.y));
         float cavAo = mix(0.70, 1.0, smoothstep(-0.65, 0.45, N.y));
         float ao = vertAo * cavAo;
-        float aoPow = mix(ao, pow(ao, 1.24), cin);
+        float aoPow = mix(ao, pow(ao, mix(1.24, 1.48, cad)), cin);
 
         float hemi = 0.5 + 0.5 * N.y;
         vec3 ambient = mix(vec3(0.16, 0.19, 0.25), vec3(0.58, 0.64, 0.74), hemi);
@@ -323,11 +323,12 @@ export abstract class BaseMotor3DViewer {
           envCol += vec3(1.0, 0.98, 0.94) * ceilTube1 * (0.28 + isMirror * 0.35 + isClearcoat * 0.24)
                   + vec3(0.76, 0.62, 0.48) * warmBounce * (0.14 + isBrushed * 0.14);
           if (cad > 0.5) {
-            // CAD studio multi-bay softbox & horizon specular bands
-            float bayStrip = smoothstep(0.62, 0.95, R.y) * smoothstep(0.25, 0.88, 1.0 - abs(abs(R.x) - 0.42) * 2.1);
-            float rimBand = smoothstep(0.78, 0.98, 1.0 - abs(R.y)) * (0.35 + 0.65 * abs(R.x));
-            envCol += vec3(0.95, 0.98, 1.0) * bayStrip * (0.30 + isMirror * 0.42 + isBrushed * 0.22 + isClearcoat * 0.26)
-                    + vec3(0.54, 0.72, 0.94) * rimBand * (0.14 + isMirror * 0.20 + isBrushed * 0.14);
+            // CAD studio multi-bay softbox reflections balanced to preserve overall brightness
+            float bayStrip = smoothstep(0.66, 0.96, R.y) * smoothstep(0.28, 0.88, 1.0 - abs(abs(R.x) - 0.42) * 2.1);
+            float rimBand = smoothstep(0.80, 0.98, 1.0 - abs(R.y)) * (0.35 + 0.65 * abs(R.x));
+            envCol = envCol * 0.78
+                   + vec3(0.95, 0.98, 1.0) * bayStrip * (0.20 + isMirror * 0.28 + isBrushed * 0.16 + isClearcoat * 0.18)
+                   + vec3(0.54, 0.72, 0.94) * rimBand * (0.10 + isMirror * 0.14 + isBrushed * 0.10);
           }
         }
 
@@ -358,9 +359,8 @@ export abstract class BaseMotor3DViewer {
                  + fresCol * (fres * fresGain);
         if (cin > 0.5) {
           if (cad > 0.5) {
-            // ACES Filmic tone mapping for CAD-level dynamic range & metallic contrast
-            col *= 1.08;
-            col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+            // Luminance-preserving highlight roll-off with deeper shadow micro-contrast
+            col = (col * 0.94) / (col * 0.24 + vec3(0.95));
           } else {
             // Gentle highlight roll-off slightly less bright while keeping PBR contrast
             col = (col * 0.98) / (col * 0.24 + vec3(0.95));

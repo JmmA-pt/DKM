@@ -51,6 +51,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     'settings-sound-range'
   ) as HTMLInputElement | null;
   const btnSettingsBg = document.getElementById('settings-btn-bg-toggle');
+  const inputGarageRgb = document.getElementById('settings-input-garage-rgb') as HTMLInputElement | null;
+  const btnGarageRgbReset = document.getElementById('settings-btn-garage-rgb-reset');
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
   const btnSettingsCad = document.getElementById('settings-btn-cad-toggle');
   const settingsCadWarning = document.getElementById('settings-cad-warning') as HTMLElement | null;
@@ -187,6 +189,9 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-sound-desc', t.settingsSoundDesc);
     setTxt('settings-bg-lbl', t.settingsBgLbl);
     setTxt('settings-bg-desc', t.settingsBgDesc);
+    setTxt('settings-garage-rgb-lbl', t.settingsGarageRgbLbl);
+    setTxt('settings-garage-rgb-desc', t.settingsGarageRgbDesc);
+    setTxt('settings-btn-garage-rgb-reset', t.settingsGarageRgbReset);
     setTxt('settings-perf-lbl', t.settingsPerfLbl);
     setTxt('settings-perf-desc', t.settingsPerfDesc);
     setTxt('settings-cad-lbl', t.settingsCadLbl);
@@ -202,6 +207,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     guideModal.syncLang();
 
     appState.syncStudioBgUI();
+    appState.syncGarageRgbUI();
     appState.syncPerfUI();
     appState.syncCadRealismUI();
     appState.syncFineTunerUI();
@@ -359,6 +365,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   });
   btnSettingsSound?.addEventListener('click', () => engineAudio.toggleMute());
   btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
+  if (inputGarageRgb) {
+    const onRgb = () => appState.setGarageRgb(inputGarageRgb.value);
+    inputGarageRgb.addEventListener('input', onRgb);
+    inputGarageRgb.addEventListener('change', onRgb);
+  }
+  btnGarageRgbReset?.addEventListener('click', () => appState.setGarageRgb(''));
   btnSettingsPerf?.addEventListener('click', () => {
     appState.togglePerfMode();
     if (settingsCadWarning) settingsCadWarning.hidden = true;
