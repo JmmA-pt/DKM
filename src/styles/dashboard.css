@@ -867,6 +867,10 @@ select.input-cyber option {
     gap: 9px;
 }
 
+.widget-dyno[hidden] {
+    display: none;
+}
+
 .dyno-header-actions {
     display: flex;
     align-items: center;
