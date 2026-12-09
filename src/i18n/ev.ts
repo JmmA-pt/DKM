@@ -40,7 +40,8 @@ export const EV_I18N = {
             '1 · ARQUITETURA & ESTATOR',
             '2 · ROTOR & ARREFECIMENTO',
             '3 · INVERSOR, MAPA & RPM',
-            '4 · DADOS ELÉTRICOS & DYNO'
+            '4 · DADOS ELÉTRICOS & DYNO',
+            '5 · FINE TUNER MODE'
         ],
         pagePrevTitle: 'Página anterior',
         pageNextTitle: 'Próxima página',
@@ -322,7 +323,8 @@ export const EV_I18N = {
             '1 · ARCHITECTURE & STATOR',
             '2 · ROTOR & COOLING',
             '3 · INVERTER, MAP & RPM',
-            '4 · EV SPECS & DYNO'
+            '4 · EV SPECS & DYNO',
+            '5 · FINE TUNER MODE'
         ],
         pagePrevTitle: 'Previous page',
         pageNextTitle: 'Next page',

@@ -1018,9 +1018,7 @@
 
 
             <div class="engine-foreground-col">
-                <div class="engine-viewport-space">
-                    <div class="motor-3d-hint" id="motor-3d-hint">Arrastar fundo: rodar · Scroll: zoom · Botão dir.: mover</div>
-                </div>
+                <div class="engine-viewport-space"></div>
 
                 <div class="cyl-phase-hud" id="cyl-phase-hud" aria-live="off">
                     <div class="cyl-phase-header">
@@ -1118,6 +1116,7 @@
                             <button type="button" class="btn-page-num" id="page-dot-1" data-page-target="1">2</button>
                             <button type="button" class="btn-page-num" id="page-dot-2" data-page-target="2">3</button>
                             <button type="button" class="btn-page-num" id="page-dot-3" data-page-target="3">4</button>
+                            <button type="button" class="btn-page-num" id="page-dot-4" data-page-target="4">5</button>
                         </div>
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                     </div>
@@ -1191,7 +1190,7 @@
 
             <!-- Página 2: Distribuição, Válvulas, Volante & Damper -->
             <div class="config-page" id="cfg-page-1" data-page="1">
-                <div class="config-page-grid grid-cols-7">
+                <div class="config-page-grid grid-cols-6">
                     <div class="campo-grupo">
                         <label for="select-camshaft" id="lbl-camshaft">CAMSHAFT</label>
                         <select id="select-camshaft" class="input-cyber">
@@ -1216,13 +1215,6 @@
                         <select id="select-valves" class="input-cyber">
                             <option value="4" selected>4 Válvulas</option>
                             <option value="2">2 Válvulas</option>
-                        </select>
-                    </div>
-                    <div class="campo-grupo">
-                        <label for="select-ciclo" id="lbl-ciclo">CICLO (2T / 4T)</label>
-                        <select id="select-ciclo" class="input-cyber">
-                            <option value="4T" selected>4T</option>
-                            <option value="2T">2T</option>
                         </select>
                     </div>
                     <div class="campo-grupo">
@@ -1383,6 +1375,11 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Página 5: Fine Tuner Mode -->
+            <div class="config-page" id="cfg-page-4" data-page="4">
+                <div id="ft-bottom-mount-ice" class="ft-bottom-mount"></div>
+            </div>
         </section>
     
     
@@ -1515,9 +1512,7 @@
         <main class="dashboard-container dyno-hidden" id="ev-dashboard-main">
             <!-- Lado Esquerdo: Palco 3D do Motor Elétrico + Controlos de Potência/Acelerador -->
             <div class="engine-foreground-col">
-                <div class="engine-viewport-space">
-                    <div class="motor-3d-hint" id="ev-motor-3d-hint">Arrastar fundo: rodar · Scroll: zoom · Botão dir.: mover</div>
-                </div>
+                <div class="engine-viewport-space"></div>
 
                 <div class="engine-action-dock">
                     <div class="engine-dock-buttons">
@@ -1590,6 +1585,7 @@
                             <button type="button" class="btn-page-num" id="ev-page-dot-1" data-page-target="1">2</button>
                             <button type="button" class="btn-page-num" id="ev-page-dot-2" data-page-target="2">3</button>
                             <button type="button" class="btn-page-num" id="ev-page-dot-3" data-page-target="3">4</button>
+                            <button type="button" class="btn-page-num" id="ev-page-dot-4" data-page-target="4">5</button>
                         </div>
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="ev-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                     </div>
@@ -1792,6 +1788,11 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Página 5: Fine Tuner Mode -->
+            <div class="config-page" id="ev-cfg-page-4" data-page="4">
+                <div id="ft-bottom-mount-ev" class="ft-bottom-mount"></div>
+            </div>
         </section>
     </div>
     </div>
@@ -1905,58 +1906,48 @@
         </div>
     </div>
 
-    <!-- Fine Tuner Mode Panel (AI Advisor + Weight 1T-30T + Autonomy + Engine Weight & Size) -->
-    <aside id="fine-tuner-panel" class="fine-tuner-panel" hidden aria-label="Fine Tuner Mode">
-        <div class="ft-header">
-            <div class="ft-title-wrap">
-                <span class="ft-dot" aria-hidden="true"></span>
-                <span class="ficha-titulo" id="ft-panel-title">FINE TUNER MODE</span>
-            </div>
-            <div class="ft-header-actions">
+    <!-- Fine Tuner Mode: Barra inferior (Página 5) + Extensão lateral direita (Assistente IA) -->
+    <div id="ft-bottom-content" class="ft-bottom-content">
+        <div class="ft-bottom-controls-row">
+            <div class="ft-mode-group">
+                <div class="ft-mode-switcher" role="tablist" aria-label="Motorização Fine Tuner">
+                    <button type="button" class="btn-3d-ctrl ft-mode-btn ativo" data-ft-mode="ice" id="ft-mode-ice">ICE</button>
+                    <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="hybrid" id="ft-mode-hybrid">Híbrido</button>
+                    <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="electric" id="ft-mode-electric">Elétrico</button>
+                </div>
                 <button type="button" class="btn-3d-ctrl ft-mini-btn" id="ft-btn-replay" title="Repetir animação de montagem 3D">▶ 3D Intro</button>
-                <button type="button" class="btn-3d-ctrl ft-mini-btn" id="ft-btn-collapse" title="Minimizar / Expandir">▾</button>
-                <button type="button" class="btn-popover-close" id="ft-btn-close" aria-label="Desativar Fine Tuner Mode">×</button>
             </div>
-        </div>
-
-        <div class="ft-body" id="ft-panel-body">
-            <div class="ft-mode-switcher" role="tablist" aria-label="Motorização Fine Tuner">
-                <button type="button" class="btn-3d-ctrl ft-mode-btn ativo" data-ft-mode="ice" id="ft-mode-ice">ICE</button>
-                <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="hybrid" id="ft-mode-hybrid">Híbrido</button>
-                <button type="button" class="btn-3d-ctrl ft-mode-btn" data-ft-mode="electric" id="ft-mode-electric">Elétrico</button>
+            <div class="campo-grupo">
+                <label for="ft-select-archetype" id="ft-lbl-archetype">TIPO DE CARRO</label>
+                <select id="ft-select-archetype" class="input-cyber">
+                    <option value="city">Citadino / Compacto</option>
+                    <option value="track">Desportivo / Track Day</option>
+                    <option value="gt" selected>Berlina GT / Muscle</option>
+                    <option value="supercar">Supercarro / Hypercar</option>
+                    <option value="offroad">Pickup / Off-Road 4×4</option>
+                    <option value="truck_light">Camião Médio / Autocarro</option>
+                    <option value="truck_heavy">Camião Pesado TIR (até 30T)</option>
+                </select>
             </div>
-            <div class="ft-controls-grid">
-                <div class="campo-grupo">
-                    <label for="ft-select-archetype" id="ft-lbl-archetype">TIPO DE CARRO</label>
-                    <select id="ft-select-archetype" class="input-cyber">
-                        <option value="city">Citadino / Compacto</option>
-                        <option value="track">Desportivo / Track Day</option>
-                        <option value="gt" selected>Berlina GT / Muscle</option>
-                        <option value="supercar">Supercarro / Hypercar</option>
-                        <option value="offroad">Pickup / Off-Road 4×4</option>
-                        <option value="truck_light">Camião Médio / Autocarro</option>
-                        <option value="truck_heavy">Camião Pesado TIR (até 30T)</option>
-                    </select>
-                </div>
-                <div class="campo-grupo">
-                    <label for="ft-select-goal" id="ft-lbl-goal">OBJETIVO / FOCO</label>
-                    <select id="ft-select-goal" class="input-cyber">
-                        <option value="balanced" selected>Equilibrado</option>
-                        <option value="performance">Potência &amp; Pista</option>
-                        <option value="economy">Autonomia Máx.</option>
-                        <option value="towing">Binário &amp; Carga Pesada</option>
-                    </select>
+            <div class="campo-grupo">
+                <label for="ft-select-goal" id="ft-lbl-goal">OBJETIVO / FOCO</label>
+                <select id="ft-select-goal" class="input-cyber">
+                    <option value="balanced" selected>Equilibrado</option>
+                    <option value="performance">Potência &amp; Pista</option>
+                    <option value="economy">Autonomia Máx.</option>
+                    <option value="towing">Binário &amp; Carga Pesada</option>
+                </select>
+            </div>
+            <div class="campo-grupo ft-prompt-col">
+                <label for="ft-input-prompt" id="ft-lbl-prompt">ASSISTENTE IA · PROMPT</label>
+                <div class="ft-prompt-row">
+                    <input type="text" id="ft-input-prompt" class="db-input ft-prompt-input" maxlength="120" placeholder="IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)">
+                    <button type="button" class="btn-3d-ctrl ft-prompt-go" id="ft-btn-prompt-go">Analisar</button>
                 </div>
             </div>
-
-            <div class="ft-prompt-row">
-                <input type="text" id="ft-input-prompt" class="db-input ft-prompt-input" maxlength="120" placeholder="IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)">
-                <button type="button" class="btn-3d-ctrl ft-prompt-go" id="ft-btn-prompt-go">Analisar</button>
-            </div>
-
             <div class="ft-weight-box">
                 <div class="ft-weight-head">
-                    <label for="ft-range-weight" id="ft-lbl-weight">PESO DO VEÍCULO (1T – 30T)</label>
+                    <label for="ft-range-weight" id="ft-lbl-weight">PESO (1T–30T)</label>
                     <strong class="ft-weight-readout" id="ft-weight-readout">1.8 T · 1 800 kg</strong>
                 </div>
                 <div class="ft-weight-inputs">
@@ -1964,34 +1955,48 @@
                     <input type="number" id="ft-input-weight" class="input-cyber ft-num-weight" min="1.0" max="30.0" step="0.1" value="1.8" aria-label="Peso do veículo (T)">
                 </div>
             </div>
-
-            <div class="ft-metrics-grid">
-                <div class="ft-metric-card">
-                    <span class="ft-m-lbl" id="ft-lbl-autonomy">AUTONOMIA &amp; CONSUMO</span>
-                    <strong class="ft-m-val" id="ft-val-autonomy">11.4 L/100km · 20.6 MPG</strong>
-                    <small class="ft-m-sub" id="ft-sub-autonomy">Alcance ~630 km (391 mi)</small>
-                </div>
-                <div class="ft-metric-card">
-                    <span class="ft-m-lbl" id="ft-lbl-eng-weight">PESO DO MOTOR</span>
-                    <strong class="ft-m-val" id="ft-val-eng-weight">148 kg</strong>
-                    <small class="ft-m-sub" id="ft-sub-eng-weight">Conjunto c/ caixa: 192 kg</small>
-                </div>
-                <div class="ft-metric-card">
-                    <span class="ft-m-lbl" id="ft-lbl-eng-size">TAMANHO (C × L × P)</span>
-                    <strong class="ft-m-val" id="ft-val-eng-size">685 × 590 × 540 mm</strong>
-                    <small class="ft-m-sub" id="ft-sub-eng-size">218 L · Cabe no cofre</small>
-                </div>
-                <div class="ft-metric-card">
-                    <span class="ft-m-lbl" id="ft-lbl-dynamics">DINÂMICA &amp; CARGA</span>
-                    <strong class="ft-m-val" id="ft-val-dynamics">81 kW/T · 118 Nm/T</strong>
-                    <small class="ft-m-sub" id="ft-sub-dynamics">0–100: 5.4s · Máx: 245 km/h · Rampa 38%</small>
-                </div>
+        </div>
+        <div class="ft-bottom-metrics-row">
+            <div class="ft-metric-card">
+                <span class="ft-m-lbl" id="ft-lbl-autonomy">AUTONOMIA &amp; CONSUMO</span>
+                <strong class="ft-m-val" id="ft-val-autonomy">11.4 L/100km · 20.6 MPG</strong>
+                <small class="ft-m-sub" id="ft-sub-autonomy">Alcance ~630 km (391 mi)</small>
             </div>
+            <div class="ft-metric-card">
+                <span class="ft-m-lbl" id="ft-lbl-eng-weight">PESO DO MOTOR</span>
+                <strong class="ft-m-val" id="ft-val-eng-weight">148 kg</strong>
+                <small class="ft-m-sub" id="ft-sub-eng-weight">Conjunto c/ caixa: 192 kg</small>
+            </div>
+            <div class="ft-metric-card">
+                <span class="ft-m-lbl" id="ft-lbl-eng-size">TAMANHO (C × L × P)</span>
+                <strong class="ft-m-val" id="ft-val-eng-size">685 × 590 × 540 mm</strong>
+                <small class="ft-m-sub" id="ft-sub-eng-size">218 L · Cabe no cofre</small>
+            </div>
+            <div class="ft-metric-card">
+                <span class="ft-m-lbl" id="ft-lbl-dynamics">DINÂMICA &amp; CARGA</span>
+                <strong class="ft-m-val" id="ft-val-dynamics">81 kW/T · 118 Nm/T</strong>
+                <small class="ft-m-sub" id="ft-sub-dynamics">0–100: 5.4s · Máx: 245 km/h · Rampa 38%</small>
+            </div>
+        </div>
+    </div>
 
+    <aside id="fine-tuner-panel" class="fine-tuner-panel" hidden aria-label="Fine Tuner Mode">
+        <div class="ft-header">
+            <div class="ft-title-wrap">
+                <span class="ft-dot" aria-hidden="true"></span>
+                <span class="ficha-titulo" id="ft-panel-title">FINE TUNER · IA</span>
+            </div>
+            <div class="ft-header-actions">
+                <span class="ft-ai-score" id="ft-ai-score">88 / 100</span>
+                <button type="button" class="btn-3d-ctrl ft-mini-btn" id="ft-btn-collapse" title="Minimizar / Expandir">▾</button>
+                <button type="button" class="btn-popover-close" id="ft-btn-close" aria-label="Desativar Fine Tuner Mode">×</button>
+            </div>
+        </div>
+
+        <div class="ft-body" id="ft-panel-body">
             <div class="ft-ai-box">
                 <div class="ft-ai-head">
                     <span class="ft-ai-badge" id="ft-ai-badge">ASSISTENTE IA</span>
-                    <span class="ft-ai-score" id="ft-ai-score">88 / 100</span>
                 </div>
                 <div class="ft-ai-headline" id="ft-ai-headline">Afinação equilibrada</div>
                 <ul class="ft-ai-tips" id="ft-ai-tips"></ul>

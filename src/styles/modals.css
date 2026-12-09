@@ -593,14 +593,48 @@
     transition: width 0.08s linear;
 }
 
-/* Fine Tuner Studio Panel */
+/* Fine Tuner Page 5: Barra Inferior Completa + Extensão IA à Direita */
+.ft-bottom-mount {
+    width: 100%;
+}
+
+.ft-bottom-content {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+}
+
+.ft-bottom-controls-row {
+    display: grid;
+    grid-template-columns: auto minmax(145px, 1fr) minmax(135px, 0.9fr) minmax(220px, 1.55fr) minmax(205px, 1.25fr);
+    gap: 8px;
+    align-items: end;
+    width: 100%;
+}
+
+.ft-mode-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.ft-prompt-col {
+    min-width: 0;
+}
+
+.ft-bottom-metrics-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+/* Fine Tuner Studio Right Extension (Assistente IA ancorado à direita sobre a barra inferior) */
 .fine-tuner-panel {
-    position: fixed;
-    top: 138px;
-    left: 14px;
-    z-index: 42;
-    width: min(375px, calc(100vw - 28px));
-    max-height: calc(100vh - 302px);
+    width: 100%;
+    max-height: min(340px, calc(100vh - 280px));
     background: linear-gradient(180deg, rgba(13, 17, 25, 0.92) 0%, rgba(8, 10, 16, 0.95) 100%);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -611,6 +645,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    pointer-events: auto;
 }
 
 .fine-tuner-panel[hidden] {
@@ -626,7 +661,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 11px;
+    padding: 7px 10px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(245, 158, 11, 0.06);
 }
@@ -657,10 +692,10 @@
 }
 
 .ft-body {
-    padding: 10px 11px;
+    padding: 9px 10px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 7px;
     overflow-y: auto;
 }
 
@@ -718,11 +753,12 @@
 .ft-weight-box {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 7px 9px;
+    gap: 4px;
+    padding: 5px 8px;
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.08);
+    min-width: 0;
 }
 
 .ft-weight-head {
@@ -767,11 +803,11 @@
 .ft-metrics-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: 5px;
 }
 
 .ft-metric-card {
-    padding: 6px 8px;
+    padding: 5px 7px;
     border-radius: 7px;
     background: rgba(255, 255, 255, 0.035);
     border: 1px solid rgba(255, 255, 255, 0.07);
@@ -803,13 +839,13 @@
 }
 
 .ft-ai-box {
-    padding: 8px 9px;
+    padding: 7px 8px;
     border-radius: 8px;
     background: linear-gradient(180deg, rgba(20, 29, 44, 0.85) 0%, rgba(12, 17, 28, 0.90) 100%);
     border: 1px solid rgba(56, 189, 248, 0.30);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 
 .ft-ai-head {
@@ -896,25 +932,48 @@
     line-height: 1.35;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1220px) {
+    .ft-bottom-controls-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .ft-bottom-metrics-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 1020px) {
     .fine-tuner-panel {
-        top: auto;
-        bottom: 12px;
-        left: 12px;
-        max-height: 54vh;
+        max-height: 40vh;
+    }
+}
+
+@media (max-width: 680px) {
+    .ft-bottom-controls-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ft-mode-group {
+        grid-column: span 2;
+        flex-wrap: wrap;
+    }
+    .ft-bottom-metrics-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .fine-tuner-panel {
+        max-height: 36vh;
     }
 }
 
 /* Vista Explosiva: bloqueio de modificação apenas leitura */
-body.exploded-view-locked #widget-3 .campo-grupo,
+body.exploded-view-locked .config-bar-inferior .campo-grupo,
+body.exploded-view-locked .config-bar-inferior .ft-bottom-content,
 body.exploded-view-locked .subsystem-popover .campo-grupo,
 body.exploded-view-locked .fine-tuner-panel .ft-body {
     opacity: 0.56;
     pointer-events: none;
 }
 
-body.exploded-view-locked #widget-3 select,
-body.exploded-view-locked #widget-3 input,
+body.exploded-view-locked .config-bar-inferior select,
+body.exploded-view-locked .config-bar-inferior input,
 body.exploded-view-locked .subsystem-popover select,
 body.exploded-view-locked .subsystem-popover input {
     cursor: not-allowed;

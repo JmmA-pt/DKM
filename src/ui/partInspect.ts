@@ -73,7 +73,7 @@ function renderPartTooltip(
 function applyReadonlyLock(enabled: boolean, shellRootId: string): void {
   document.body.classList.toggle('exploded-view-locked', enabled);
   const selector =
-    `#${shellRootId} #widget-3 select, #${shellRootId} #widget-3 input, #${shellRootId} #widget-3 textarea, ` +
+    `#${shellRootId} .config-bar-inferior select, #${shellRootId} .config-bar-inferior input, #${shellRootId} .config-bar-inferior textarea, ` +
     `#${shellRootId} .subsystem-popover select, #${shellRootId} .subsystem-popover input, ` +
     `#fine-tuner-panel .ft-body select, #fine-tuner-panel .ft-body input, #fine-tuner-panel .ft-body textarea`;
   const fields = document.querySelectorAll<

@@ -44,11 +44,13 @@ export interface FineTunerHooks {
     evConfig?: EvConfig;
     evEffPct?: number;
     hasRedlineAlert?: boolean;
+    isFineTunerPage?: boolean;
     viewer?: FineTunerAssemblyViewer | null;
   };
   switchPowertrain?: (mode: 'ice' | 'hybrid' | 'electric') => void;
   applyIceEasterEgg?: (patch: Partial<IceConfig>) => void;
   onEasterEggDiscovered?: () => void;
+  onCloseFineTunerPage?: () => void;
 }
 
 export interface FineTunerController {
@@ -62,7 +64,7 @@ export interface FineTunerController {
 
 const FT_I18N = {
   pt: {
-    panelTitle: 'FINE TUNER MODE',
+    panelTitle: 'FINE TUNER · IA',
     replay: '▶ 3D Intro',
     replayTitle: 'Repetir animação de montagem 3D',
     skip: 'Saltar Intro',
@@ -75,6 +77,7 @@ const FT_I18N = {
     ],
     archetype: 'TIPO DE CARRO',
     goal: 'OBJETIVO / FOCO',
+    promptLbl: 'ASSISTENTE IA · PROMPT',
     goals: {
       balanced: 'Equilibrado',
       performance: 'Potência & Pista',
@@ -83,7 +86,7 @@ const FT_I18N = {
     },
     promptPlaceholder: 'IA: descreve o carro (ex: drift 1.3T, camião 28T econômico...)',
     promptGo: 'Analisar',
-    weightLbl: 'PESO DO VEÍCULO (1T – 30T)',
+    weightLbl: 'PESO (1T–30T)',
     autonomyLbl: 'AUTONOMIA & CONSUMO',
     engWeightLbl: 'PESO DO MOTOR',
     engSizeLbl: 'TAMANHO (C × L × P)',
@@ -94,7 +97,7 @@ const FT_I18N = {
     withBoxPrefix: 'Conjunto c/ caixa',
   },
   en: {
-    panelTitle: 'FINE TUNER MODE',
+    panelTitle: 'FINE TUNER · AI',
     replay: '▶ 3D Intro',
     replayTitle: 'Replay 3D assembly animation',
     skip: 'Skip Intro',
@@ -107,6 +110,7 @@ const FT_I18N = {
     ],
     archetype: 'CAR TYPE',
     goal: 'TARGET GOAL',
+    promptLbl: 'AI ADVISOR · PROMPT',
     goals: {
       balanced: 'Balanced',
       performance: 'Max Power & Track',
@@ -115,7 +119,7 @@ const FT_I18N = {
     },
     promptPlaceholder: 'AI: describe your build (e.g. drift 1.3T, 28T eco semi...)',
     promptGo: 'Analyze',
-    weightLbl: 'VEHICLE WEIGHT (1T – 30T)',
+    weightLbl: 'WEIGHT (1T–30T)',
     autonomyLbl: 'AUTONOMY & ECONOMY',
     engWeightLbl: 'ENGINE WEIGHT',
     engSizeLbl: 'ENGINE SIZE (L × W × D)',
@@ -131,6 +135,11 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
   const panel = byId<HTMLElement>('fine-tuner-panel');
+  const bottomContent = byId<HTMLElement>('ft-bottom-content');
+  const bottomMountIce = byId<HTMLElement>('ft-bottom-mount-ice');
+  const bottomMountEv = byId<HTMLElement>('ft-bottom-mount-ev');
+  const rightMountIce = byId<HTMLElement>('panels-right-col');
+  const rightMountEv = byId<HTMLElement>('ev-panels-right-col');
   const introBanner = byId<HTMLElement>('ft-intro-banner');
   const introStage = byId<HTMLElement>('ft-intro-stage');
   const introFill = byId<HTMLElement>('ft-intro-fill');
@@ -200,13 +209,30 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     promptHintIdx++;
   }
 
+  function syncMountTarget(mode: 'launcher' | 'ice' | 'hybrid' | 'electric') {
+    if (mode === 'launcher') return;
+    const targetBottom = mode === 'electric' ? bottomMountEv : bottomMountIce;
+    if (bottomContent && targetBottom && bottomContent.parentElement !== targetBottom) {
+      targetBottom.appendChild(bottomContent);
+    }
+    const targetRight = mode === 'electric' ? rightMountEv : rightMountIce;
+    if (panel && targetRight && panel.parentElement !== targetRight) {
+      targetRight.appendChild(panel);
+    }
+  }
+
   function render() {
     const ctx = hooks.getContext();
-    const enabled = appState.isFineTunerEnabled() && ctx.mode !== 'launcher';
+    syncMountTarget(ctx.mode);
+    const showRightAi =
+      appState.isFineTunerEnabled() &&
+      ctx.mode !== 'launcher' &&
+      Boolean(ctx.isFineTunerPage) &&
+      !isIntroPlaying;
     if (panel) {
-      panel.hidden = !enabled || isIntroPlaying;
+      panel.hidden = !showRightAi;
     }
-    if (!enabled) return;
+    if (ctx.mode === 'launcher') return;
 
     const lang = appState.appLang === 'en' ? 'en' : 'pt';
     const t = FT_I18N[lang];
@@ -318,6 +344,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     setTxt('ft-intro-badge', t.introBadge);
     setTxt('ft-lbl-archetype', t.archetype);
     setTxt('ft-lbl-goal', t.goal);
+    setTxt('ft-lbl-prompt', t.promptLbl);
     setTxt('ft-lbl-weight', t.weightLbl);
     setTxt('ft-lbl-autonomy', t.autonomyLbl);
     setTxt('ft-lbl-eng-weight', t.engWeightLbl);
@@ -410,10 +437,14 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
   function onModeVisibilityChange() {
     const ctx = hooks.getContext();
-    if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher') {
+    syncMountTarget(ctx.mode);
+    if (ctx.mode === 'launcher') {
       stopIntroAnimation();
       if (panel) panel.hidden = true;
       return;
+    }
+    if (!appState.isFineTunerEnabled() && isIntroPlaying) {
+      stopIntroAnimation();
     }
     render();
     syncRotatingPromptPlaceholder();
@@ -507,6 +538,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   btnClose?.addEventListener('click', () => {
     stopIntroAnimation();
     appState.setFineTunerEnabled(false);
+    hooks.onCloseFineTunerPage?.();
   });
 
   for (const mb of modeBtns) {

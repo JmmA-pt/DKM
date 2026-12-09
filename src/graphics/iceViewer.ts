@@ -10,7 +10,7 @@ import {
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
 import { buildStudioEnvironment } from './studioEnvironment';
-import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Vec3 } from './webglCore';
+import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Spec2, type Vec3 } from './webglCore';
 
 export interface IceViewerConfig {
   cilindros: number;
@@ -4065,7 +4065,7 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    // Ambientes volumétricos na câmara de combustão (no Fine Tuner: explosões reais de combustão em vez de esferas coloridas)
+    // Ambientes volumétricos e indicadores visuais dos ciclos na câmara de combustão
     if (engineActive) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -4075,103 +4075,110 @@ renderGL() {
         const expOff = this.getExplodeScale();
         const cylExpY = dMetas.piston.explode ? dMetas.piston.explode[1] * expOff : 0;
 
-        if (!isFineTunerCombustion) {
-            for (const c of this.dynamicCyls) {
-                const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
-                const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
-                const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
-                const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
-                const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
-                const crownTop = uPis + c.pistonH * 0.47 + 0.02;
-                const chamberH = Math.max(0.045, deckTop - crownTop);
-                const chamberMid = (deckTop + crownTop) * 0.5;
-                const volM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.80, chamberH * 0.90, c.cylR * 0.80);
+        for (const c of this.dynamicCyls) {
+            const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
+            const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
+            const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
+            const latY = -sinA, latZ = cosA;
+            const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
+            const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
+            const crownTop = uPis + c.pistonH * 0.47 + 0.02;
+            const chamberH = Math.max(0.045, deckTop - crownTop);
+            const chamberMid = (deckTop + crownTop) * 0.5;
+            const volM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.80, chamberH * 0.90, c.cylR * 0.80);
 
-                if (st.phase === 'exh') {
+            if (st.phase === 'exh') {
+                if (!isFineTunerCombustion) {
                     const aExh = (cutShow ? 0.72 : 0.56) * (0.58 + 0.42 * st.intensity);
-                    this.drawItem(this.meshes.sphere, volM, [0.018, 0.020, 0.026, aExh], [1.0, -1.0], viewProj);
-                    const latY = -sinA, latZ = cosA;
-                    const exhCnt = lowPerf < 0.5 ? 4 : 2;
-                    const bAlpha = Math.min(0.95, (cutShow ? 0.90 : 0.72) * (0.60 + 0.40 * st.intensity));
-                    for (let k = 0; k < exhCnt; k++) {
-                        const kProg = (st.progress * 1.25 + k / exhCnt) % 1.0;
-                        const kd = crownTop + 0.02 + Math.max(0.02, chamberH - 0.04) * kProg;
-                        const angE = -this.crankAngle * 6.0 + k * ((Math.PI * 2) / exhCnt) + c.x * 2.1;
-                        const rE = c.cylR * (0.24 + 0.14 * Math.sin(kProg * Math.PI));
-                        const bSize = c.cylR * (0.14 + 0.05 * (1.0 - kProg));
-                        const mE = this.matTRS(
-                            c.x + Math.cos(angE) * rE,
-                            kd * cosA + Math.sin(angE) * rE * latY + cylExpY,
-                            c.zOff + kd * sinA + Math.sin(angE) * rE * latZ,
+                    this.drawItem(this.meshes.sphere, volM, [0.016, 0.018, 0.024, aExh], [1.0, -1.0]);
+                }
+                const exhCnt = isFineTunerCombustion ? (lowPerf < 0.5 ? 6 : 3) : (lowPerf < 0.5 ? 4 : 2);
+                const bAlpha = Math.min(0.98, (cutShow ? (isFineTunerCombustion ? 0.96 : 0.90) : (isFineTunerCombustion ? 0.86 : 0.72)) * (0.68 + 0.32 * st.intensity));
+                const bSpec: Spec2 = isFineTunerCombustion ? [0.24, 22] : [1.0, -1.0];
+                const bCol: Color4 = isFineTunerCombustion ? [0.014, 0.016, 0.022, bAlpha] : [0.008, 0.010, 0.014, bAlpha];
+                for (let k = 0; k < exhCnt; k++) {
+                    const kProg = (st.progress * (isFineTunerCombustion ? 1.35 : 1.25) + k / exhCnt) % 1.0;
+                    const kd = crownTop + 0.015 + Math.max(0.02, chamberH - 0.03) * kProg;
+                    const angE = -this.crankAngle * 6.5 + k * ((Math.PI * 2) / exhCnt) + c.x * 2.1;
+                    const rE = c.cylR * (0.24 + (isFineTunerCombustion ? 0.20 : 0.14) * Math.sin(kProg * Math.PI));
+                    const bSize = c.cylR * ((isFineTunerCombustion ? 0.19 : 0.14) + 0.055 * (1.0 - kProg));
+                    const mE = this.matTRS(
+                        c.x + Math.cos(angE) * rE,
+                        kd * cosA + Math.sin(angE) * rE * latY + cylExpY,
+                        c.zOff + kd * sinA + Math.sin(angE) * rE * latZ,
+                        0, 0, 0,
+                        bSize, bSize, bSize
+                    );
+                    this.drawItem(this.meshes.sphere, mE, bCol, bSpec);
+                }
+            } else if (st.phase === 'int') {
+                if (isFineTunerCombustion) {
+                    const intCnt = lowPerf < 0.5 ? 6 : 3;
+                    const bAlpha = Math.min(0.98, (cutShow ? 0.95 : 0.84) * (0.66 + 0.34 * st.intensity));
+                    for (let k = 0; k < intCnt; k++) {
+                        const kProg = (st.progress * 1.35 + k / intCnt) % 1.0;
+                        const kd = deckTop - 0.015 - Math.max(0.02, chamberH - 0.03) * kProg;
+                        const angI = this.crankAngle * 7.0 + k * ((Math.PI * 2) / intCnt) + c.x * 1.9;
+                        const rI = c.cylR * (0.25 + 0.20 * Math.sin(kProg * Math.PI));
+                        const bSize = c.cylR * (0.185 + 0.055 * Math.sin(kProg * Math.PI));
+                        const mI = this.matTRS(
+                            c.x + Math.cos(angI) * rI,
+                            kd * cosA + Math.sin(angI) * rI * latY + cylExpY,
+                            c.zOff + kd * sinA + Math.sin(angI) * rI * latZ,
                             0, 0, 0,
                             bSize, bSize, bSize
                         );
-                        this.drawItem(this.meshes.sphere, mE, [0.008, 0.010, 0.014, bAlpha], [1.0, -1.0], viewProj);
+                        this.drawItem(this.meshes.sphere, mI, [0.14, 0.66, 1.0, bAlpha], [0.44, 34]);
                     }
-                } else if (st.phase === 'int') {
-                    const aInt = (cutShow ? 0.46 : 0.32) * (0.50 + 0.50 * st.intensity);
-                    this.drawItem(this.meshes.sphere, volM, [0.06, 0.46, 0.98, aInt], [1.08, -1.0], viewProj);
-                } else if (st.phase === 'comp') {
-                    const aComp = (cutShow ? 0.54 : 0.36) * (0.30 + 0.70 * st.progress);
-                    this.drawItem(this.meshes.sphere, volM, [0.94, 0.14, 0.10, aComp], [1.12 + 0.35 * st.progress, -1.0], viewProj);
                 } else {
-                    const aExp = cutShow ? Math.min(0.92, 0.52 + 0.40 * st.intensity) : (0.58 * st.intensity);
-                    const gBoost = cutShow ? (1.48 + 0.45 * st.intensity) : 1.15;
-                    const expCol: Color4 = isDieselGlow
-                        ? [1.0, 0.56 + 0.22 * st.intensity, 0.12, aExp]
-                        : [1.0, 0.50 + 0.38 * st.intensity, 0.10 + 0.34 * st.intensity, aExp];
-                    this.drawItem(this.meshes.sphere, volM, expCol, [gBoost, -1.0], viewProj);
+                    const aInt = (cutShow ? 0.46 : 0.32) * (0.50 + 0.50 * st.intensity);
+                    this.drawItem(this.meshes.sphere, volM, [0.06, 0.48, 1.0, aInt], [1.10, -1.0]);
                 }
-            }
-
-            for (const w of this.dynamicWankel) {
-                const r = w.rotorR;
-                const wLen = w.rotorW * 0.84;
-                const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
-                const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
-                this.drawItem(this.meshes.sphere, intM, [0.08, 0.46, 0.98, cutShow ? 0.42 : 0.26], [1.05, -1.0], viewProj);
-                const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
-                this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, cutShow ? 0.46 : 0.28], [1.12, -1.0], viewProj);
-                const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
-                this.drawItem(this.meshes.sphere, exhM, [0.018, 0.020, 0.026, cutShow ? 0.74 : 0.55], [1.0, -1.0], viewProj);
-                if (wSt.phase === 'exp') {
-                    const sweepY = (0.18 - 0.72 * wSt.progress) * r;
-                    const expM = this.matTRS(w.x, sweepY, 0.72 * r, -0.25 * wSt.progress, 0, 0, wLen, 0.34 * r * (0.7 + 0.4 * wSt.progress), 0.18 * r);
-                    this.drawItem(this.meshes.sphere, expM, [1.0, 0.52 + 0.34 * wSt.intensity, 0.12 + 0.28 * wSt.intensity, cutShow ? 0.78 * wSt.intensity : 0.55 * wSt.intensity], [cutShow ? 1.55 : 1.15, -1.0], viewProj);
+            } else if (st.phase === 'comp') {
+                if (!isFineTunerCombustion) {
+                    const aComp = (cutShow ? 0.54 : 0.36) * (0.30 + 0.70 * st.progress);
+                    this.drawItem(this.meshes.sphere, volM, [0.95, 0.16, 0.10, aComp], [1.14 + 0.36 * st.progress, -1.0]);
                 }
-            }
-        } else {
-            // Sombra subtil de fumo de exaustão real em Fine Tuner (sem blobs azuis/vermelhos)
-            for (const c of this.dynamicCyls) {
-                const st: CylinderStrokeState = c._phaseState || this.getCylState(c);
-                if (st.phase !== 'exh' || st.progress < 0.22) continue;
-                const cosA = c._cosA !== undefined ? c._cosA : Math.cos(c.angle);
-                const sinA = c._sinA !== undefined ? c._sinA : Math.sin(c.angle);
-                const latY = -sinA, latZ = cosA;
-                const uPis = c._uPis !== undefined ? c._uPis : (c.crankR + c.rodLen);
-                const deckTop = (c.deckDist || (c.crankR + c.rodLen + c.pistonH * 0.55 + 0.05)) + 0.015;
-                const crownTop = uPis + c.pistonH * 0.47 + 0.02;
-                const chamberH = Math.max(0.045, deckTop - crownTop);
-                const smokeCnt = lowPerf < 0.5 ? 4 : 2;
-                const smokeAlpha = Math.max(0, (1.0 - st.progress) * 0.42);
-                for (let k = 0; k < smokeCnt; k++) {
-                    const kProg = (st.progress * 1.4 + k / smokeCnt) % 1.0;
-                    const kd = crownTop + 0.03 + Math.max(0.02, chamberH - 0.05) * kProg;
-                    const angS = -this.crankAngle * 6.5 + k * 1.57 + c.x * 2.1;
-                    const rS = c.cylR * (0.20 + 0.22 * Math.sin(kProg * Math.PI));
-                    const bSz = c.cylR * (0.16 + 0.08 * kProg);
-                    const mS = this.matTRS(
-                        c.x + Math.cos(angS) * rS,
-                        kd * cosA + Math.sin(angS) * rS * latY + cylExpY,
-                        c.zOff + kd * sinA + Math.sin(angS) * rS * latZ,
-                        0, 0, 0, bSz, bSz, bSz
-                    );
-                    this.drawItem(this.meshes.sphere, mS, [0.04, 0.04, 0.05, smokeAlpha], [1.0, -1.0], viewProj);
-                }
+            } else {
+                const aExp = cutShow ? Math.min(0.92, 0.52 + 0.40 * st.intensity) : (0.58 * st.intensity);
+                const gBoost = cutShow ? (1.48 + 0.45 * st.intensity) : 1.15;
+                const expCol: Color4 = isDieselGlow
+                    ? [1.0, 0.56 + 0.22 * st.intensity, 0.12, aExp]
+                    : [1.0, 0.50 + 0.38 * st.intensity, 0.10 + 0.34 * st.intensity, aExp];
+                this.drawItem(this.meshes.sphere, volM, expCol, [gBoost, -1.0]);
             }
         }
 
-        // Passo aditivo emissivo: explosões intensas de combustão em Fine Tuner ou ciclo completo normal
+        for (const w of this.dynamicWankel) {
+            const r = w.rotorR;
+            const wLen = w.rotorW * 0.84;
+            const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
+            if (!isFineTunerCombustion) {
+                const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
+                this.drawItem(this.meshes.sphere, intM, [0.08, 0.48, 0.98, cutShow ? 0.42 : 0.28], [1.08, -1.0]);
+                const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
+                this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, cutShow ? 0.46 : 0.28], [1.14, -1.0]);
+                const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
+                this.drawItem(this.meshes.sphere, exhM, [0.018, 0.020, 0.026, cutShow ? 0.76 : 0.56], [1.0, -1.0]);
+            } else {
+                const wBallCnt = lowPerf < 0.5 ? 4 : 2;
+                for (let k = 0; k < wBallCnt; k++) {
+                    const ph = (this.crankAngle * 1.4 + k / wBallCnt) % 1.0;
+                    const wbR = 0.105 * r;
+                    const wIntM = this.matTRS(w.x, (-0.34 - 0.38 * ph) * r, (-0.40 - 0.34 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
+                    this.drawItem(this.meshes.sphere, wIntM, [0.14, 0.66, 1.0, cutShow ? 0.95 : 0.80], [0.44, 34]);
+                    const wExhM = this.matTRS(w.x, (0.50 + 0.34 * ph) * r, (0.48 - 0.26 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
+                    this.drawItem(this.meshes.sphere, wExhM, [0.014, 0.016, 0.022, cutShow ? 0.96 : 0.82], [0.24, 22]);
+                }
+            }
+            if (wSt.phase === 'exp') {
+                const sweepY = (0.18 - 0.72 * wSt.progress) * r;
+                const expM = this.matTRS(w.x, sweepY, 0.72 * r, -0.25 * wSt.progress, 0, 0, wLen, 0.34 * r * (0.7 + 0.4 * wSt.progress), 0.18 * r);
+                this.drawItem(this.meshes.sphere, expM, [1.0, 0.52 + 0.34 * wSt.intensity, 0.12 + 0.28 * wSt.intensity, cutShow ? 0.78 * wSt.intensity : 0.55 * wSt.intensity], [cutShow ? 1.55 : 1.15, -1.0]);
+            }
+        }
+
+        // Passo aditivo emissivo: explosões intensas de combustão e realce de admissão/compressão
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         const cutBoost = cutShow ? 1.50 : 1.0;
 
@@ -4256,37 +4263,46 @@ renderGL() {
                         );
                     }
                 }
-            } else if (isFineTunerCombustion && st.phase === 'comp' && st.progress > 0.84) {
-                // Ignição elétrica pré-PMS na vela pouco antes da detonação
-                const pre = (st.progress - 0.84) / 0.16;
-                const spD = deckTop - 0.02;
-                const spR = c.cylR * (0.14 + 0.20 * pre);
-                const spM = this.matTRS(c.x, spD * cosA + cylExpY, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
-                this.drawItem(this.meshes.sphere, spM, [0.76, 0.95, 1.0, 0.92 * pre], [2.0, -1.0], viewProj);
-            } else if (isFineTunerCombustion && st.phase === 'exh' && st.progress < 0.28) {
-                // Cauda incandescente residual na abertura da válvula de escape
-                const tail = 1.0 - st.progress / 0.28;
-                const tailH = chamberH * 0.65;
-                const tailM = this.matTRS(c.x, (deckTop - tailH * 0.45) * cosA + cylExpY, c.zOff + (deckTop - tailH * 0.45) * sinA, c.angle, 0, 0, c.cylR * 0.56, tailH, c.cylR * 0.56);
-                this.drawItem(this.meshes.cone, tailM, [1.0, 0.44, 0.10, 0.52 * tail * cutBoost], [1.45, -1.0], viewProj);
-            } else if (!isFineTunerCombustion && st.phase === 'int') {
-                // Fluxo animado azul de admissão (apenas vista didática normal)
-                const intCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.68, chamberH * 0.80, c.cylR * 0.68);
-                this.drawItem(this.meshes.sphere, intCoreM, [0.16, 0.64, 1.0, (cutShow ? 0.32 : 0.18) * st.intensity], [1.22, -1.0], viewProj);
-                if (lowPerf < 0.5) {
+            } else if (st.phase === 'comp') {
+                if (!isFineTunerCombustion) {
+                    const cmpCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.82, c.cylR * 0.72);
+                    this.drawItem(this.meshes.sphere, cmpCoreM, [1.0, 0.16, 0.10, (cutShow ? 0.46 : 0.24) * st.progress], [1.25 + 0.45 * st.progress, -1.0], viewProj);
+                } else if (st.progress > 0.84) {
+                    // Ignição elétrica pré-PMS na vela pouco antes da detonação
+                    const pre = (st.progress - 0.84) / 0.16;
+                    const spD = deckTop - 0.02;
+                    const spR = c.cylR * (0.14 + 0.20 * pre);
+                    const spM = this.matTRS(c.x, spD * cosA + cylExpY, c.zOff + spD * sinA, 0, 0, 0, spR, spR, spR);
+                    this.drawItem(this.meshes.sphere, spM, [0.76, 0.95, 1.0, 0.92 * pre], [2.0, -1.0], viewProj);
+                }
+            } else if (st.phase === 'int') {
+                if (!isFineTunerCombustion) {
+                    const intCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.68, chamberH * 0.80, c.cylR * 0.68);
+                    this.drawItem(this.meshes.sphere, intCoreM, [0.16, 0.64, 1.0, (cutShow ? 0.34 : 0.20) * st.intensity], [1.25, -1.0], viewProj);
+                    if (lowPerf < 0.5) {
+                        const latY = -sinA, latZ = cosA;
+                        for (let k = 0; k < 3; k++) {
+                            const kProg = (st.progress * 1.2 + k / 3) % 1.0;
+                            const kd = deckTop - 0.02 - Math.max(0.02, chamberH - 0.04) * kProg;
+                            const angI = this.crankAngle * 6.0 + k * 2.09;
+                            const rI = c.cylR * 0.28;
+                            const mI = this.matTRS(c.x + Math.cos(angI) * rI, kd * cosA + Math.sin(angI) * rI * latY + cylExpY, c.zOff + kd * sinA + Math.sin(angI) * rI * latZ, 0, 0, 0, c.cylR * 0.13, c.cylR * 0.13, c.cylR * 0.13);
+                            this.drawItem(this.meshes.sphere, mI, [0.28, 0.76, 1.0, (cutShow ? 0.42 : 0.24) * st.intensity], [1.35, -1.0], viewProj);
+                        }
+                    }
+                } else if (lowPerf < 0.5) {
+                    // Realce luminoso sutil sobre as bolas azuis de admissão no Fine Tuner
                     const latY = -sinA, latZ = cosA;
-                    for (let k = 0; k < 3; k++) {
-                        const kProg = (st.progress * 1.2 + k / 3) % 1.0;
-                        const kd = deckTop - 0.02 - Math.max(0.02, chamberH - 0.04) * kProg;
-                        const angI = this.crankAngle * 6.0 + k * 2.09;
-                        const rI = c.cylR * 0.28;
-                        const mI = this.matTRS(c.x + Math.cos(angI) * rI, kd * cosA + Math.sin(angI) * rI * latY + cylExpY, c.zOff + kd * sinA + Math.sin(angI) * rI * latZ, 0, 0, 0, c.cylR * 0.13, c.cylR * 0.13, c.cylR * 0.13);
-                        this.drawItem(this.meshes.sphere, mI, [0.28, 0.76, 1.0, (cutShow ? 0.42 : 0.24) * st.intensity], [1.35, -1.0], viewProj);
+                    for (let k = 0; k < 6; k++) {
+                        const kProg = (st.progress * 1.35 + k / 6) % 1.0;
+                        const kd = deckTop - 0.015 - Math.max(0.02, chamberH - 0.03) * kProg;
+                        const angI = this.crankAngle * 7.0 + k * ((Math.PI * 2) / 6) + c.x * 1.9;
+                        const rI = c.cylR * (0.25 + 0.20 * Math.sin(kProg * Math.PI));
+                        const gSz = c.cylR * 0.13;
+                        const mI = this.matTRS(c.x + Math.cos(angI) * rI, kd * cosA + Math.sin(angI) * rI * latY + cylExpY, c.zOff + kd * sinA + Math.sin(angI) * rI * latZ, 0, 0, 0, gSz, gSz, gSz);
+                        this.drawItem(this.meshes.sphere, mI, [0.26, 0.78, 1.0, (cutShow ? 0.42 : 0.24) * st.intensity], [1.40, -1.0], viewProj);
                     }
                 }
-            } else if (!isFineTunerCombustion && st.phase === 'comp') {
-                const cmpCoreM = this.matTRS(c.x, chamberMid * cosA + cylExpY, c.zOff + chamberMid * sinA, c.angle, 0, 0, c.cylR * 0.72, chamberH * 0.82, c.cylR * 0.72);
-                this.drawItem(this.meshes.sphere, cmpCoreM, [1.0, 0.16, 0.10, (cutShow ? 0.46 : 0.24) * st.progress], [1.25 + 0.45 * st.progress, -1.0], viewProj);
             }
         }
 

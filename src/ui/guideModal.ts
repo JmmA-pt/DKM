@@ -73,8 +73,8 @@ const GUIDE_DATA: Record<
         lead: 'Controla como o motor respira em alta rotação, a suavidade mecânica e a rapidez com que sobe e desce de rotação.',
         items: [
           {
-            name: 'Ciclo (4T / 2T) & Camshaft',
-            desc: 'DOHC (dupla árvore), SOHC, OHV (varetas) ou Freevalve (sem cames, controlo eletropneumático). Em 2T entra automaticamente Reed Valve.',
+            name: 'Camshaft & Distribuição',
+            desc: 'DOHC (dupla árvore), SOHC, OHV (varetas) ou Freevalve (sem cames, controlo eletropneumático).',
           },
           {
             name: 'Tipo de Válvulas & N.º/Cil.',
@@ -227,8 +227,8 @@ const GUIDE_DATA: Record<
         lead: 'Controls high-RPM breathing, mechanical smoothness and how fast the engine revs.',
         items: [
           {
-            name: 'Cycle (4T / 2T) & Camshaft',
-            desc: 'DOHC, SOHC, OHV pushrod or camless Freevalve. Selecting 2T automatically switches to Reed Valve intake.',
+            name: 'Camshaft & Valvetrain',
+            desc: 'DOHC, SOHC, OHV pushrod or camless Freevalve (electro-pneumatic actuation).',
           },
           {
             name: 'Valve Actuation & Valves/Cyl',

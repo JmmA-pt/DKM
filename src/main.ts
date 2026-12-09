@@ -41,11 +41,21 @@ launcherCtrl = createLauncherController({
     if (appState.activePowertrainMode === 'launcher') {
       launcherCtrl.enterPowertrainMode('ice');
     }
+    if (appState.activePowertrainMode === 'electric') {
+      evCtrl.setPage(4);
+    } else if (appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid') {
+      iceCtrl.setPage(4);
+    }
     fineTunerCtrl?.playIntroAnimation();
   },
   onSelectDiscoveredEgg: (egg) => {
     if (!appState.isFineTunerEnabled()) {
       appState.setFineTunerEnabled(true);
+    }
+    if (appState.activePowertrainMode === 'electric') {
+      evCtrl.setPage(4);
+    } else if (appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid') {
+      iceCtrl.setPage(4);
     }
     fineTunerCtrl?.loadEasterEgg(egg);
   },
@@ -82,6 +92,7 @@ fineTunerCtrl = createFineTunerPanel({
         evConfig: d.config,
         evEffPct: d.effPct,
         hasRedlineAlert: d.hasAlert,
+        isFineTunerPage: evCtrl.getPage() === 4,
         viewer: d.viewer,
       };
     }
@@ -94,6 +105,7 @@ fineTunerCtrl = createFineTunerPanel({
         maxRpm: d.maxRpm,
         iceConfig: d.config,
         hasRedlineAlert: d.hasAlert,
+        isFineTunerPage: iceCtrl.getPage() === 4,
         viewer: d.viewer,
       };
     }
@@ -102,12 +114,25 @@ fineTunerCtrl = createFineTunerPanel({
       peakPowerKw: 0,
       peakTorqueNm: 0,
       maxRpm: 0,
+      isFineTunerPage: false,
       viewer: null,
     };
   },
   switchPowertrain: (mode) => {
     launcherCtrl.enterPowertrainMode(mode);
+    if (mode === 'electric') {
+      evCtrl.setPage(4);
+    } else {
+      iceCtrl.setPage(4);
+    }
     fineTunerCtrl.onModeVisibilityChange();
+  },
+  onCloseFineTunerPage: () => {
+    if (appState.activePowertrainMode === 'electric') {
+      if (evCtrl.getPage() === 4) evCtrl.setPage(0);
+    } else if (appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid') {
+      if (iceCtrl.getPage() === 4) iceCtrl.setPage(0);
+    }
   },
   applyIceEasterEgg: (patch) => {
     const targetMode = patch.hybrid_enabled ? 'hybrid' : 'ice';
@@ -152,6 +177,16 @@ appState.onPerfChange(() => {
 });
 
 appState.onFineTunerChange(() => {
+  if (!appState.isFineTunerEnabled()) {
+    if (appState.activePowertrainMode === 'electric' && evCtrl.getPage() === 4) {
+      evCtrl.setPage(0);
+    } else if (
+      (appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid') &&
+      iceCtrl.getPage() === 4
+    ) {
+      iceCtrl.setPage(0);
+    }
+  }
   fineTunerCtrl.onModeVisibilityChange();
   iceCtrl.refreshStudioBg();
   evCtrl.refreshStudioBg();

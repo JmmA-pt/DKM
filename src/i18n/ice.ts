@@ -45,7 +45,8 @@ export const ICE_I18N = {
             '1 · BLOCO & GEOMETRIA',
             '2 · DISTRIBUIÇÃO & VÁLVULAS',
             '3 · ADMISSÃO & COMBUSTÃO',
-            '4 · DADOS DO CONJUNTO & DYNO'
+            '4 · DADOS DO CONJUNTO & DYNO',
+            '5 · FINE TUNER MODE'
         ],
         pagePrevTitle: 'Página anterior',
         pageNextTitle: 'Próxima página',
@@ -461,9 +462,10 @@ export const ICE_I18N = {
         liveBadge: 'REAL TIME',
         pageTitles: [
             '1 · BLOCK & GEOMETRY',
-            '2 · VALVETRAIN & CYCLE',
+            '2 · VALVETRAIN & VALVES',
             '3 · INDUCTION & COMBUSTION',
-            '4 · POWERTRAIN DATA & DYNO'
+            '4 · POWERTRAIN DATA & DYNO',
+            '5 · FINE TUNER MODE'
         ],
         pagePrevTitle: 'Previous page',
         pageNextTitle: 'Next page',

@@ -10,7 +10,6 @@ import {
   DEFAULT_BOOST_BY_ADM,
   evaluateIceLimits,
   EXHAUST_JUNCTION_FORMATS,
-  FORMAT_CYCLE_LIMITS,
   FORMAT_CYL_LIMITS,
   FOUR_STROKE_VALVE_TYPES,
 } from '../physics/icePhysics';
@@ -45,6 +44,8 @@ export interface IceController extends ActiveModeController {
     viewer: IceMotor3DViewer | null;
   };
   applyPartialConfig(patch: Partial<IceConfig>): void;
+  setPage(pageIdx: number): void;
+  getPage(): number;
 }
 
 const HYBRID_PRESETS: Record<
@@ -86,7 +87,6 @@ export function createIceController(
   const inputCr = byId<HTMLInputElement>('input-cr');
   const inputRpm = byId<HTMLInputElement>('input-rpm');
   const selectCombustivel = byId<HTMLSelectElement>('select-combustivel');
-  const selectCiclo = byId<HTMLSelectElement>('select-ciclo');
   const selectVAngle = byId<HTMLSelectElement>('select-v-angle');
   const selectMaterial = byId<HTMLSelectElement>('select-material');
   const selectPistonMaterial = byId<HTMLSelectElement>('select-piston-material');
@@ -169,6 +169,7 @@ export function createIceController(
   const dynoLiveReadout = byId<HTMLElement>('dyno-live-readout');
   const btnUnitToggle = byId<HTMLButtonElement>('btn-unit-toggle');
   const dashboardMain = byId<HTMLElement>('dashboard-main');
+  const widgetDyno = byId<HTMLElement>('widget-dyno');
   const cfgPageTitle = byId<HTMLElement>('cfg-page-title');
   const btnPagePrev = byId<HTMLButtonElement>('btn-page-prev');
   const btnPageNext = byId<HTMLButtonElement>('btn-page-next');
@@ -194,7 +195,6 @@ export function createIceController(
 
   let hybridEnabled = true;
   let savedDualExhaustJunction = 'X-Pipe';
-  let savedPistonCycle = '4T';
   let saved4tCamshaft = 'DOHC';
   let saved4tValveType = 'Molas';
   let saved4tNumValves = '4';
@@ -271,9 +271,6 @@ export function createIceController(
     const isTwincharge = adm === 'Twincharge';
     const hasBoostLayout = hasMultiTurbo || isTwincharge;
     const fmtVal = selectFormato?.value || 'I';
-    const isWankelFmt = fmtVal === 'WANKEL';
-    const cicloVal = isWankelFmt ? '4T' : selectCiclo?.value === '2T' ? '2T' : '4T';
-    const is2tVal = !isWankelFmt && cicloVal === '2T';
 
     return {
       bore: Number.isFinite(rawBore) && rawBore > 0 ? Math.max(10.0, Math.min(1000.0, rawBore)) : 86.0,
@@ -281,7 +278,7 @@ export function createIceController(
       compression_ratio: Number.isFinite(rawCr) && rawCr > 0 ? Math.max(2.0, Math.min(200.0, rawCr)) : 10.5,
       max_rpm: Number.isFinite(rawRpm) && rawRpm > 0 ? Math.max(1000, Math.min(100000, rawRpm)) : 7500,
       combustivel: selectCombustivel?.value || 'Gasolina 95',
-      ciclo: cicloVal,
+      ciclo: '4T',
       cilindros: parseInt(selectCilindros?.value ?? '4', 10) || 4,
       admissao: adm,
       turbo_config:
@@ -324,7 +321,7 @@ export function createIceController(
       material: selectMaterial ? selectMaterial.value : 'Alumínio',
       piston_material: selectPistonMaterial ? selectPistonMaterial.value : 'Alumínio',
       camshaft: selectCamshaft ? selectCamshaft.value : 'DOHC',
-      valve_type: is2tVal ? 'Reed Valve' : selectValveType ? selectValveType.value : 'Molas',
+      valve_type: selectValveType ? selectValveType.value : 'Molas',
       num_valvulas: selectValves ? parseInt(selectValves.value, 10) : 4,
       turbo_bar:
         inputTurboBoost && !inputTurboBoost.disabled && Number.isFinite(rawTurbo)
@@ -553,37 +550,6 @@ export function createIceController(
     const t = ICE_I18N[currentLang];
     const fmt = selectFormato && FORMAT_CYL_LIMITS[selectFormato.value] ? selectFormato.value : 'I';
     const isWankel = fmt === 'WANKEL';
-    const allowedCycles = FORMAT_CYCLE_LIMITS[fmt] || ['4T', '2T'];
-
-    if (selectCiclo) {
-      const curCiclo = selectCiclo.value;
-      if (!selectCiclo.disabled && (curCiclo === '4T' || curCiclo === '2T')) {
-        savedPistonCycle = curCiclo;
-      }
-      const targetCiclo = isWankel
-        ? '4T'
-        : selectCiclo.disabled
-          ? savedPistonCycle
-          : allowedCycles.includes(curCiclo)
-            ? curCiclo
-            : allowedCycles[0];
-      const curOpts = Array.from(selectCiclo.options).map((o) => o.value);
-      if (
-        curOpts.length !== allowedCycles.length ||
-        allowedCycles.some((c, idx) => curOpts[idx] !== c)
-      ) {
-        selectCiclo.innerHTML = allowedCycles
-          .map((c) => `<option value="${c}">${c}</option>`)
-          .join('');
-      }
-      selectCiclo.value = allowedCycles.includes(targetCiclo) ? targetCiclo : allowedCycles[0];
-      selectCiclo.disabled = isWankel || allowedCycles.length <= 1;
-      selectCiclo.title = isWankel ? t.wankelCycleTitle || '' : '';
-      if (!isWankel) savedPistonCycle = selectCiclo.value;
-    }
-
-    const effCiclo = isWankel ? '4T' : selectCiclo?.value || '4T';
-    const is2T = !isWankel && effCiclo === '2T';
     const has4tOptions = selectValveType
       ? selectValveType.options.length === FOUR_STROKE_VALVE_TYPES.length &&
         Array.from(selectValveType.options).every(
@@ -591,7 +557,7 @@ export function createIceController(
         )
       : false;
 
-    if (!isWankel && !is2T && has4tOptions) {
+    if (!isWankel && has4tOptions) {
       if (selectCamshaft && !selectCamshaft.disabled) saved4tCamshaft = selectCamshaft.value || 'DOHC';
       if (
         selectValveType &&
@@ -603,55 +569,29 @@ export function createIceController(
       if (selectValves && !selectValves.disabled) saved4tNumValves = selectValves.value || '4';
     }
 
-    if (is2T) {
-      if (has4tOptions) {
-        if (selectCamshaft) saved4tCamshaft = selectCamshaft.value || 'DOHC';
-        if (selectValveType && FOUR_STROKE_VALVE_TYPES.includes(selectValveType.value)) {
-          saved4tValveType = selectValveType.value;
-        }
-        if (selectValves) saved4tNumValves = selectValves.value || '4';
+    if (selectValveType) {
+      if (!has4tOptions) {
+        const vTypeDict = t.vTypeOpts as Record<string, string>;
+        selectValveType.innerHTML = FOUR_STROKE_VALVE_TYPES.map(
+          (v) => `<option value="${v}">${vTypeDict[v] || v}</option>`
+        ).join('');
+        const restoreV = FOUR_STROKE_VALVE_TYPES.includes(saved4tValveType)
+          ? saved4tValveType
+          : 'Molas';
+        selectValveType.value = restoreV;
       }
-      if (selectValveType) {
-        const reedLabel =
-          t.vTypeOpts && t.vTypeOpts['Reed Valve'] ? t.vTypeOpts['Reed Valve'] : 'Reed Valve';
-        selectValveType.innerHTML = `<option value="Reed Valve">${reedLabel}</option>`;
-        selectValveType.value = 'Reed Valve';
-        selectValveType.disabled = true;
-        selectValveType.title = t.reedLockedTitle || '';
-      }
-      if (selectCamshaft) {
-        selectCamshaft.disabled = true;
-        selectCamshaft.title = t.twoStrokeNoCamTitle || '';
-      }
-      if (selectValves) {
-        selectValves.disabled = true;
-        selectValves.title = t.twoStrokeNoCamTitle || '';
-      }
-    } else {
-      if (selectValveType) {
-        if (!has4tOptions) {
-          const vTypeDict = t.vTypeOpts as Record<string, string>;
-          selectValveType.innerHTML = FOUR_STROKE_VALVE_TYPES.map(
-            (v) => `<option value="${v}">${vTypeDict[v] || v}</option>`
-          ).join('');
-          const restoreV = FOUR_STROKE_VALVE_TYPES.includes(saved4tValveType)
-            ? saved4tValveType
-            : 'Molas';
-          selectValveType.value = restoreV;
-        }
-        selectValveType.disabled = isWankel;
-        selectValveType.title = '';
-      }
-      if (selectCamshaft) {
-        if (!has4tOptions && saved4tCamshaft) selectCamshaft.value = saved4tCamshaft;
-        selectCamshaft.disabled = isWankel;
-        selectCamshaft.title = '';
-      }
-      if (selectValves) {
-        if (!has4tOptions && saved4tNumValves) selectValves.value = saved4tNumValves;
-        selectValves.disabled = isWankel;
-        selectValves.title = '';
-      }
+      selectValveType.disabled = isWankel;
+      selectValveType.title = '';
+    }
+    if (selectCamshaft) {
+      if (!has4tOptions && saved4tCamshaft) selectCamshaft.value = saved4tCamshaft;
+      selectCamshaft.disabled = isWankel;
+      selectCamshaft.title = '';
+    }
+    if (selectValves) {
+      if (!has4tOptions && saved4tNumValves) selectValves.value = saved4tNumValves;
+      selectValves.disabled = isWankel;
+      selectValves.title = '';
     }
   }
 
@@ -756,13 +696,15 @@ export function createIceController(
   }
 
   function setActivePage(pageIdx: number) {
-    const clamped = Math.max(0, Math.min(3, pageIdx | 0));
+    const clamped = Math.max(0, Math.min(4, pageIdx | 0));
     currentPageIdx = clamped;
     const t = ICE_I18N[currentLang];
-    const isLast = clamped === 3;
+    const isLast = clamped === 4;
+    const isFineTunerPage = clamped === 4;
     const showDyno = clamped === 2 || clamped === 3;
-    const isCompactDyno = clamped === 2;
-    for (let i = 0; i < 4; i++) {
+    const showRightCol = showDyno || isFineTunerPage;
+    const isCompactRight = clamped === 2 || isFineTunerPage;
+    for (let i = 0; i < 5; i++) {
       const pg = byId(`cfg-page-${i}`);
       const dot = byId(`page-dot-${i}`);
       if (pg) pg.classList.toggle('ativo', i === clamped);
@@ -775,14 +717,25 @@ export function createIceController(
     if (btnPagePrev) btnPagePrev.disabled = clamped === 0;
     if (btnPageNext) btnPageNext.disabled = isLast;
     if (dashboardMain) {
-      dashboardMain.classList.toggle('dyno-hidden', !showDyno);
-      dashboardMain.classList.toggle('dyno-compact', isCompactDyno);
+      dashboardMain.classList.toggle('dyno-hidden', !showRightCol);
+      dashboardMain.classList.toggle('dyno-compact', isCompactRight);
     }
-    if (motor3D) motor3D.setRightPanelVisible(showDyno, isCompactDyno);
+    if (widgetDyno) widgetDyno.hidden = !showDyno;
+    const isActiveShell =
+      appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid';
+    if (isActiveShell) {
+      document.body.classList.toggle('dyno-panel-visible', showDyno);
+      document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
+      if (isFineTunerPage && !appState.isFineTunerEnabled()) {
+        appState.setFineTunerEnabled(true);
+      }
+    }
+    if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
     if (showDyno) {
       redrawDyno();
       requestAnimationFrame(() => redrawDyno());
     }
+    onStateUpdated?.();
   }
 
   function syncDamperSuggestionUI(params?: IceConfig) {
@@ -924,8 +877,8 @@ export function createIceController(
     }
     if (sumArchSub) {
       sumArchSub.textContent = hybridEnabled
-        ? `${p.ciclo} · ${t.compShort} ${p.compression_ratio.toFixed(1)}:1 · ${emArchShort} (${p.hv_voltage}V)`
-        : `${p.ciclo} · ${t.compShort} ${p.compression_ratio.toFixed(1)}:1`;
+        ? `${t.compShort} ${p.compression_ratio.toFixed(1)}:1 · ${emArchShort} (${p.hv_voltage}V)`
+        : `${t.compShort} ${p.compression_ratio.toFixed(1)}:1`;
     }
     if (sumDispVal) {
       sumDispVal.textContent = hybridEnabled
@@ -1166,7 +1119,6 @@ export function createIceController(
     };
     setTxt('btn-3d-autorotate', t.autoRotate);
     setTxt('btn-3d-reset', t.resetView);
-    setTxt('motor-3d-hint', t.hint);
     setTxt('lbl-throttle-pos', t.throttleLabel);
     setTxt('lbl-tel-rpm', t.telRpm);
     setTxt('lbl-tel-geo', t.telGeo);
@@ -1202,7 +1154,6 @@ export function createIceController(
     setTxt('lbl-camshaft', t.lblCamshaft);
     setTxt('lbl-valve-type', t.lblValveType);
     setTxt('lbl-valves', t.lblValves);
-    setTxt('lbl-ciclo', t.lblCiclo);
     setTxt('lbl-flywheel', t.lblFlywheel);
     setTxt('lbl-damper', t.lblDamper);
     setTxt('lbl-damper-weight', t.lblDamperWeight);
@@ -1613,11 +1564,6 @@ export function createIceController(
     atualizarDados();
   });
 
-  selectCiclo?.addEventListener('change', () => {
-    syncCycleAndValvetrainUI();
-    atualizarDados();
-  });
-
   const bindNumericBounds = (
     el: HTMLInputElement | null,
     minVal: number,
@@ -1693,7 +1639,7 @@ export function createIceController(
 
   btnPagePrev?.addEventListener('click', () => setActivePage(currentPageIdx - 1));
   btnPageNext?.addEventListener('click', () => setActivePage(currentPageIdx + 1));
-  for (let pi = 0; pi < 4; pi++) {
+  for (let pi = 0; pi < 5; pi++) {
     byId(`page-dot-${pi}`)?.addEventListener('click', () => setActivePage(pi));
   }
   btnBackLauncher?.addEventListener('click', onShowLauncher);
@@ -1738,6 +1684,7 @@ export function createIceController(
         syncEnginePowerUI();
       }
       setViewAndPopover(viewMode, null);
+      document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
     },
     setLang(lang: AppLang) {
       if (lang !== currentLang) {
@@ -1746,7 +1693,12 @@ export function createIceController(
       }
     },
     refreshStudioBg() {
-      motor3D?.rebuildEnv();
+      if (motor3D) {
+        motor3D.rebuildEnv();
+        const rightVis = dashboardMain ? !dashboardMain.classList.contains('dyno-hidden') : false;
+        const rightCompact = dashboardMain ? dashboardMain.classList.contains('dyno-compact') : false;
+        motor3D.setRightPanelVisible(rightVis, rightCompact);
+      }
     },
     refreshPerfMode() {
       if (motor3D) {
@@ -1786,17 +1738,10 @@ export function createIceController(
         selectCilindros.value = String(cfg.cilindros);
       }
       syncCylinderOptionsForFormat();
-
-      if (selectCiclo && cfg.ciclo) {
-        const hasCycleOpt = Array.from(selectCiclo.options).some((o) => o.value === cfg.ciclo);
-        if (hasCycleOpt) selectCiclo.value = String(cfg.ciclo);
-        if (!selectCiclo.disabled) savedPistonCycle = selectCiclo.value;
-      }
       syncCycleAndValvetrainUI();
 
       const isWankel = selectFormato?.value === 'WANKEL';
-      const is2T = !isWankel && selectCiclo?.value === '2T';
-      if (!isWankel && !is2T) {
+      if (!isWankel) {
         if (selectCamshaft && cfg.camshaft) {
           selectCamshaft.value = String(cfg.camshaft);
           saved4tCamshaft = String(cfg.camshaft);
@@ -1943,6 +1888,12 @@ export function createIceController(
     applyPartialConfig(patch: Partial<IceConfig>) {
       const merged = { ...(lastParams || readEnginePayload()), ...patch };
       this.loadConfig(merged as unknown as Record<string, unknown>);
+    },
+    setPage(pageIdx: number) {
+      setActivePage(pageIdx);
+    },
+    getPage() {
+      return currentPageIdx;
     },
   };
 }

@@ -40,6 +40,8 @@ export interface EvController extends ActiveModeController {
     viewer: EvMotor3DViewer | null;
   };
   applyPartialConfig(patch: Partial<EvConfig>): void;
+  setPage(pageIdx: number): void;
+  getPage(): number;
 }
 
 export function createEvController(
@@ -117,6 +119,7 @@ export function createEvController(
   const dynoLiveReadout = byId<HTMLElement>('ev-dyno-live-readout');
   const btnUnitToggle = byId<HTMLButtonElement>('ev-btn-unit-toggle');
   const dashboardMain = byId<HTMLElement>('ev-dashboard-main');
+  const widgetDyno = byId<HTMLElement>('ev-widget-dyno');
   const cfgPageTitle = byId<HTMLElement>('ev-cfg-page-title');
   const btnPagePrev = byId<HTMLButtonElement>('ev-btn-page-prev');
   const btnPageNext = byId<HTMLButtonElement>('ev-btn-page-next');
@@ -461,13 +464,15 @@ export function createEvController(
   }
 
   function setActivePage(pageIdx: number) {
-    const clamped = Math.max(0, Math.min(3, pageIdx | 0));
+    const clamped = Math.max(0, Math.min(4, pageIdx | 0));
     currentPageIdx = clamped;
     const t = EV_I18N[currentLang];
-    const isLast = clamped === 3;
+    const isLast = clamped === 4;
+    const isFineTunerPage = clamped === 4;
     const showDyno = clamped === 2 || clamped === 3;
-    const isCompactDyno = clamped === 2;
-    for (let i = 0; i < 4; i++) {
+    const showRightCol = showDyno || isFineTunerPage;
+    const isCompactRight = clamped === 2 || isFineTunerPage;
+    for (let i = 0; i < 5; i++) {
       const pg = byId(`ev-cfg-page-${i}`);
       const dot = byId(`ev-page-dot-${i}`);
       if (pg) pg.classList.toggle('ativo', i === clamped);
@@ -480,14 +485,23 @@ export function createEvController(
     if (btnPagePrev) btnPagePrev.disabled = clamped === 0;
     if (btnPageNext) btnPageNext.disabled = isLast;
     if (dashboardMain) {
-      dashboardMain.classList.toggle('dyno-hidden', !showDyno);
-      dashboardMain.classList.toggle('dyno-compact', isCompactDyno);
+      dashboardMain.classList.toggle('dyno-hidden', !showRightCol);
+      dashboardMain.classList.toggle('dyno-compact', isCompactRight);
     }
-    if (motor3D) motor3D.setRightPanelVisible(showDyno, isCompactDyno);
+    if (widgetDyno) widgetDyno.hidden = !showDyno;
+    if (appState.activePowertrainMode === 'electric') {
+      document.body.classList.toggle('dyno-panel-visible', showDyno);
+      document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
+      if (isFineTunerPage && !appState.isFineTunerEnabled()) {
+        appState.setFineTunerEnabled(true);
+      }
+    }
+    if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
     if (showDyno) {
       redrawDyno();
       requestAnimationFrame(() => redrawDyno());
     }
+    onStateUpdated?.();
   }
 
   function syncRotorSuggestionUI(params?: EvConfig) {
@@ -758,7 +772,6 @@ export function createEvController(
     };
     setTxt('ev-btn-3d-autorotate', t.autoRotate);
     setTxt('ev-btn-3d-reset', t.resetView);
-    setTxt('ev-motor-3d-hint', t.hint);
     setTxt('ev-lbl-throttle-pos', t.throttleLabel);
     setTxt('ev-lbl-tel-rpm', t.telRpm);
     setTxt('ev-lbl-tel-units', t.telUnits);
@@ -1091,7 +1104,7 @@ export function createEvController(
 
   btnPagePrev?.addEventListener('click', () => setActivePage(currentPageIdx - 1));
   btnPageNext?.addEventListener('click', () => setActivePage(currentPageIdx + 1));
-  for (let pi = 0; pi < 4; pi++) {
+  for (let pi = 0; pi < 5; pi++) {
     byId(`ev-page-dot-${pi}`)?.addEventListener('click', () => setActivePage(pi));
   }
   btnBackLauncher?.addEventListener('click', onShowLauncher);
@@ -1122,6 +1135,7 @@ export function createEvController(
         syncEnginePowerUI();
       }
       setViewAndPopover(viewMode, null);
+      document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
     },
     setLang(lang: AppLang) {
       if (lang !== currentLang) {
@@ -1130,7 +1144,12 @@ export function createEvController(
       }
     },
     refreshStudioBg() {
-      motor3D?.rebuildEnv();
+      if (motor3D) {
+        motor3D.rebuildEnv();
+        const rightVis = dashboardMain ? !dashboardMain.classList.contains('dyno-hidden') : false;
+        const rightCompact = dashboardMain ? dashboardMain.classList.contains('dyno-compact') : false;
+        motor3D.setRightPanelVisible(rightVis, rightCompact);
+      }
     },
     refreshPerfMode() {
       if (motor3D) {
@@ -1226,6 +1245,12 @@ export function createEvController(
     applyPartialConfig(patch: Partial<EvConfig>) {
       const merged = { ...(lastParams || readEnginePayload()), ...patch };
       this.loadConfig(merged as unknown as Record<string, unknown>);
+    },
+    setPage(pageIdx: number) {
+      setActivePage(pageIdx);
+    },
+    getPage() {
+      return currentPageIdx;
     },
   };
 }

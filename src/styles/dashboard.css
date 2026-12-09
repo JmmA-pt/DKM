@@ -199,6 +199,14 @@ button {
     grid-template-columns: minmax(0, 1fr) clamp(248px, 19.5vw, 295px);
 }
 
+body.fine-tuner-page-open .dashboard-container.dyno-compact {
+    grid-template-columns: minmax(0, 1fr) clamp(296px, 23vw, 356px);
+}
+
+body.fine-tuner-page-open .config-bar-inferior {
+    border-top-color: #f59e0b;
+}
+
 .engine-foreground-col {
     display: flex;
     flex-direction: column;

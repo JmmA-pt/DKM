@@ -1746,7 +1746,7 @@ export abstract class BaseMotor3DViewer {
   public setRightPanelVisible(visible: boolean, compact = false): void {
     const isDesktop = window.innerWidth > 1020;
     const prevPanX = this.defaultCam.panX;
-    const nextPanX = visible && isDesktop ? (compact ? 0.42 : 0.78) : 0.0;
+    const nextPanX = visible && isDesktop ? (compact ? 0.44 : 0.78) : 0.0;
     const nextPanY = isDesktop ? (visible ? (compact ? -0.01 : -0.05) : 0.04) : 0.12;
     this.defaultCam.panX = nextPanX;
     this.defaultCam.panY = nextPanY;
@@ -1762,7 +1762,7 @@ export abstract class BaseMotor3DViewer {
     const dyEl = document.getElementById(this.dashboardMainId);
     const rightVis = dyEl ? !dyEl.classList.contains('dyno-hidden') : false;
     const rightCompact = dyEl ? dyEl.classList.contains('dyno-compact') : false;
-    this.defaultCam.panX = rightVis && isDesktop ? (rightCompact ? 0.42 : 0.78) : 0.0;
+    this.defaultCam.panX = rightVis && isDesktop ? (rightCompact ? 0.44 : 0.78) : 0.0;
     this.defaultCam.panY = isDesktop ? (rightVis ? (rightCompact ? -0.01 : -0.05) : 0.04) : 0.12;
     this.targetCam = { ...this.defaultCam };
     this._needsRender = true;
