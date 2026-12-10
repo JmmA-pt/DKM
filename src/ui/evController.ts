@@ -5,6 +5,7 @@ import { EV_I18N } from '../i18n/ev';
 import {
   computeGearShiftRpm,
   formatGearLabel,
+  getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
   getOutputDriveScale,
@@ -156,6 +157,8 @@ export function createEvController(
   let currentPageIdx = 0;
   let currentLang: AppLang = 'pt';
   let lastParams: EvConfig | null = null;
+  let shiftCutUntil = 0;
+  let lastManualShiftAt = 0;
 
   const engineSim: EvEngineSim = {
     on: false,
@@ -289,12 +292,16 @@ export function createEvController(
     if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
   }
 
-  function shiftGear(delta: number) {
+  function shiftGear(delta: number, isManual = true) {
     const p = lastParams || readEnginePayload();
+    const behavior = getEvGearboxBehavior(p.gearbox_type, p.diff_type, p.final_drive);
     engineSim.maxGears = getEvMaxGears(p.gearbox_type, p.gearbox_speeds);
     const prevGear = engineSim.currentGear;
     const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
     if (nextGear === prevGear) return;
+
+    const nowMs = performance.now();
+    if (isManual) lastManualShiftAt = nowMs;
 
     if (engineSim.on || engineSim.currentRpm > 20) {
       engineSim.currentRpm = computeGearShiftRpm({
@@ -305,18 +312,29 @@ export function createEvController(
         nextGear,
         maxGears: engineSim.maxGears,
         isEv: true,
+        revMatchStrength: behavior.revMatchStrength,
       });
+      if (engineSim.on && behavior.shiftCutMs > 0) {
+        shiftCutUntil = nowMs + behavior.shiftCutMs;
+      }
       engineAudio.unlock();
-      engineAudio.playGearShift(nextGear > prevGear, true);
+      engineAudio.playGearShift(nextGear > prevGear, behavior.shiftStyle);
     }
     engineSim.currentGear = nextGear;
-    engineSim.shiftFlashUntil = performance.now() + 180;
-    syncGearboxTelemetry(performance.now());
+    engineSim.shiftFlashUntil = nowMs + 180;
+    syncGearboxTelemetry(nowMs);
   }
 
   function tickSimulation(dt: number, now: number) {
-    const gearLoad = getGearLoadMultiplier(engineSim.currentGear, engineSim.maxGears, true);
-    const inertiaMult = Math.max(0.35, Math.min(16.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
+    const pNow = lastParams || readEnginePayload();
+    const evBehavior = getEvGearboxBehavior(pNow.gearbox_type, pNow.diff_type, pNow.final_drive);
+    const gearLoad = getGearLoadMultiplier(
+      engineSim.currentGear,
+      engineSim.maxGears,
+      true,
+      evBehavior
+    );
+    const inertiaMult = Math.max(0.28, Math.min(20.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
     const regenMode = selectRegenMode ? selectRegenMode.value : 'One-Pedal Alta (180 kW)';
     const regenDecelMult =
@@ -330,6 +348,7 @@ export function createEvController(
       )[regenMode] || 1.0;
 
     if (!engineSim.on) {
+      shiftCutUntil = 0;
       if (engineSim.throttlePct !== 0 || engineSim.spaceHeld) {
         engineSim.spaceHeld = false;
         engineSim.preSpaceThrottlePct = 0;
@@ -341,9 +360,13 @@ export function createEvController(
       engineSim.currentRpm = Math.max(0, engineSim.currentRpm - offDrop);
       if (engineSim.currentRpm < 15) engineSim.currentRpm = 0;
     } else {
-      const thr = Math.max(0, Math.min(1, (engineSim.throttlePct || 0) / 100));
+      const rawThr = Math.max(0, Math.min(1, (engineSim.throttlePct || 0) / 100));
+      const inShiftCut = now < shiftCutUntil;
+      const thr = inShiftCut ? rawThr * 0.25 : rawThr;
       const maxR = Math.max(3000, engineSim.maxRpm || 16000);
-      const targetRpm = maxR * Math.pow(thr, 0.85);
+      const targetRpm = evBehavior.isContinuous && engineSim.currentGear >= 1
+        ? maxR * (0.28 + 0.68 * Math.pow(thr, 0.72))
+        : maxR * Math.pow(thr, 0.85);
       if (thr <= 0.005) {
         if (engineSim.currentRpm > 40) {
           const coastDrop =
@@ -383,6 +406,21 @@ export function createEvController(
       }
       if (thr >= 0.98 && engineSim.currentRpm >= maxR * 0.992) {
         engineSim.currentRpm = maxR * (0.992 + 0.008 * Math.sin(now * 0.032));
+      }
+
+      // 2-speed EV automatic upshift/downshift when using Caixa EV 2V (Q/E overrides for 1.25s)
+      if (
+        !inShiftCut &&
+        evBehavior.autoShiftMode === 'redline' &&
+        engineSim.maxGears === 2 &&
+        engineSim.currentGear >= 1 &&
+        now - lastManualShiftAt > 1250
+      ) {
+        if (rawThr >= 0.35 && engineSim.currentGear === 1 && engineSim.currentRpm >= maxR * 0.58) {
+          shiftGear(1, false);
+        } else if (engineSim.currentGear === 2 && engineSim.currentRpm <= maxR * 0.28) {
+          shiftGear(-1, false);
+        }
       }
     }
 
@@ -440,8 +478,20 @@ export function createEvController(
         getThrottlePct: () => engineSim.throttlePct,
         getMaxRpm: () => engineSim.maxRpm,
         getSlowMo: () => engineSim.slowMo,
-        getOutputDriveScale: () =>
-          getOutputDriveScale(engineSim.currentGear, engineSim.maxGears, true),
+        getOutputDriveScale: () => {
+          const p = lastParams || readEnginePayload();
+          const b = getEvGearboxBehavior(p.gearbox_type, p.diff_type, p.final_drive);
+          const cvtFrac = b.isContinuous
+            ? Math.max(0, engineSim.currentRpm / Math.max(1, engineSim.maxRpm))
+            : 0;
+          return getOutputDriveScale(
+            engineSim.currentGear,
+            engineSim.maxGears,
+            true,
+            b.finalDriveLoadFactor,
+            cvtFrac
+          );
+        },
         onTick: tickSimulation,
       })
     : null;

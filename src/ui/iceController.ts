@@ -7,6 +7,7 @@ import {
   computeGearShiftRpm,
   formatGearLabel,
   getGearLoadMultiplier,
+  getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
 } from '../physics/gearboxSim';
@@ -215,6 +216,8 @@ export function createIceController(
   let currentPageIdx = 0;
   let currentLang: AppLang = 'pt';
   let lastParams: IceConfig | null = null;
+  let shiftCutUntil = 0;
+  let lastManualShiftAt = 0;
 
   const engineSim: IceEngineSim = {
     on: false,
@@ -385,12 +388,16 @@ export function createIceController(
     if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
   }
 
-  function shiftGear(delta: number) {
+  function shiftGear(delta: number, isManual = true) {
     const p = lastParams || readEnginePayload();
+    const behavior = getIceGearboxBehavior(p.gearbox_type, p.clutch_type, p.final_drive);
     engineSim.maxGears = getIceMaxGears(p.gearbox_type, p.gearbox_speeds);
     const prevGear = engineSim.currentGear;
     const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
     if (nextGear === prevGear) return;
+
+    const nowMs = performance.now();
+    if (isManual) lastManualShiftAt = nowMs;
 
     if (engineSim.on || engineSim.currentRpm > 20) {
       engineSim.currentRpm = computeGearShiftRpm({
@@ -401,20 +408,36 @@ export function createIceController(
         nextGear,
         maxGears: engineSim.maxGears,
         isEv: false,
+        revMatchStrength: behavior.revMatchStrength,
       });
+      if (engineSim.on && behavior.shiftCutMs > 0) {
+        shiftCutUntil = nowMs + behavior.shiftCutMs;
+      }
       engineAudio.unlock();
-      engineAudio.playGearShift(nextGear > prevGear, false);
+      engineAudio.playGearShift(nextGear > prevGear, behavior.shiftStyle);
     }
     engineSim.currentGear = nextGear;
-    engineSim.shiftFlashUntil = performance.now() + 180;
-    syncGearboxTelemetry(performance.now());
+    engineSim.shiftFlashUntil = nowMs + 180;
+    syncGearboxTelemetry(nowMs);
   }
 
   function tickSimulation(dt: number, now: number) {
-    const gearLoad = getGearLoadMultiplier(engineSim.currentGear, engineSim.maxGears, false);
-    const inertiaMult = Math.max(0.35, Math.min(16.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
+    const pNow = lastParams || readEnginePayload();
+    const gbBehavior = getIceGearboxBehavior(
+      pNow.gearbox_type,
+      pNow.clutch_type,
+      pNow.final_drive
+    );
+    const gearLoad = getGearLoadMultiplier(
+      engineSim.currentGear,
+      engineSim.maxGears,
+      false,
+      gbBehavior
+    );
+    const inertiaMult = Math.max(0.28, Math.min(20.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
     if (!engineSim.on) {
+      shiftCutUntil = 0;
       if (engineSim.throttlePct !== 0 || engineSim.spaceHeld) {
         engineSim.spaceHeld = false;
         engineSim.preSpaceThrottlePct = 0;
@@ -425,7 +448,13 @@ export function createIceController(
       engineSim.currentRpm = Math.max(0, engineSim.currentRpm - offDrop);
       if (engineSim.currentRpm < 15) engineSim.currentRpm = 0;
     } else {
-      const thr = Math.max(0, Math.min(1, (engineSim.throttlePct || 0) / 100));
+      const rawThr = Math.max(0, Math.min(1, (engineSim.throttlePct || 0) / 100));
+      const inShiftCut = now < shiftCutUntil;
+      const thr = inShiftCut
+        ? gbBehavior.shiftStyle === 'auto'
+          ? rawThr * 0.35
+          : 0.0
+        : rawThr;
       const maxR = Math.max(1500, engineSim.maxRpm || 7500);
       const idle = Math.min(maxR - 200, Math.max(600, engineSim.idleRpm || 950));
       const idleJitter = idle + Math.sin(now * 0.008) * 18;
@@ -440,7 +469,15 @@ export function createIceController(
             (idleJitter - engineSim.currentRpm) * Math.min(1, dt * 2.8 * invInertia);
         }
       } else {
-        const targetRpm = idle + (maxR - idle) * Math.pow(thr, 0.85);
+        const rpmSpan = maxR - idle;
+        const rpmFrac = Math.max(0, (engineSim.currentRpm - idle) / Math.max(1, rpmSpan));
+        const converterFlare =
+          engineSim.currentGear >= 1 && rpmFrac < 0.55
+            ? gbBehavior.torqueConverterSlip * thr * (1.0 - rpmFrac / 0.55)
+            : 0;
+        const targetRpm = gbBehavior.isContinuous && engineSim.currentGear >= 1
+          ? idle + rpmSpan * (0.34 + 0.58 * Math.pow(thr, 0.72))
+          : Math.min(maxR, idle + rpmSpan * Math.pow(thr, 0.85) + converterFlare * 420);
         if (engineSim.currentRpm < targetRpm) {
           const inst = sampleDynoAtRpm(
             engineSim.dynoPoints,
@@ -448,7 +485,8 @@ export function createIceController(
             true
           );
           const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * gearLoad);
-          const rawDrive = (inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ;
+          const rawDrive =
+            ((inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ) * (1.0 + converterFlare * 0.85);
           const thrGain = 0.18 + 0.82 * thr;
           const climbRate =
             Math.max(65, Math.min(Math.max(22000, maxR * 0.65), rawDrive)) * thrGain;
@@ -464,6 +502,41 @@ export function createIceController(
         }
         if (thr >= 0.98 && engineSim.currentRpm >= maxR * 0.985) {
           engineSim.currentRpm = maxR * (0.975 + 0.025 * Math.sin(now * 0.045));
+        }
+
+        // Auto-shift logic for DCT / Automática (manual Q/E stays respected for 1.25s)
+        if (
+          !inShiftCut &&
+          engineSim.currentGear >= 1 &&
+          now - lastManualShiftAt > 1250 &&
+          (gbBehavior.autoShiftMode === 'redline' || gbBehavior.autoShiftMode === 'full')
+        ) {
+          if (gbBehavior.autoShiftMode === 'redline') {
+            if (
+              rawThr >= 0.8 &&
+              engineSim.currentGear < engineSim.maxGears &&
+              engineSim.currentRpm >= maxR * 0.965
+            ) {
+              shiftGear(1, false);
+            } else if (
+              rawThr >= 0.45 &&
+              engineSim.currentGear > 1 &&
+              engineSim.currentRpm <= idle + rpmSpan * 0.2
+            ) {
+              shiftGear(-1, false);
+            }
+          } else {
+            const upRpm = idle + rpmSpan * (0.52 + 0.38 * rawThr);
+            if (engineSim.currentGear < engineSim.maxGears && engineSim.currentRpm >= upRpm) {
+              shiftGear(1, false);
+            } else if (
+              engineSim.currentGear > 1 &&
+              ((rawThr >= 0.82 && engineSim.currentRpm < idle + rpmSpan * 0.46) ||
+                engineSim.currentRpm < idle + rpmSpan * 0.22)
+            ) {
+              shiftGear(-1, false);
+            }
+          }
         }
       }
     }
@@ -549,8 +622,20 @@ export function createIceController(
         getIdleRpm: () => engineSim.idleRpm,
         getThrottlePct: () => engineSim.throttlePct,
         getSlowMo: () => engineSim.slowMo,
-        getOutputDriveScale: () =>
-          getOutputDriveScale(engineSim.currentGear, engineSim.maxGears, false),
+        getOutputDriveScale: () => {
+          const p = lastParams || readEnginePayload();
+          const b = getIceGearboxBehavior(p.gearbox_type, p.clutch_type, p.final_drive);
+          const cvtFrac = b.isContinuous
+            ? Math.max(0, engineSim.currentRpm / Math.max(1, engineSim.maxRpm))
+            : 0;
+          return getOutputDriveScale(
+            engineSim.currentGear,
+            engineSim.maxGears,
+            false,
+            b.finalDriveLoadFactor,
+            cvtFrac
+          );
+        },
         onTick: tickSimulation,
       })
     : null;

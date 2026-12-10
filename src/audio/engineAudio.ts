@@ -635,27 +635,72 @@ class EngineAudioSynthesizer {
     );
   }
 
-  public playGearShift(isUp: boolean, isEv = false): void {
+  public playGearShift(
+    isUp: boolean,
+    style: 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'cvt' | 'ev2' | 'ev1' = 'manual'
+  ): void {
     if (this.muted || this.volume <= 0.01) return;
+    if (style === 'cvt' || style === 'ev1') return;
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    const vol = Math.min(0.28, this.volume * 0.24);
+    const isEv = style === 'ev2';
+    const vol = Math.min(0.32, this.volume * (style === 'dogbox' ? 0.3 : style === 'auto' ? 0.16 : 0.24));
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = isEv ? 'sine' : 'triangle';
-    const startHz = isEv ? (isUp ? 280 : 420) : isUp ? 190 : 260;
-    const endHz = isEv ? (isUp ? 410 : 240) : isUp ? 95 : 150;
+    osc.type = isEv ? 'sine' : style === 'gated' ? 'square' : 'triangle';
+
+    let startHz = isUp ? 190 : 260;
+    let endHz = isUp ? 95 : 150;
+    let dur = 0.085;
+    if (style === 'dogbox') {
+      startHz = isUp ? 310 : 390;
+      endHz = isUp ? 130 : 210;
+      dur = 0.055;
+    } else if (style === 'dct') {
+      startHz = isUp ? 250 : 330;
+      endHz = isUp ? 120 : 190;
+      dur = 0.045;
+    } else if (style === 'gated') {
+      startHz = isUp ? 520 : 620;
+      endHz = isUp ? 180 : 240;
+      dur = 0.095;
+    } else if (style === 'auto') {
+      startHz = isUp ? 140 : 185;
+      endHz = isUp ? 85 : 115;
+      dur = 0.11;
+    } else if (style === 'ev2') {
+      startHz = isUp ? 280 : 420;
+      endHz = isUp ? 410 : 240;
+      dur = 0.075;
+    }
+
     osc.frequency.setValueAtTime(startHz, now);
-    osc.frequency.exponentialRampToValueAtTime(endHz, now + 0.085);
+    osc.frequency.exponentialRampToValueAtTime(endHz, now + dur);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.007);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.01);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.1);
+    osc.stop(now + dur + 0.02);
+
+    if (style === 'gated') {
+      // Secondary metallic H-gate click
+      const click = ctx.createOscillator();
+      const cg = ctx.createGain();
+      click.type = 'triangle';
+      click.frequency.setValueAtTime(980, now + 0.045);
+      click.frequency.exponentialRampToValueAtTime(420, now + 0.09);
+      cg.gain.setValueAtTime(0.0001, now + 0.045);
+      cg.gain.linearRampToValueAtTime(vol * 0.55, now + 0.052);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+      click.connect(cg);
+      cg.connect(ctx.destination);
+      click.start(now + 0.045);
+      click.stop(now + 0.105);
+    }
   }
 
   public playAssemblyCue(stage: number, mode: 'ice' | 'hybrid' | 'electric'): void {
