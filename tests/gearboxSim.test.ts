@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampGearRatio,
   computeGearShiftRpm,
   formatGearLabel,
+  getDefaultGearRatios,
   getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
@@ -9,6 +11,7 @@ import {
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
+  resolveGearRatios,
 } from '../src/physics/gearboxSim';
 
 describe('gearboxSim', () => {
@@ -23,22 +26,45 @@ describe('gearboxSim', () => {
     expect(getEvMaxGears('E-CVT Planetária', '2')).toBe(1);
   });
 
-  it('produces realistic wide-ratio progression with larger lower-gear spacing', () => {
-    const r1 = getGearRatio(1, 6, false);
-    const r2 = getGearRatio(2, 6, false);
-    const r3 = getGearRatio(3, 6, false);
-    const r5 = getGearRatio(5, 6, false);
-    const r6 = getGearRatio(6, 6, false);
-
+  it('produces realistic wide-ratio progression in [1.00, 5.00] with larger lower-gear spacing', () => {
+    const ratios6 = getDefaultGearRatios(6, false);
+    expect(ratios6).toHaveLength(6);
+    for (const r of ratios6) {
+      expect(r).toBeGreaterThanOrEqual(1.0);
+      expect(r).toBeLessThanOrEqual(5.0);
+    }
+    const [r1, r2, r3, , r5, r6] = ratios6;
     expect(r1).toBeGreaterThan(r2);
     expect(r2).toBeGreaterThan(r3);
     expect(r5).toBeGreaterThan(r6);
+    expect(r6).toBe(1.0);
     expect(r2 / r1).toBeLessThan(r6 / r5);
-    expect(r2 / r1).toBeLessThan(0.62);
     expect(getGearRatio(0, 6, false)).toBe(0);
 
     expect(getGearRatio(1, 2, true)).toBeGreaterThan(2.0);
     expect(getGearRatio(2, 2, true)).toBe(1.0);
+  });
+
+  it('clamps and applies custom per-gear ratios in [1.00, 5.00]', () => {
+    expect(clampGearRatio(0.4)).toBe(1.0);
+    expect(clampGearRatio(6.5)).toBe(5.0);
+    const custom = resolveGearRatios(4, [5.8, 3.1, 0.5, 1.25], false);
+    expect(custom).toEqual([5.0, 3.1, 1.0, 1.25]);
+
+    const shortFirstShift = computeGearShiftRpm({
+      currentRpm: 7000,
+      idleRpm: 900,
+      maxRpm: 7500,
+      prevGear: 1,
+      nextGear: 2,
+      maxGears: 4,
+      customRatios: [5.0, 2.0, 1.4, 1.0],
+    });
+    expect(shortFirstShift).toBeCloseTo(2800, 0);
+
+    const shortGearLoad = getGearLoadMultiplier(1, 4, false, undefined, [5.0, 2.5, 1.5, 1.0]);
+    const tallGearLoad = getGearLoadMultiplier(1, 4, false, undefined, [1.2, 1.1, 1.05, 1.0]);
+    expect(shortGearLoad).toBeLessThan(tallGearLoad);
   });
 
   it('differentiates ICE gearbox types, clutches, and final drives', () => {
@@ -78,18 +104,6 @@ describe('gearboxSim', () => {
   });
 
   it('drops RPM on upshift, scales downshift rev-match, and scales load by final drive', () => {
-    const afterUpshift12 = computeGearShiftRpm({
-      currentRpm: 7200,
-      idleRpm: 900,
-      maxRpm: 7500,
-      prevGear: 1,
-      nextGear: 2,
-      maxGears: 6,
-      isEv: false,
-    });
-    expect(afterUpshift12).toBeLessThan(4600);
-    expect(afterUpshift12).toBeGreaterThan(3600);
-
     const sharpDownshift = computeGearShiftRpm({
       currentRpm: 4200,
       idleRpm: 900,

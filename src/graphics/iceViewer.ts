@@ -37,6 +37,7 @@ export interface IceViewerConfig {
   viewMode: string;
   gearboxType: string;
   gearboxSpeeds: number;
+  gearRatios?: number[];
   clutchType: string;
   finalDrive: number;
   exhaustType: string;
@@ -590,10 +591,15 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xMg2, cy: 0.02, cz: 0, r: 0.205, thick: 0.145, speedMult: 0.90, colorRim: [0.20, 0.66, 0.88, 1.0] });
         this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 18, cx: xMg2, cy: -0.27, cz: 0, r: 0.125, thick: 0.070, speedMult: -1.25, colorRim: [0.54, 0.59, 0.66, 1.0] });
     } else {
+        const customRatios = Array.isArray(this.config.gearRatios) ? this.config.gearRatios : [];
         for (let gi = 0; gi < speeds; gi++) {
             const frac = speeds > 1 ? gi / (speeds - 1) : 0.5;
             const gx = xStartG + frac * (xEndG - xStartG);
-            const topR = 0.085 + frac * 0.120;
+            const rawRatio = Number(customRatios[gi]);
+            const hasCustom = Number.isFinite(rawRatio) && rawRatio > 0;
+            const clampedRatio = hasCustom ? Math.max(1.0, Math.min(5.0, rawRatio)) : (3.9 - frac * 2.9);
+            const tNorm = (clampedRatio - 1.0) / 4.0;
+            const topR = 0.145 - tNorm * 0.062;
             const botR = 0.290 - topR;
             const gCol = (gi % 2 === 0) ? [0.66, 0.71, 0.78, 1.0] : [0.54, 0.59, 0.66, 1.0];
             this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: 0.02, cz: 0, r: topR, thick: 0.058, speedMult: 1.0, colorRim: gCol });

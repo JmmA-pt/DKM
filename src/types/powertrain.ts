@@ -36,6 +36,7 @@ export interface IceConfig {
   damper_weight: number;
   gearbox_type: string;
   gearbox_speeds: number;
+  gear_ratios?: number[];
   clutch_type: string;
   final_drive: number;
   exhaust_type: string;
@@ -91,6 +92,7 @@ export interface EvConfig {
   max_rpm: number;
   gearbox_type: string;
   gearbox_speeds: string;
+  gear_ratios?: number[];
   diff_type: string;
   final_drive: number;
 }

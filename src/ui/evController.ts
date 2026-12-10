@@ -5,11 +5,14 @@ import { EV_I18N } from '../i18n/ev';
 import {
   computeGearShiftRpm,
   formatGearLabel,
+  getDefaultGearRatios,
   getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
   getOutputDriveScale,
+  resolveGearRatios,
 } from '../physics/gearboxSim';
+import { createGearRatioControls } from './gearRatioControls';
 import {
   computeEvDyno,
   computeIdealRotorKg,
@@ -98,6 +101,9 @@ export function createEvController(
   const selectGearboxSpeeds = byId<HTMLSelectElement>('ev-select-gearbox-speeds');
   const selectDiffType = byId<HTMLSelectElement>('ev-select-diff-type');
   const selectFinalDrive = byId<HTMLSelectElement>('ev-select-final-drive');
+  const gearRatiosSection = byId<HTMLElement>('ev-gear-ratios-section');
+  const gearRatiosList = byId<HTMLElement>('ev-gear-ratios-list');
+  const btnGearRatiosReset = byId<HTMLButtonElement>('ev-btn-gear-ratios-reset');
   const gearboxSummaryInfo = byId<HTMLElement>('ev-gearbox-summary-info');
 
   const popoverBattery = byId<HTMLElement>('ev-popover-battery');
@@ -159,6 +165,8 @@ export function createEvController(
   let lastParams: EvConfig | null = null;
   let shiftCutUntil = 0;
   let lastManualShiftAt = 0;
+  let customGearRatios: number[] = getDefaultGearRatios(1, true);
+  let lastGearCountForRatios = 1;
 
   const engineSim: EvEngineSim = {
     on: false,
@@ -267,6 +275,7 @@ export function createEvController(
           : 16000,
       gearbox_type: gbType,
       gearbox_speeds: gbSpeeds,
+      gear_ratios: [...customGearRatios],
       diff_type: selectDiffType ? selectDiffType.value : 'Diferencial Aberto',
       final_drive: selectFinalDrive ? parseFloat(selectFinalDrive.value) || 9.73 : 9.73,
     };
@@ -313,6 +322,7 @@ export function createEvController(
         maxGears: engineSim.maxGears,
         isEv: true,
         revMatchStrength: behavior.revMatchStrength,
+        customRatios: customGearRatios,
       });
       if (engineSim.on && behavior.shiftCutMs > 0) {
         shiftCutUntil = nowMs + behavior.shiftCutMs;
@@ -332,7 +342,8 @@ export function createEvController(
       engineSim.currentGear,
       engineSim.maxGears,
       true,
-      evBehavior
+      evBehavior,
+      customGearRatios
     );
     const inertiaMult = Math.max(0.28, Math.min(20.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
@@ -489,7 +500,8 @@ export function createEvController(
             engineSim.maxGears,
             true,
             b.finalDriveLoadFactor,
-            cvtFrac
+            cvtFrac,
+            customGearRatios
           );
         },
         onTick: tickSimulation,
@@ -804,11 +816,27 @@ export function createEvController(
     onStateUpdated?.();
   }
 
+  const gearRatioCtrl = createGearRatioControls({
+    sectionEl: gearRatiosSection,
+    listEl: gearRatiosList,
+    isEv: true,
+    onChange: (nextRatios) => {
+      customGearRatios = nextRatios;
+      atualizarDados();
+    },
+  });
+
   function syncSubsystemUI() {
     const t = EV_I18N[currentLang];
     const gb = selectGearboxType ? selectGearboxType.value : 'Redutor 1V Direto';
     const isEcvt = gb === 'E-CVT Planetária';
     const isTwoSpd = gb === 'Caixa EV 2V';
+    const maxG = getEvMaxGears(gb, isTwoSpd ? '2' : '1');
+    if (!isEcvt && maxG !== lastGearCountForRatios) {
+      lastGearCountForRatios = maxG;
+      customGearRatios = getDefaultGearRatios(maxG, true);
+    }
+    customGearRatios = gearRatioCtrl.sync(maxG, customGearRatios, isEcvt);
     if (selectGearboxSpeeds) {
       if (isEcvt) {
         selectGearboxSpeeds.value = 'Contínua';
@@ -994,6 +1022,8 @@ export function createEvController(
     setTxt('ev-lbl-gb-speeds', t.lblGbSpeeds);
     setTxt('ev-lbl-diff-type', t.lblDiffType);
     setTxt('ev-lbl-gb-final', t.lblGbFinal);
+    setTxt('ev-lbl-gear-ratios', t.lblGearRatios);
+    setTxt('ev-btn-gear-ratios-reset', t.btnGearReset);
     setTxt('ev-bat-panel-title', t.batPanelTitle);
     setTxt('ev-lbl-cell-format', t.lblCellFormat);
     setTxt('ev-lbl-pack-arch', t.lblPackArch);
@@ -1154,6 +1184,16 @@ export function createEvController(
   });
   btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(null, null));
   btnCloseBattery?.addEventListener('click', () => setViewAndPopover(null, null));
+
+  btnGearRatiosReset?.addEventListener('click', () => {
+    const gb = selectGearboxType ? selectGearboxType.value : 'Redutor 1V Direto';
+    const spds = selectGearboxSpeeds ? selectGearboxSpeeds.value : '1';
+    const maxG = getEvMaxGears(gb, spds);
+    lastGearCountForRatios = maxG;
+    customGearRatios = getDefaultGearRatios(maxG, true);
+    gearRatioCtrl.sync(maxG, customGearRatios, gb === 'E-CVT Planetária');
+    atualizarDados();
+  });
 
   [selectGearboxType, selectGearboxSpeeds, selectDiffType, selectFinalDrive].forEach((el) => {
     el?.addEventListener('change', () => {
@@ -1367,6 +1407,13 @@ export function createEvController(
       if (selectGearboxSpeeds && cfg.gearbox_speeds !== undefined) {
         selectGearboxSpeeds.value = String(cfg.gearbox_speeds);
       }
+      const loadedGb = selectGearboxType ? selectGearboxType.value : 'Redutor 1V Direto';
+      const loadedSpds = selectGearboxSpeeds ? selectGearboxSpeeds.value : '1';
+      const loadedMaxG = getEvMaxGears(loadedGb, loadedSpds);
+      lastGearCountForRatios = loadedMaxG;
+      customGearRatios = Array.isArray(cfg.gear_ratios)
+        ? resolveGearRatios(loadedMaxG, cfg.gear_ratios.map(Number), true)
+        : getDefaultGearRatios(loadedMaxG, true);
       if (selectDiffType && cfg.diff_type) selectDiffType.value = String(cfg.diff_type);
       if (selectFinalDrive && cfg.final_drive !== undefined) {
         const fdStr = Number(cfg.final_drive).toFixed(2);

@@ -21,6 +21,19 @@ export interface GearShiftParams {
   maxGears: number;
   isEv?: boolean;
   revMatchStrength?: number;
+  customRatios?: number[];
+}
+
+export const MIN_GEAR_RATIO = 1.0;
+export const MAX_GEAR_RATIO = 5.0;
+
+/**
+ * Clamps a single gear ratio into [1.00, 5.00] rounded to 2 decimals.
+ */
+export function clampGearRatio(val: number, fallback = 1.0): number {
+  const n = Number(val);
+  const safe = Number.isFinite(n) && n > 0 ? n : fallback;
+  return Math.max(MIN_GEAR_RATIO, Math.min(MAX_GEAR_RATIO, Math.round(safe * 100) / 100));
 }
 
 /**
@@ -38,6 +51,50 @@ export function getEvMaxGears(gearboxType: string, gearboxSpeeds: string | numbe
   if (gearboxType === 'E-CVT Planetária') return 1;
   if (gearboxType === 'Caixa EV 2V' || String(gearboxSpeeds) === '2') return 2;
   return 1;
+}
+
+/**
+ * Returns default progressive gear ratios in [1.00, 5.00] for the given gear count.
+ */
+export function getDefaultGearRatios(maxGears: number, isEv = false): number[] {
+  const clampedMax = Math.max(1, Math.round(maxGears));
+  if (clampedMax === 1) return [1.0];
+  if (isEv && clampedMax === 2) return [2.15, 1.0];
+
+  const firstRatio =
+    clampedMax >= 8
+      ? 4.6
+      : clampedMax >= 7
+        ? 4.25
+        : clampedMax >= 6
+          ? 3.9
+          : clampedMax >= 5
+            ? 3.65
+            : 3.4;
+  const topRatio = 1.0;
+  const out: number[] = [];
+  for (let g = 1; g <= clampedMax; g++) {
+    const frac = (g - 1) / (clampedMax - 1);
+    const progressive = Math.pow(frac, 0.72);
+    out.push(clampGearRatio(firstRatio * Math.pow(topRatio / firstRatio, progressive)));
+  }
+  return out;
+}
+
+/**
+ * Merges user-supplied gear ratios with defaults and clamps every gear to [1.00, 5.00].
+ */
+export function resolveGearRatios(
+  maxGears: number,
+  customRatios?: number[],
+  isEv = false
+): number[] {
+  const defaults = getDefaultGearRatios(maxGears, isEv);
+  if (!Array.isArray(customRatios) || customRatios.length === 0) return defaults;
+  return defaults.map((defVal, idx) => {
+    const raw = customRatios[idx];
+    return Number.isFinite(Number(raw)) && Number(raw) > 0 ? clampGearRatio(Number(raw), defVal) : defVal;
+  });
 }
 
 /**
@@ -218,23 +275,18 @@ export function getEvGearboxBehavior(
 
 /**
  * Returns the mechanical ratio for a given engaged gear (0 = Neutral).
- * Uses a progressive wide-ratio curve so lower shifts (1->2, 2->3) have a larger, more realistic gap.
  */
-export function getGearRatio(gear: number, maxGears: number, isEv = false): number {
+export function getGearRatio(
+  gear: number,
+  maxGears: number,
+  isEv = false,
+  customRatios?: number[]
+): number {
   if (gear <= 0) return 0;
   const clampedMax = Math.max(1, Math.round(maxGears));
   const g = Math.max(1, Math.min(clampedMax, Math.round(gear)));
-  if (clampedMax === 1) return 1.0;
-  if (isEv && clampedMax === 2) {
-    return g === 1 ? 2.15 : 1.0;
-  }
-  const firstRatio =
-    clampedMax >= 8 ? 4.55 : clampedMax >= 7 ? 4.15 : clampedMax >= 6 ? 3.9 : clampedMax >= 5 ? 3.65 : 3.4;
-  const topRatio =
-    clampedMax >= 8 ? 0.54 : clampedMax >= 7 ? 0.58 : clampedMax >= 6 ? 0.62 : clampedMax >= 5 ? 0.68 : 0.74;
-  const frac = (g - 1) / (clampedMax - 1);
-  const progressive = Math.pow(frac, 0.75);
-  return firstRatio * Math.pow(topRatio / firstRatio, progressive);
+  const resolved = resolveGearRatios(clampedMax, customRatios, isEv);
+  return resolved[g - 1] ?? 1.0;
 }
 
 /**
@@ -250,6 +302,7 @@ export function computeGearShiftRpm(p: GearShiftParams): number {
     maxGears,
     isEv = false,
     revMatchStrength = 1.0,
+    customRatios,
   } = p;
   if (prevGear === nextGear) return currentRpm;
   if (nextGear <= 0) return currentRpm;
@@ -259,8 +312,8 @@ export function computeGearShiftRpm(p: GearShiftParams): number {
     }
     return currentRpm;
   }
-  const prevRatio = getGearRatio(prevGear, maxGears, isEv);
-  const nextRatio = getGearRatio(nextGear, maxGears, isEv);
+  const prevRatio = getGearRatio(prevGear, maxGears, isEv, customRatios);
+  const nextRatio = getGearRatio(nextGear, maxGears, isEv, customRatios);
   if (prevRatio <= 0 || nextRatio <= 0) return currentRpm;
   const ratioScale = nextRatio / prevRatio;
   const isDownshift = nextGear < prevGear;
@@ -272,26 +325,27 @@ export function computeGearShiftRpm(p: GearShiftParams): number {
 }
 
 /**
- * Returns an inertia/load multiplier for acceleration and deceleration per gear & gearbox setup.
+ * Returns an inertia/load multiplier for acceleration and deceleration per gear & custom ratio.
  */
 export function getGearLoadMultiplier(
   gear: number,
   maxGears: number,
   isEv = false,
-  behavior?: GearboxBehaviorProfile
+  behavior?: GearboxBehaviorProfile,
+  customRatios?: number[]
 ): number {
   const inertiaScale = behavior ? behavior.inertiaScale : 1.0;
   if (gear <= 0) return 0.48 * inertiaScale;
   const fdLoad = behavior ? behavior.finalDriveLoadFactor : 1.0;
   const clampedMax = Math.max(1, Math.round(maxGears));
-  if (clampedMax === 1) {
+  const curRatio = getGearRatio(gear, clampedMax, isEv, customRatios);
+  if (curRatio <= 0) return 1.0 * inertiaScale * fdLoad;
+  if (clampedMax === 1 && !customRatios?.length) {
     return (behavior?.isContinuous ? 0.92 : 1.0) * inertiaScale * fdLoad;
   }
-  const firstRatio = getGearRatio(1, clampedMax, isEv);
-  const curRatio = getGearRatio(gear, clampedMax, isEv);
-  if (firstRatio <= 0 || curRatio <= 0) return 1.0 * inertiaScale * fdLoad;
+  const refRatio = isEv ? 2.15 : 3.6;
   const baseLoad = isEv ? 0.72 : 0.62;
-  return baseLoad * Math.pow(firstRatio / curRatio, 0.92) * inertiaScale * fdLoad;
+  return baseLoad * Math.pow(refRatio / curRatio, 0.92) * inertiaScale * fdLoad;
 }
 
 /**
@@ -302,10 +356,11 @@ export function getOutputDriveScale(
   maxGears: number,
   isEv = false,
   finalDriveLoadFactor = 1.0,
-  cvtRpmFrac = 0.0
+  cvtRpmFrac = 0.0,
+  customRatios?: number[]
 ): number {
   if (gear <= 0) return 0.06;
-  const gRatio = getGearRatio(gear, maxGears, isEv);
+  const gRatio = getGearRatio(gear, maxGears, isEv, customRatios);
   if (gRatio <= 0) return 0.06;
   const cvtSweep = maxGears === 1 && cvtRpmFrac > 0 ? 0.72 + cvtRpmFrac * 0.95 : 1.0;
   const base = (isEv ? 1.0 / gRatio : 0.82 / gRatio) * finalDriveLoadFactor * cvtSweep;

@@ -6,11 +6,14 @@ import { getRotatingClue } from '../physics/easterEggs';
 import {
   computeGearShiftRpm,
   formatGearLabel,
+  getDefaultGearRatios,
   getGearLoadMultiplier,
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
+  resolveGearRatios,
 } from '../physics/gearboxSim';
+import { createGearRatioControls } from './gearRatioControls';
 import {
   computeDamperWeightStats,
   computeIceDyno,
@@ -147,6 +150,9 @@ export function createIceController(
   const selectClutchType = byId<HTMLSelectElement>('select-clutch-type');
   const rangeFinalDrive = byId<HTMLInputElement>('range-final-drive');
   const inputFinalDrive = byId<HTMLInputElement>('input-final-drive');
+  const gearRatiosSection = byId<HTMLElement>('gear-ratios-section');
+  const gearRatiosList = byId<HTMLElement>('gear-ratios-list');
+  const btnGearRatiosReset = byId<HTMLButtonElement>('btn-gear-ratios-reset');
   const gearboxSummaryInfo = byId<HTMLElement>('gearbox-summary-info');
   const selectExhaustType = byId<HTMLSelectElement>('select-exhaust-type');
   const selectExhaustTips = byId<HTMLSelectElement>('select-exhaust-tips');
@@ -219,6 +225,8 @@ export function createIceController(
   let lastParams: IceConfig | null = null;
   let shiftCutUntil = 0;
   let lastManualShiftAt = 0;
+  let customGearRatios: number[] = getDefaultGearRatios(6, false);
+  let lastGearCountForRatios = 6;
 
   const engineSim: IceEngineSim = {
     on: false,
@@ -323,6 +331,7 @@ export function createIceController(
           : 3.2,
       gearbox_type: selectGearboxType ? selectGearboxType.value : 'Manual',
       gearbox_speeds: selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6,
+      gear_ratios: [...customGearRatios],
       clutch_type: selectClutchType ? selectClutchType.value : 'Monodisco Orgânica',
       final_drive: inputFinalDrive
         ? Math.max(2.0, Math.min(5.0, Math.round((parseFloat(inputFinalDrive.value) || 3.73) * 100) / 100))
@@ -412,6 +421,7 @@ export function createIceController(
         maxGears: engineSim.maxGears,
         isEv: false,
         revMatchStrength: behavior.revMatchStrength,
+        customRatios: customGearRatios,
       });
       if (engineSim.on && behavior.shiftCutMs > 0) {
         shiftCutUntil = nowMs + behavior.shiftCutMs;
@@ -435,7 +445,8 @@ export function createIceController(
       engineSim.currentGear,
       engineSim.maxGears,
       false,
-      gbBehavior
+      gbBehavior,
+      customGearRatios
     );
     const inertiaMult = Math.max(0.28, Math.min(20.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
@@ -636,7 +647,8 @@ export function createIceController(
             engineSim.maxGears,
             false,
             b.finalDriveLoadFactor,
-            cvtFrac
+            cvtFrac,
+            customGearRatios
           );
         },
         onTick: tickSimulation,
@@ -1090,6 +1102,7 @@ export function createIceController(
         viewMode,
         gearboxType: p.gearbox_type,
         gearboxSpeeds: p.gearbox_speeds,
+        gearRatios: p.gear_ratios,
         clutchType: p.clutch_type,
         finalDrive: p.final_drive,
         exhaustType: p.exhaust_type,
@@ -1153,6 +1166,16 @@ export function createIceController(
     onStateUpdated?.();
   }
 
+  const gearRatioCtrl = createGearRatioControls({
+    sectionEl: gearRatiosSection,
+    listEl: gearRatiosList,
+    isEv: false,
+    onChange: (nextRatios) => {
+      customGearRatios = nextRatios;
+      atualizarDados();
+    },
+  });
+
   function syncSubsystemUI() {
     const t = ICE_I18N[currentLang];
     const gb = selectGearboxType ? selectGearboxType.value : 'Manual';
@@ -1162,6 +1185,12 @@ export function createIceController(
       selectGearboxSpeeds.disabled = isEcvt;
       selectGearboxSpeeds.title = isEcvt ? t.gbSpeedsEcvtTitle || '' : '';
     }
+    const maxG = getIceMaxGears(gb, spds);
+    if (!isEcvt && maxG !== lastGearCountForRatios) {
+      lastGearCountForRatios = maxG;
+      customGearRatios = getDefaultGearRatios(maxG, false);
+    }
+    customGearRatios = gearRatioCtrl.sync(maxG, customGearRatios, isEcvt);
     const cl = selectClutchType ? selectClutchType.value : 'Monodisco Orgânica';
     const clShort = (t.clutchShort as Record<string, string>)[cl] || cl;
     const fdVal = inputFinalDrive
@@ -1411,6 +1440,8 @@ export function createIceController(
     setTxt('lbl-gb-speeds', t.lblGbSpeeds);
     setTxt('lbl-clutch-type', t.lblClutchType);
     setTxt('lbl-gb-final', t.lblGbFinal);
+    setTxt('lbl-gear-ratios', t.lblGearRatios);
+    setTxt('btn-gear-ratios-reset', t.btnGearReset);
     setTxt('exh-panel-title', t.exhPanelTitle);
     setTxt('lbl-exh-type', t.lblExhType);
     setTxt('lbl-exh-tips', t.lblExhTips);
@@ -1667,6 +1698,16 @@ export function createIceController(
       if (selectEmotorCooling) selectEmotorCooling.value = pre.cool;
     }
     syncSubsystemUI();
+    atualizarDados();
+  });
+
+  btnGearRatiosReset?.addEventListener('click', () => {
+    const gb = selectGearboxType ? selectGearboxType.value : 'Manual';
+    const spds = selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6;
+    const maxG = getIceMaxGears(gb, spds);
+    lastGearCountForRatios = maxG;
+    customGearRatios = getDefaultGearRatios(maxG, false);
+    gearRatioCtrl.sync(maxG, customGearRatios, gb === 'E-CVT');
     atualizarDados();
   });
 
@@ -2034,6 +2075,13 @@ export function createIceController(
       if (selectGearboxSpeeds && cfg.gearbox_speeds !== undefined) {
         selectGearboxSpeeds.value = String(cfg.gearbox_speeds);
       }
+      const loadedGb = selectGearboxType ? selectGearboxType.value : 'Manual';
+      const loadedSpds = selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6;
+      const loadedMaxG = getIceMaxGears(loadedGb, loadedSpds);
+      lastGearCountForRatios = loadedMaxG;
+      customGearRatios = Array.isArray(cfg.gear_ratios)
+        ? resolveGearRatios(loadedMaxG, cfg.gear_ratios.map(Number), false)
+        : getDefaultGearRatios(loadedMaxG, false);
       if (selectClutchType && cfg.clutch_type) selectClutchType.value = String(cfg.clutch_type);
       if (cfg.final_drive !== undefined) {
         const rawFd = Number(cfg.final_drive);
