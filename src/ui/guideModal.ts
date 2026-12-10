@@ -139,8 +139,8 @@ const GUIDE_DATA: Record<
         lead: 'Interage diretamente com o motor a trabalhar no centro do ecrã e personaliza o som e o estúdio nas Definições.',
         items: [
           {
-            name: 'Ligar, Acelerador & Slow Mo',
-            desc: 'Liga o motor, arrasta o acelerador (0–100%) ou mantém Espaço premido para aceleração total. Usa Slow Mo (1x–10x) para observar pistões e válvulas.',
+            name: 'Ligar, Acelerador, Mudanças (Q/E) & Slow Mo',
+            desc: 'Liga o motor, arrasta o acelerador (0–100%) ou mantém Espaço premido para aceleração total. Usa Q e E para reduzir/subir mudanças conforme a caixa e Slow Mo (1x–10x) para observar pistões e válvulas.',
           },
           {
             name: 'Ciclo dos Cilindros & Vista Corte',
@@ -293,8 +293,8 @@ const GUIDE_DATA: Record<
         lead: 'Operate the running engine at the center of the viewport and customize sound and studio visuals in Settings.',
         items: [
           {
-            name: 'Start, Throttle & Slow Mo',
-            desc: 'Start the engine, drag the throttle bar (0–100%) or hold Space for full throttle. Use Slow Mo (1x–10x) to watch pistons and valves in detail.',
+            name: 'Start, Throttle, Gears (Q/E) & Slow Mo',
+            desc: 'Start the engine, drag the throttle bar (0–100%) or hold Space for full throttle. Press Q / E to downshift or upshift through your gearbox speeds, and Slow Mo (1x–10x) to inspect pistons and valves.',
           },
           {
             name: 'Cylinder Cycle & Cutaway',

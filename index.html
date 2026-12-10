@@ -1055,6 +1055,15 @@
                             <span id="lbl-tel-rpm">ROTAÇÃO ATUAL</span>
                             <strong id="live-rpm-value">0 RPM</strong>
                         </div>
+                        <div class="telemetry-pill telemetry-gear-pill" id="telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
+                            <span id="lbl-tel-gear">MUDANÇA</span>
+                            <div class="gear-ctrl-row">
+                                <button type="button" class="btn-gear-step" id="btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
+                                <strong class="gear-badge" id="live-gear-value">1 / 6</strong>
+                                <button type="button" class="btn-gear-step" id="btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                            </div>
+                            <small class="gear-speed-sub" id="live-speed-value">0 km/h</small>
+                        </div>
                         <div class="telemetry-pill">
                             <span id="lbl-tel-cyl">CILINDROS</span>
                             <strong id="motor-num-cilindros">4</strong>
@@ -1535,6 +1544,15 @@
                         <div class="telemetry-pill" id="ev-telemetry-rpm-pill">
                             <span id="ev-lbl-tel-rpm">ROTAÇÃO ATUAL</span>
                             <strong id="ev-live-rpm-value">0 RPM</strong>
+                        </div>
+                        <div class="telemetry-pill telemetry-gear-pill" id="ev-telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
+                            <span id="ev-lbl-tel-gear">MUDANÇA</span>
+                            <div class="gear-ctrl-row">
+                                <button type="button" class="btn-gear-step" id="ev-btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
+                                <strong class="gear-badge" id="ev-live-gear-value">1 / 1</strong>
+                                <button type="button" class="btn-gear-step" id="ev-btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                            </div>
+                            <small class="gear-speed-sub" id="ev-live-speed-value">0 km/h</small>
                         </div>
                         <div class="telemetry-pill">
                             <span id="ev-lbl-tel-units">UNIDADES</span>

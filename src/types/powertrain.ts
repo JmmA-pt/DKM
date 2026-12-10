@@ -134,6 +134,10 @@ export interface IceEngineSim {
   inertiaFactor: number;
   rotInertia: number;
   slowMo: number;
+  currentGear: number;
+  maxGears: number;
+  roadSpeedKmh: number;
+  shiftFlashUntil: number;
   unitMode: UnitMode;
   dynoPoints: DynoPoint[];
   peakPowerKw: number;
@@ -158,6 +162,10 @@ export interface EvEngineSim {
   inertiaFactor: number;
   rotInertia: number;
   slowMo: number;
+  currentGear: number;
+  maxGears: number;
+  roadSpeedKmh: number;
+  shiftFlashUntil: number;
   unitMode: UnitMode;
   dynoPoints: DynoPoint[];
   peakPowerKw: number;

@@ -69,6 +69,7 @@ export interface IceViewerSimHooks {
   getIdleRpm: () => number;
   getThrottlePct: () => number;
   getSlowMo: () => number;
+  getOutputDriveScale?: () => number;
   onTick: (dt: number, now: number) => void;
 }
 
@@ -216,10 +217,12 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
       this.crankAngle += crankStep;
       const impMult = 1.0 + Math.min(2.0, Math.max(0, Number(this.config.turboBar) || 0) * 0.25);
       const uRpm = curRpm / Math.max(1, maxR);
+      const outputScale = this.hooks.getOutputDriveScale ? this.hooks.getOutputDriveScale() : 1.0;
       for (const r of this.dynamicRotors) {
         const sym = r.symmetry || (r.type === 'impeller' ? 7 : 1);
         const maxSafeStep = (Math.PI * 0.56) / sym;
         let mult = r.speedMult;
+        if (r.isOutputDrive) mult *= outputScale;
         if (r.type === 'impeller') {
           let stageFactor = impMult;
           if (r.stage === 'primary') stageFactor *= 1.18;
@@ -594,7 +597,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
             const botR = 0.290 - topR;
             const gCol = (gi % 2 === 0) ? [0.66, 0.71, 0.78, 1.0] : [0.54, 0.59, 0.66, 1.0];
             this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: 0.02, cz: 0, r: topR, thick: 0.058, speedMult: 1.0, colorRim: gCol });
-            this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: -0.27, cz: 0, r: botR, thick: 0.058, speedMult: -0.78, colorRim: [0.48, 0.53, 0.60, 1.0] });
+            this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: -0.27, cz: 0, r: botR, thick: 0.058, speedMult: -0.78, isOutputDrive: true, colorRim: [0.48, 0.53, 0.60, 1.0] });
             if (gi < speeds - 1) {
                 const synX = gx + ((xEndG - xStartG) / (speeds - 1)) * 0.5;
                 this.addPart(this.staticOpaque, 'cyl', this.matTRS(synX, 0.02, 0, 0, 0, Math.PI * 0.5, 0.088, 0.022, 0.088), [0.84, 0.64, 0.24, 1.0], [0.80, 62]);
@@ -606,7 +609,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
 
     // Coroa do diferencial traseiro (proporcional à relação final) + cauda + veio de saída
     const ringR = Math.max(0.24, Math.min(0.36, 0.22 + (finalDrive - 2.9) * 0.06));
-    this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xCase + caseLen * 0.44, cy: -0.24, cz: 0.14, r: ringR, thick: 0.075, speedMult: 1.0 / Math.max(1.5, finalDrive), colorRim: [0.78, 0.62, 0.28, 1.0] });
+    this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xCase + caseLen * 0.44, cy: -0.24, cz: 0.14, r: ringR, thick: 0.075, speedMult: 1.0 / Math.max(1.5, finalDrive), isOutputDrive: true, colorRim: [0.78, 0.62, 0.28, 1.0] });
     this.addPart(this.staticOpaque, 'cone', this.matTRS(xTail, 0.02, 0, 0, 0, -Math.PI * 0.5, 0.28, 0.44, 0.28), st.caseCol, st.spec);
     this.dynamicRotors.push({
         type: 'driveshaft',
@@ -614,6 +617,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         cx: xTail + 0.30, cy: 0.02, cz: 0,
         r: 0.13, thick: 0.32,
         speedMult: 0.85,
+        isOutputDrive: true,
         colorRim: [0.78, 0.82, 0.88, 1.0],
         colorHub: st.ribCol
     });

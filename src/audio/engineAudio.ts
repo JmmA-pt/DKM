@@ -635,6 +635,29 @@ class EngineAudioSynthesizer {
     );
   }
 
+  public playGearShift(isUp: boolean, isEv = false): void {
+    if (this.muted || this.volume <= 0.01) return;
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.28, this.volume * 0.24);
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isEv ? 'sine' : 'triangle';
+    const startHz = isEv ? (isUp ? 280 : 420) : isUp ? 190 : 260;
+    const endHz = isEv ? (isUp ? 410 : 240) : isUp ? 95 : 150;
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(endHz, now + 0.085);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
   public playAssemblyCue(stage: number, mode: 'ice' | 'hybrid' | 'electric'): void {
     if (this.muted || this.volume <= 0.01) return;
     const n = this.ensureInit();

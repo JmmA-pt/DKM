@@ -4,6 +4,14 @@ import { IceMotor3DViewer } from '../graphics/iceViewer';
 import { ICE_I18N } from '../i18n/ice';
 import { getRotatingClue } from '../physics/easterEggs';
 import {
+  computeGearShiftRpm,
+  computeRoadSpeedKmh,
+  formatGearLabel,
+  getGearLoadMultiplier,
+  getIceMaxGears,
+  getOutputDriveScale,
+} from '../physics/gearboxSim';
+import {
   computeDamperWeightStats,
   computeIceDyno,
   computeIdealDamperKg,
@@ -164,6 +172,11 @@ export function createIceController(
   const telemetryRpmPill = byId<HTMLElement>('telemetry-rpm-pill');
   const lblTelRpm = byId<HTMLElement>('lbl-tel-rpm');
   const liveRpmValue = byId<HTMLElement>('live-rpm-value');
+  const telemetryGearPill = byId<HTMLElement>('telemetry-gear-pill');
+  const btnGearDown = byId<HTMLButtonElement>('btn-gear-down');
+  const btnGearUp = byId<HTMLButtonElement>('btn-gear-up');
+  const liveGearValue = byId<HTMLElement>('live-gear-value');
+  const liveSpeedValue = byId<HTMLElement>('live-speed-value');
   const dynoCanvas = byId<HTMLCanvasElement>('dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('dyno-live-readout');
@@ -216,6 +229,10 @@ export function createIceController(
     inertiaFactor: 1.0,
     rotInertia: 0.15,
     slowMo: 1,
+    currentGear: 1,
+    maxGears: 6,
+    roadSpeedKmh: 0,
+    shiftFlashUntil: 0,
     unitMode: 'metric',
     dynoPoints: [],
     peakPowerKw: 146,
@@ -351,8 +368,60 @@ export function createIceController(
     };
   }
 
+  function syncGearboxTelemetry(now = performance.now()) {
+    const p = lastParams || readEnginePayload();
+    const isEcvt = p.gearbox_type === 'E-CVT';
+    engineSim.maxGears = getIceMaxGears(p.gearbox_type, p.gearbox_speeds);
+    if (engineSim.currentGear > engineSim.maxGears) {
+      engineSim.currentGear = engineSim.maxGears;
+    }
+    if (liveGearValue) {
+      liveGearValue.textContent = formatGearLabel(
+        engineSim.currentGear,
+        engineSim.maxGears,
+        isEcvt
+      );
+      liveGearValue.classList.toggle('is-neutral', engineSim.currentGear === 0);
+      liveGearValue.classList.toggle('gear-shifting', now < engineSim.shiftFlashUntil);
+    }
+    if (btnGearDown) btnGearDown.disabled = engineSim.currentGear <= 0;
+    if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
+    if (liveSpeedValue) {
+      const kmh = Math.max(0, engineSim.roadSpeedKmh || 0);
+      const val = engineSim.unitMode === 'imperial' ? kmh * 0.621371 : kmh;
+      const unit = engineSim.unitMode === 'imperial' ? 'mph' : 'km/h';
+      liveSpeedValue.textContent = `${Math.round(val)} ${unit}`;
+    }
+  }
+
+  function shiftGear(delta: number) {
+    const p = lastParams || readEnginePayload();
+    engineSim.maxGears = getIceMaxGears(p.gearbox_type, p.gearbox_speeds);
+    const prevGear = engineSim.currentGear;
+    const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
+    if (nextGear === prevGear) return;
+
+    if (engineSim.on || engineSim.currentRpm > 20) {
+      engineSim.currentRpm = computeGearShiftRpm({
+        currentRpm: engineSim.currentRpm,
+        idleRpm: engineSim.idleRpm,
+        maxRpm: engineSim.maxRpm,
+        prevGear,
+        nextGear,
+        maxGears: engineSim.maxGears,
+        isEv: false,
+      });
+      engineAudio.unlock();
+      engineAudio.playGearShift(nextGear > prevGear, false);
+    }
+    engineSim.currentGear = nextGear;
+    engineSim.shiftFlashUntil = performance.now() + 180;
+    syncGearboxTelemetry(performance.now());
+  }
+
   function tickSimulation(dt: number, now: number) {
-    const inertiaMult = Math.max(0.35, Math.min(12.0, engineSim.inertiaFactor || 1.0));
+    const gearLoad = getGearLoadMultiplier(engineSim.currentGear, engineSim.maxGears, false);
+    const inertiaMult = Math.max(0.35, Math.min(16.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
     if (!engineSim.on) {
       if (engineSim.throttlePct !== 0 || engineSim.spaceHeld) {
@@ -407,6 +476,20 @@ export function createIceController(
         }
       }
     }
+
+    const pForSpd = lastParams || readEnginePayload();
+    if (engineSim.currentGear <= 0) {
+      engineSim.roadSpeedKmh = Math.max(0, engineSim.roadSpeedKmh - dt * 18);
+    } else {
+      engineSim.roadSpeedKmh = computeRoadSpeedKmh({
+        currentRpm: engineSim.currentRpm,
+        gear: engineSim.currentGear,
+        maxGears: engineSim.maxGears,
+        finalDrive: pForSpd.final_drive,
+        isEv: false,
+      });
+    }
+    syncGearboxTelemetry(now);
 
     if (liveRpmValue) {
       liveRpmValue.textContent = `${Math.round(engineSim.currentRpm)} RPM`;
@@ -487,6 +570,8 @@ export function createIceController(
         getIdleRpm: () => engineSim.idleRpm,
         getThrottlePct: () => engineSim.throttlePct,
         getSlowMo: () => engineSim.slowMo,
+        getOutputDriveScale: () =>
+          getOutputDriveScale(engineSim.currentGear, engineSim.maxGears, false),
         onTick: tickSimulation,
       })
     : null;
@@ -784,6 +869,7 @@ export function createIceController(
     engineSim.evPeakPowerKw = res.evPeakPowerKw;
 
     syncUnitDisplays();
+    syncGearboxTelemetry();
     updateRpmRedlineVisual(
       telemetryRpmPill,
       liveRpmValue,
@@ -1123,6 +1209,16 @@ export function createIceController(
     setTxt('btn-3d-reset', t.resetView);
     setTxt('lbl-throttle-pos', t.throttleLabel);
     setTxt('lbl-tel-rpm', t.telRpm);
+    setTxt('lbl-tel-gear', t.telGear);
+    if (telemetryGearPill) telemetryGearPill.title = t.gearTitle;
+    if (btnGearDown) {
+      btnGearDown.title = t.gearDownTitle;
+      btnGearDown.setAttribute('aria-label', t.gearDownTitle);
+    }
+    if (btnGearUp) {
+      btnGearUp.title = t.gearUpTitle;
+      btnGearUp.setAttribute('aria-label', t.gearUpTitle);
+    }
     setTxt('lbl-tel-geo', t.telGeo);
     setTxt('lbl-cyl-phase-title', t.phaseHudTitle);
     setTxt('lbl-phase-int', t.phaseIntake);
@@ -1351,6 +1447,9 @@ export function createIceController(
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseSpaceThrottle();
   });
+  btnGearDown?.addEventListener('click', () => shiftGear(-1));
+  btnGearUp?.addEventListener('click', () => shiftGear(1));
+
   window.addEventListener('keydown', (e) => {
     if (
       appState.activePowertrainMode !== 'ice' &&
@@ -1358,8 +1457,27 @@ export function createIceController(
     ) {
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement as HTMLElement | null;
+    const isTypingField =
+      active &&
+      ((active.tagName === 'INPUT' && active !== rangeThrottle) ||
+        active.tagName === 'TEXTAREA' ||
+        active.tagName === 'SELECT');
+    if (isTypingField) return;
+
+    if ((e.code === 'KeyQ' || e.key.toLowerCase() === 'q') && !e.repeat) {
+      e.preventDefault();
+      shiftGear(-1);
+      return;
+    }
+    if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !e.repeat) {
+      e.preventDefault();
+      shiftGear(1);
+      return;
+    }
+
     if (e.code !== 'Space' || !engineSim.on) return;
-    const active = document.activeElement;
     if (
       active &&
       active !== document.body &&

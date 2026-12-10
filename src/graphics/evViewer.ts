@@ -41,6 +41,7 @@ export interface EvViewerSimHooks {
   getMaxRpm: () => number;
   getThrottlePct: () => number;
   getSlowMo: () => number;
+  getOutputDriveScale?: () => number;
   onTick: (dt: number, now: number) => void;
 }
 
@@ -147,10 +148,12 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
         const step = Math.sign(rawStep) * Math.min(maxSafeStep, Math.abs(rawStep));
         er.angle = ((((er.angle || 0) + step) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       }
+      const outputScale = this.hooks.getOutputDriveScale ? this.hooks.getOutputDriveScale() : 1.0;
       for (const r of this.dynamicRotors) {
         const sym = r.symmetry || 8;
         const maxSafeStep = (Math.PI * 0.56) / sym;
-        const rawStep = crankStep * (r.speedMult || 1);
+        const mult = (r.speedMult || 1) * (r.isOutputDrive ? outputScale : 1.0);
+        const rawStep = crankStep * mult;
         const step = Math.sign(rawStep) * Math.min(maxSafeStep, Math.abs(rawStep));
         r.angle = ((((r.angle || 0) + step) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       }
@@ -727,6 +730,7 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
         shaftR: 0.042 * s,
         spanZ: showHalfShafts ? 0.78 * s : 0.28 * s,
         speedMult: 1.0 / (fd / 9.73),
+        isOutputDrive: true,
         diffType,
         C_GEAR,
         C_BRONZE,

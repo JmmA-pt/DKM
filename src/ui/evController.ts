@@ -3,6 +3,14 @@ import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
 import { EvMotor3DViewer } from '../graphics/evViewer';
 import { EV_I18N } from '../i18n/ev';
 import {
+  computeGearShiftRpm,
+  computeRoadSpeedKmh,
+  formatGearLabel,
+  getEvMaxGears,
+  getGearLoadMultiplier,
+  getOutputDriveScale,
+} from '../physics/gearboxSim';
+import {
   computeEvDyno,
   computeIdealRotorKg,
   computeRotorMassStats,
@@ -114,6 +122,11 @@ export function createEvController(
   const telemetryRpmPill = byId<HTMLElement>('ev-telemetry-rpm-pill');
   const lblTelRpm = byId<HTMLElement>('ev-lbl-tel-rpm');
   const liveRpmValue = byId<HTMLElement>('ev-live-rpm-value');
+  const telemetryGearPill = byId<HTMLElement>('ev-telemetry-gear-pill');
+  const btnGearDown = byId<HTMLButtonElement>('ev-btn-gear-down');
+  const btnGearUp = byId<HTMLButtonElement>('ev-btn-gear-up');
+  const liveGearValue = byId<HTMLElement>('ev-live-gear-value');
+  const liveSpeedValue = byId<HTMLElement>('ev-live-speed-value');
   const dynoCanvas = byId<HTMLCanvasElement>('ev-dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('ev-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('ev-dyno-live-readout');
@@ -157,6 +170,10 @@ export function createEvController(
     inertiaFactor: 1.0,
     rotInertia: 0.14,
     slowMo: 1,
+    currentGear: 1,
+    maxGears: 1,
+    roadSpeedKmh: 0,
+    shiftFlashUntil: 0,
     unitMode: 'metric',
     dynoPoints: [],
     peakPowerKw: 402,
@@ -255,8 +272,60 @@ export function createEvController(
     };
   }
 
+  function syncGearboxTelemetry(now = performance.now()) {
+    const p = lastParams || readEnginePayload();
+    const isContinuous = p.gearbox_type === 'E-CVT Planetária' || p.gearbox_speeds === 'Contínua';
+    engineSim.maxGears = getEvMaxGears(p.gearbox_type, p.gearbox_speeds);
+    if (engineSim.currentGear > engineSim.maxGears) {
+      engineSim.currentGear = engineSim.maxGears;
+    }
+    if (liveGearValue) {
+      liveGearValue.textContent = formatGearLabel(
+        engineSim.currentGear,
+        engineSim.maxGears,
+        isContinuous
+      );
+      liveGearValue.classList.toggle('is-neutral', engineSim.currentGear === 0);
+      liveGearValue.classList.toggle('gear-shifting', now < engineSim.shiftFlashUntil);
+    }
+    if (btnGearDown) btnGearDown.disabled = engineSim.currentGear <= 0;
+    if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
+    if (liveSpeedValue) {
+      const kmh = Math.max(0, engineSim.roadSpeedKmh || 0);
+      const val = engineSim.unitMode === 'imperial' ? kmh * 0.621371 : kmh;
+      const unit = engineSim.unitMode === 'imperial' ? 'mph' : 'km/h';
+      liveSpeedValue.textContent = `${Math.round(val)} ${unit}`;
+    }
+  }
+
+  function shiftGear(delta: number) {
+    const p = lastParams || readEnginePayload();
+    engineSim.maxGears = getEvMaxGears(p.gearbox_type, p.gearbox_speeds);
+    const prevGear = engineSim.currentGear;
+    const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
+    if (nextGear === prevGear) return;
+
+    if (engineSim.on || engineSim.currentRpm > 20) {
+      engineSim.currentRpm = computeGearShiftRpm({
+        currentRpm: engineSim.currentRpm,
+        idleRpm: engineSim.idleRpm,
+        maxRpm: engineSim.maxRpm,
+        prevGear,
+        nextGear,
+        maxGears: engineSim.maxGears,
+        isEv: true,
+      });
+      engineAudio.unlock();
+      engineAudio.playGearShift(nextGear > prevGear, true);
+    }
+    engineSim.currentGear = nextGear;
+    engineSim.shiftFlashUntil = performance.now() + 180;
+    syncGearboxTelemetry(performance.now());
+  }
+
   function tickSimulation(dt: number, now: number) {
-    const inertiaMult = Math.max(0.35, Math.min(12.0, engineSim.inertiaFactor || 1.0));
+    const gearLoad = getGearLoadMultiplier(engineSim.currentGear, engineSim.maxGears, true);
+    const inertiaMult = Math.max(0.35, Math.min(16.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
     const regenMode = selectRegenMode ? selectRegenMode.value : 'One-Pedal Alta (180 kW)';
     const regenDecelMult =
@@ -326,6 +395,20 @@ export function createEvController(
       }
     }
 
+    const pForSpd = lastParams || readEnginePayload();
+    if (engineSim.currentGear <= 0) {
+      engineSim.roadSpeedKmh = Math.max(0, engineSim.roadSpeedKmh - dt * 22);
+    } else {
+      engineSim.roadSpeedKmh = computeRoadSpeedKmh({
+        currentRpm: engineSim.currentRpm,
+        gear: engineSim.currentGear,
+        maxGears: engineSim.maxGears,
+        finalDrive: pForSpd.final_drive,
+        isEv: true,
+      });
+    }
+    syncGearboxTelemetry(now);
+
     if (liveRpmValue) liveRpmValue.textContent = `${Math.round(engineSim.currentRpm)} RPM`;
     updateRpmRedlineVisual(
       telemetryRpmPill,
@@ -378,6 +461,8 @@ export function createEvController(
         getThrottlePct: () => engineSim.throttlePct,
         getMaxRpm: () => engineSim.maxRpm,
         getSlowMo: () => engineSim.slowMo,
+        getOutputDriveScale: () =>
+          getOutputDriveScale(engineSim.currentGear, engineSim.maxGears, true),
         onTick: tickSimulation,
       })
     : null;
@@ -546,6 +631,7 @@ export function createEvController(
     engineSim.regenKw = res.regenKw;
 
     syncUnitDisplays();
+    syncGearboxTelemetry();
     updateRpmRedlineVisual(
       telemetryRpmPill,
       liveRpmValue,
@@ -776,6 +862,16 @@ export function createEvController(
     setTxt('ev-btn-3d-reset', t.resetView);
     setTxt('ev-lbl-throttle-pos', t.throttleLabel);
     setTxt('ev-lbl-tel-rpm', t.telRpm);
+    setTxt('ev-lbl-tel-gear', t.telGear);
+    if (telemetryGearPill) telemetryGearPill.title = t.gearTitle;
+    if (btnGearDown) {
+      btnGearDown.title = t.gearDownTitle;
+      btnGearDown.setAttribute('aria-label', t.gearDownTitle);
+    }
+    if (btnGearUp) {
+      btnGearUp.title = t.gearUpTitle;
+      btnGearUp.setAttribute('aria-label', t.gearUpTitle);
+    }
     setTxt('ev-lbl-tel-units', t.telUnits);
     setTxt('ev-lbl-tel-geo', t.telGeo);
     setTxt('ev-dyno-title', t.dynoTitle);
@@ -949,10 +1045,32 @@ export function createEvController(
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseSpaceThrottle();
   });
+  btnGearDown?.addEventListener('click', () => shiftGear(-1));
+  btnGearUp?.addEventListener('click', () => shiftGear(1));
+
   window.addEventListener('keydown', (e) => {
     if (appState.activePowertrainMode !== 'electric') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement as HTMLElement | null;
+    const isTypingField =
+      active &&
+      ((active.tagName === 'INPUT' && active !== rangeThrottle) ||
+        active.tagName === 'TEXTAREA' ||
+        active.tagName === 'SELECT');
+    if (isTypingField) return;
+
+    if ((e.code === 'KeyQ' || e.key.toLowerCase() === 'q') && !e.repeat) {
+      e.preventDefault();
+      shiftGear(-1);
+      return;
+    }
+    if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !e.repeat) {
+      e.preventDefault();
+      shiftGear(1);
+      return;
+    }
+
     if (e.code !== 'Space' || !engineSim.on) return;
-    const active = document.activeElement;
     if (
       active &&
       active !== document.body &&
