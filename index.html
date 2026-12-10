@@ -805,7 +805,7 @@
                                 <option value="9">9 Mudanças</option>
                             </select>
                         </div>
-                        <div class="campo-grupo">
+                        <div class="campo-grupo campo-span-2">
                             <label for="select-clutch-type" id="lbl-clutch-type">TIPO DE EMBRAIAGEM</label>
                             <select id="select-clutch-type" class="input-cyber">
                                 <option value="Monodisco Orgânica" selected>Monodisco Orgânica</option>
@@ -815,19 +815,16 @@
                                 <option value="Conversor de Binário">Conversor de Binário</option>
                             </select>
                         </div>
-                        <div class="campo-grupo">
-                            <label for="select-final-drive" id="lbl-gb-final">RELAÇÃO FINAL</label>
-                            <select id="select-final-drive" class="input-cyber">
-                                <option value="2.92">2.92:1 (Longa GT)</option>
-                                <option value="3.42">3.42:1 (Equilibrada)</option>
-                                <option value="3.73" selected>3.73:1 (Desportiva)</option>
-                                <option value="4.10">4.10:1 (Curta Track)</option>
-                                <option value="4.56">4.56:1 (Drag / Rally)</option>
-                            </select>
+                        <div class="campo-grupo campo-span-2">
+                            <label for="input-final-drive" id="lbl-gb-final">RELAÇÃO FINAL (2 – 5)</label>
+                            <div class="diam-control-row">
+                                <input type="range" id="range-final-drive" min="2.00" max="5.00" step="0.01" value="3.73" aria-label="Relação final do diferencial entre 2 e 5">
+                                <input type="number" id="input-final-drive" class="input-cyber" min="2.00" max="5.00" step="0.01" value="3.73">
+                            </div>
                         </div>
                     </div>
                     <div class="subsystem-footer-row">
-                        <span class="subsystem-readout-pill" id="gearbox-summary-info">Manual · 6V · Monodisco</span>
+                        <span class="subsystem-readout-pill" id="gearbox-summary-info">Manual · 6M · Monodisco · 3.73:1</span>
                         <button type="button" class="btn-3d-ctrl" id="btn-gb-back-engine">Ver Motor</button>
                     </div>
                 </div>

@@ -112,8 +112,10 @@ describe('gearboxSim', () => {
     });
     expect(sharpDownshift).toBeGreaterThan(softDownshift);
 
-    const shortFd = getIceGearboxBehavior('Manual', 'Monodisco Orgânica', 4.56);
-    const longFd = getIceGearboxBehavior('Manual', 'Monodisco Orgânica', 2.92);
+    const shortFd = getIceGearboxBehavior('Manual', 'Monodisco Orgânica', 5.0);
+    const longFd = getIceGearboxBehavior('Manual', 'Monodisco Orgânica', 2.0);
+    expect(shortFd.finalDriveLoadFactor).toBeCloseTo(3.73 / 5.0, 4);
+    expect(longFd.finalDriveLoadFactor).toBeCloseTo(3.73 / 2.0, 4);
     expect(getGearLoadMultiplier(3, 6, false, shortFd)).toBeLessThan(
       getGearLoadMultiplier(3, 6, false, longFd)
     );

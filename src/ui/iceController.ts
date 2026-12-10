@@ -145,7 +145,8 @@ export function createIceController(
   const selectGearboxType = byId<HTMLSelectElement>('select-gearbox-type');
   const selectGearboxSpeeds = byId<HTMLSelectElement>('select-gearbox-speeds');
   const selectClutchType = byId<HTMLSelectElement>('select-clutch-type');
-  const selectFinalDrive = byId<HTMLSelectElement>('select-final-drive');
+  const rangeFinalDrive = byId<HTMLInputElement>('range-final-drive');
+  const inputFinalDrive = byId<HTMLInputElement>('input-final-drive');
   const gearboxSummaryInfo = byId<HTMLElement>('gearbox-summary-info');
   const selectExhaustType = byId<HTMLSelectElement>('select-exhaust-type');
   const selectExhaustTips = byId<HTMLSelectElement>('select-exhaust-tips');
@@ -323,7 +324,9 @@ export function createIceController(
       gearbox_type: selectGearboxType ? selectGearboxType.value : 'Manual',
       gearbox_speeds: selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6,
       clutch_type: selectClutchType ? selectClutchType.value : 'Monodisco Orgânica',
-      final_drive: selectFinalDrive ? parseFloat(selectFinalDrive.value) || 3.73 : 3.73,
+      final_drive: inputFinalDrive
+        ? Math.max(2.0, Math.min(5.0, Math.round((parseFloat(inputFinalDrive.value) || 3.73) * 100) / 100))
+        : 3.73,
       exhaust_type: selectExhaustType ? selectExhaustType.value : 'OEM Catalisador',
       exhaust_tips: selectExhaustTips ? selectExhaustTips.value : 'Dupla',
       exhaust_junction:
@@ -1161,9 +1164,14 @@ export function createIceController(
     }
     const cl = selectClutchType ? selectClutchType.value : 'Monodisco Orgânica';
     const clShort = (t.clutchShort as Record<string, string>)[cl] || cl;
+    const fdVal = inputFinalDrive
+      ? Math.max(2.0, Math.min(5.0, parseFloat(inputFinalDrive.value) || 3.73))
+      : 3.73;
     const gbSpdSummary = isEcvt ? t.gbSteplessLabel || 'Stepless' : `${spds}M`;
     const gbSpdBtn = isEcvt ? t.gbSteplessShort || 'Stepless' : `${spds}M`;
-    if (gearboxSummaryInfo) gearboxSummaryInfo.textContent = `${gb} · ${gbSpdSummary} · ${clShort}`;
+    if (gearboxSummaryInfo) {
+      gearboxSummaryInfo.textContent = `${gb} · ${gbSpdSummary} · ${clShort} · ${fdVal.toFixed(2)}:1`;
+    }
 
     const fmtCur = selectFormato?.value || 'I';
     const supportsJunc = EXHAUST_JUNCTION_FORMATS.includes(fmtCur);
@@ -1384,7 +1392,6 @@ export function createIceController(
     mapOpts(selectGearboxType, t.gbTypeOpts as Record<string, string>);
     mapOpts(selectGearboxSpeeds, t.gbSpeedOpts as Record<string, string>);
     mapOpts(selectClutchType, t.clutchOpts as Record<string, string>);
-    mapOpts(selectFinalDrive, t.finalDriveOpts as Record<string, string>);
     mapOpts(selectExhaustType, t.exhTypeOpts as Record<string, string>);
     mapOpts(selectExhaustTips, t.exhTipsOpts as Record<string, string>);
     mapOpts(selectExhaustJunction, t.exhJunctionOpts as Record<string, string>);
@@ -1663,6 +1670,35 @@ export function createIceController(
     atualizarDados();
   });
 
+  if (rangeFinalDrive && inputFinalDrive) {
+    rangeFinalDrive.addEventListener('input', () => {
+      inputFinalDrive.value = Number(rangeFinalDrive.value).toFixed(2);
+      syncSubsystemUI();
+      atualizarDados();
+    });
+    inputFinalDrive.addEventListener('input', () => {
+      const raw = parseFloat(inputFinalDrive.value);
+      if (Number.isFinite(raw)) {
+        if (raw > 5.0) inputFinalDrive.value = '5.00';
+        rangeFinalDrive.value = String(Math.max(2.0, Math.min(5.0, raw)));
+      }
+      syncSubsystemUI();
+      atualizarDados();
+    });
+    inputFinalDrive.addEventListener('change', () => {
+      const raw = parseFloat(inputFinalDrive.value);
+      const clamped = Math.max(
+        2.0,
+        Math.min(5.0, Math.round((Number.isFinite(raw) ? raw : 3.73) * 100) / 100)
+      );
+      const formatted = clamped.toFixed(2);
+      inputFinalDrive.value = formatted;
+      rangeFinalDrive.value = formatted;
+      syncSubsystemUI();
+      atualizarDados();
+    });
+  }
+
   if (rangeExhaustDiameter && inputExhaustDiameter) {
     rangeExhaustDiameter.addEventListener('input', () => {
       inputExhaustDiameter.value = rangeExhaustDiameter.value;
@@ -1693,7 +1729,6 @@ export function createIceController(
     selectGearboxType,
     selectGearboxSpeeds,
     selectClutchType,
-    selectFinalDrive,
     selectExhaustType,
     selectExhaustTips,
     selectExhaustJunction,
@@ -2000,12 +2035,15 @@ export function createIceController(
         selectGearboxSpeeds.value = String(cfg.gearbox_speeds);
       }
       if (selectClutchType && cfg.clutch_type) selectClutchType.value = String(cfg.clutch_type);
-      if (selectFinalDrive && cfg.final_drive !== undefined) {
-        const fdStr = Number(cfg.final_drive).toFixed(2);
-        const optMatch = Array.from(selectFinalDrive.options).find(
-          (o) => o.value === fdStr || parseFloat(o.value) === Number(cfg.final_drive)
+      if (cfg.final_drive !== undefined) {
+        const rawFd = Number(cfg.final_drive);
+        const clampedFd = Math.max(
+          2.0,
+          Math.min(5.0, Math.round((Number.isFinite(rawFd) && rawFd > 0 ? rawFd : 3.73) * 100) / 100)
         );
-        if (optMatch) selectFinalDrive.value = optMatch.value;
+        const fdStr = clampedFd.toFixed(2);
+        if (inputFinalDrive) inputFinalDrive.value = fdStr;
+        if (rangeFinalDrive) rangeFinalDrive.value = fdStr;
       }
 
       if (selectExhaustType && cfg.exhaust_type) selectExhaustType.value = String(cfg.exhaust_type);

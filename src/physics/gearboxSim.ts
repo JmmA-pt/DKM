@@ -129,7 +129,7 @@ export function getIceGearboxBehavior(
 
   const gb = baseByType[gearboxType] || baseByType.Manual;
   const cl = clutchMods[clutchType] || clutchMods['Monodisco Orgânica'];
-  const fd = Math.max(2.2, Math.min(5.5, Number(finalDrive) || 3.73));
+  const fd = Math.max(2.0, Math.min(5.0, Number(finalDrive) || 3.73));
   const finalDriveLoadFactor = 3.73 / fd;
 
   return {

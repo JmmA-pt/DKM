@@ -1326,11 +1326,10 @@ export function enforceIcePhysicsLimits(
     cfg.gearbox_type = 'Manual';
   }
   cfg.gearbox_speeds = Math.max(4, Math.min(9, Math.round(Number(cfg.gearbox_speeds) || 6)));
-  const validFinalDrives = [2.92, 3.42, 3.73, 4.10, 4.56];
-  cfg.final_drive = validFinalDrives.reduce((best, cur) =>
-    Math.abs(cur - (Number(cfg.final_drive) || 3.73)) < Math.abs(best - (Number(cfg.final_drive) || 3.73))
-      ? cur
-      : best
+  const rawFd = Number(cfg.final_drive);
+  cfg.final_drive = Math.max(
+    2.0,
+    Math.min(5.0, Math.round((Number.isFinite(rawFd) && rawFd > 0 ? rawFd : 3.73) * 100) / 100)
   );
 
   // 6. Match harmonic damper weight to this engine before evaluating stress limits

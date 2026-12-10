@@ -461,7 +461,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
     const gbType = this.config.gearboxType || 'Manual';
     const speeds = Math.max(4, Math.min(9, parseInt(String(this.config.gearboxSpeeds), 10) || 6));
     const clutchType = this.config.clutchType || 'Monodisco Orgânica';
-    const finalDrive = Number(this.config.finalDrive) || 3.73;
+    const finalDrive = Math.max(2.0, Math.min(5.0, Number(this.config.finalDrive) || 3.73));
 
     const styles: Record<string, any> = {
         'Manual':       { caseCol: [0.50, 0.54, 0.60, 1.0], ribCol: [0.36, 0.40, 0.47, 1.0], turretCol: [0.24, 0.27, 0.33, 1.0], spec: [0.48, 38] },
@@ -608,7 +608,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
     }
 
     // Coroa do diferencial traseiro (proporcional à relação final) + cauda + veio de saída
-    const ringR = Math.max(0.24, Math.min(0.36, 0.22 + (finalDrive - 2.9) * 0.06));
+    const ringR = Math.max(0.20, Math.min(0.38, 0.20 + (finalDrive - 2.0) * 0.055));
     this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xCase + caseLen * 0.44, cy: -0.24, cz: 0.14, r: ringR, thick: 0.075, speedMult: 1.0 / Math.max(1.5, finalDrive), isOutputDrive: true, colorRim: [0.78, 0.62, 0.28, 1.0] });
     this.addPart(this.staticOpaque, 'cone', this.matTRS(xTail, 0.02, 0, 0, 0, -Math.PI * 0.5, 0.28, 0.44, 0.28), st.caseCol, st.spec);
     this.dynamicRotors.push({
