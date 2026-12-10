@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeGearShiftRpm,
-  computeRoadSpeedKmh,
   formatGearLabel,
   getEvMaxGears,
   getGearLoadMultiplier,
@@ -22,20 +21,27 @@ describe('gearboxSim', () => {
     expect(getEvMaxGears('Redutor 1V Direto', '2')).toBe(2);
   });
 
-  it('produces strictly decreasing gear ratios from 1st to top gear', () => {
+  it('produces realistic wide-ratio progression with larger lower-gear spacing', () => {
     const r1 = getGearRatio(1, 6, false);
+    const r2 = getGearRatio(2, 6, false);
     const r3 = getGearRatio(3, 6, false);
+    const r5 = getGearRatio(5, 6, false);
     const r6 = getGearRatio(6, 6, false);
-    expect(r1).toBeGreaterThan(r3);
-    expect(r3).toBeGreaterThan(r6);
+
+    expect(r1).toBeGreaterThan(r2);
+    expect(r2).toBeGreaterThan(r3);
+    expect(r5).toBeGreaterThan(r6);
+    expect(r2 / r1).toBeLessThan(r6 / r5);
+    expect(r2 / r1).toBeLessThan(0.62);
     expect(getGearRatio(0, 6, false)).toBe(0);
 
-    expect(getGearRatio(1, 2, true)).toBeGreaterThan(getGearRatio(2, 2, true));
+    expect(getGearRatio(1, 2, true)).toBeGreaterThan(2.0);
+    expect(getGearRatio(2, 2, true)).toBe(1.0);
   });
 
-  it('drops RPM on upshift and blips RPM on downshift', () => {
-    const afterUpshift = computeGearShiftRpm({
-      currentRpm: 6800,
+  it('drops RPM noticeably on upshift and blips RPM on downshift', () => {
+    const afterUpshift12 = computeGearShiftRpm({
+      currentRpm: 7200,
       idleRpm: 900,
       maxRpm: 7500,
       prevGear: 1,
@@ -43,8 +49,8 @@ describe('gearboxSim', () => {
       maxGears: 6,
       isEv: false,
     });
-    expect(afterUpshift).toBeLessThan(6800);
-    expect(afterUpshift).toBeGreaterThan(3500);
+    expect(afterUpshift12).toBeLessThan(4600);
+    expect(afterUpshift12).toBeGreaterThan(3600);
 
     const afterDownshift = computeGearShiftRpm({
       currentRpm: 4200,
@@ -55,18 +61,14 @@ describe('gearboxSim', () => {
       maxGears: 6,
       isEv: false,
     });
-    expect(afterDownshift).toBeGreaterThan(4200);
+    expect(afterDownshift).toBeGreaterThan(5600);
     expect(afterDownshift).toBeLessThanOrEqual(7500 * 1.03);
   });
 
-  it('scales road speed, drivetrain load, and 3D output speed across gears', () => {
-    const s1 = computeRoadSpeedKmh({ currentRpm: 6000, gear: 1, maxGears: 6, finalDrive: 3.73 });
-    const s6 = computeRoadSpeedKmh({ currentRpm: 6000, gear: 6, maxGears: 6, finalDrive: 3.73 });
-    expect(s6).toBeGreaterThan(s1 * 3);
-    expect(computeRoadSpeedKmh({ currentRpm: 4000, gear: 0, maxGears: 6, finalDrive: 3.73 })).toBe(0);
-
+  it('scales drivetrain load and 3D output speed across gears', () => {
     expect(getGearLoadMultiplier(0, 6)).toBeLessThan(getGearLoadMultiplier(1, 6));
     expect(getGearLoadMultiplier(1, 6)).toBeLessThan(getGearLoadMultiplier(6, 6));
+    expect(getGearLoadMultiplier(6, 6)).toBeGreaterThan(2.5);
     expect(getOutputDriveScale(6, 6)).toBeGreaterThan(getOutputDriveScale(1, 6));
     expect(formatGearLabel(0, 6)).toBe('N');
     expect(formatGearLabel(3, 6)).toBe('3 / 6');

@@ -4,7 +4,6 @@ import { EvMotor3DViewer } from '../graphics/evViewer';
 import { EV_I18N } from '../i18n/ev';
 import {
   computeGearShiftRpm,
-  computeRoadSpeedKmh,
   formatGearLabel,
   getEvMaxGears,
   getGearLoadMultiplier,
@@ -126,7 +125,6 @@ export function createEvController(
   const btnGearDown = byId<HTMLButtonElement>('ev-btn-gear-down');
   const btnGearUp = byId<HTMLButtonElement>('ev-btn-gear-up');
   const liveGearValue = byId<HTMLElement>('ev-live-gear-value');
-  const liveSpeedValue = byId<HTMLElement>('ev-live-speed-value');
   const dynoCanvas = byId<HTMLCanvasElement>('ev-dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('ev-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('ev-dyno-live-readout');
@@ -172,7 +170,6 @@ export function createEvController(
     slowMo: 1,
     currentGear: 1,
     maxGears: 1,
-    roadSpeedKmh: 0,
     shiftFlashUntil: 0,
     unitMode: 'metric',
     dynoPoints: [],
@@ -290,12 +287,6 @@ export function createEvController(
     }
     if (btnGearDown) btnGearDown.disabled = engineSim.currentGear <= 0;
     if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
-    if (liveSpeedValue) {
-      const kmh = Math.max(0, engineSim.roadSpeedKmh || 0);
-      const val = engineSim.unitMode === 'imperial' ? kmh * 0.621371 : kmh;
-      const unit = engineSim.unitMode === 'imperial' ? 'mph' : 'km/h';
-      liveSpeedValue.textContent = `${Math.round(val)} ${unit}`;
-    }
   }
 
   function shiftGear(delta: number) {
@@ -371,7 +362,7 @@ export function createEvController(
           Math.max(0, engineSim.currentRpm),
           false
         );
-        const rotJ = Math.max(0.05, engineSim.rotInertia || 0.14 * inertiaMult);
+        const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.14 * inertiaMult) * gearLoad);
         const rawDrive = (inst.torqueNm * 2.55 + inst.powerKw * 3.25) / rotJ;
         const thrGain = 0.2 + 0.8 * thr;
         const climbRate =
@@ -395,18 +386,6 @@ export function createEvController(
       }
     }
 
-    const pForSpd = lastParams || readEnginePayload();
-    if (engineSim.currentGear <= 0) {
-      engineSim.roadSpeedKmh = Math.max(0, engineSim.roadSpeedKmh - dt * 22);
-    } else {
-      engineSim.roadSpeedKmh = computeRoadSpeedKmh({
-        currentRpm: engineSim.currentRpm,
-        gear: engineSim.currentGear,
-        maxGears: engineSim.maxGears,
-        finalDrive: pForSpd.final_drive,
-        isEv: true,
-      });
-    }
     syncGearboxTelemetry(now);
 
     if (liveRpmValue) liveRpmValue.textContent = `${Math.round(engineSim.currentRpm)} RPM`;

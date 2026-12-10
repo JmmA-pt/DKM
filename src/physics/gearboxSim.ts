@@ -8,14 +8,6 @@ export interface GearShiftParams {
   isEv?: boolean;
 }
 
-export interface RoadSpeedParams {
-  currentRpm: number;
-  gear: number;
-  maxGears: number;
-  finalDrive: number;
-  isEv?: boolean;
-}
-
 /**
  * Resolves the effective number of forward gears for ICE/Hybrid transmissions.
  */
@@ -34,6 +26,7 @@ export function getEvMaxGears(gearboxType: string, gearboxSpeeds: string | numbe
 
 /**
  * Returns the mechanical ratio for a given engaged gear (0 = Neutral).
+ * Uses a progressive wide-ratio curve so lower shifts (1->2, 2->3) have a larger, more realistic gap.
  */
 export function getGearRatio(gear: number, maxGears: number, isEv = false): number {
   if (gear <= 0) return 0;
@@ -41,12 +34,15 @@ export function getGearRatio(gear: number, maxGears: number, isEv = false): numb
   const g = Math.max(1, Math.min(clampedMax, Math.round(gear)));
   if (clampedMax === 1) return 1.0;
   if (isEv && clampedMax === 2) {
-    return g === 1 ? 1.85 : 1.0;
+    return g === 1 ? 2.15 : 1.0;
   }
-  const firstRatio = clampedMax >= 8 ? 3.85 : clampedMax >= 6 ? 3.4 : 3.05;
-  const topRatio = clampedMax >= 8 ? 0.66 : clampedMax >= 6 ? 0.74 : 0.84;
+  const firstRatio =
+    clampedMax >= 8 ? 4.55 : clampedMax >= 7 ? 4.15 : clampedMax >= 6 ? 3.9 : clampedMax >= 5 ? 3.65 : 3.4;
+  const topRatio =
+    clampedMax >= 8 ? 0.54 : clampedMax >= 7 ? 0.58 : clampedMax >= 6 ? 0.62 : clampedMax >= 5 ? 0.68 : 0.74;
   const frac = (g - 1) / (clampedMax - 1);
-  return firstRatio * Math.pow(topRatio / firstRatio, frac);
+  const progressive = Math.pow(frac, 0.75);
+  return firstRatio * Math.pow(topRatio / firstRatio, progressive);
 }
 
 /**
@@ -58,7 +54,7 @@ export function computeGearShiftRpm(p: GearShiftParams): number {
   if (nextGear <= 0) return currentRpm;
   if (prevGear <= 0) {
     if (currentRpm > idleRpm + 300) {
-      return Math.max(idleRpm, currentRpm * 0.72);
+      return Math.max(idleRpm, currentRpm * 0.65);
     }
     return currentRpm;
   }
@@ -74,24 +70,14 @@ export function computeGearShiftRpm(p: GearShiftParams): number {
  * Returns an inertia/load multiplier for acceleration and deceleration per gear.
  */
 export function getGearLoadMultiplier(gear: number, maxGears: number, isEv = false): number {
-  if (gear <= 0) return 0.58;
+  if (gear <= 0) return 0.48;
   const clampedMax = Math.max(1, Math.round(maxGears));
   if (clampedMax === 1) return 1.0;
-  const frac = (Math.max(1, Math.min(clampedMax, gear)) - 1) / (clampedMax - 1);
-  return (isEv ? 0.88 : 0.86) + frac * (isEv ? 0.45 : 0.96);
-}
-
-/**
- * Computes simulated vehicle road speed in km/h for the engaged gear and RPM.
- */
-export function computeRoadSpeedKmh(p: RoadSpeedParams): number {
-  const { currentRpm, gear, maxGears, finalDrive, isEv = false } = p;
-  if (gear <= 0 || currentRpm < 15) return 0;
-  const gRatio = getGearRatio(gear, maxGears, isEv);
-  if (gRatio <= 0) return 0;
-  const fd = Math.max(1.2, Number(finalDrive) || (isEv ? 9.73 : 3.73));
-  const scale = isEv ? 0.155 : 0.105;
-  return Math.max(0, (currentRpm / (gRatio * fd)) * scale);
+  const firstRatio = getGearRatio(1, clampedMax, isEv);
+  const curRatio = getGearRatio(gear, clampedMax, isEv);
+  if (firstRatio <= 0 || curRatio <= 0) return 1.0;
+  const baseLoad = isEv ? 0.72 : 0.62;
+  return baseLoad * Math.pow(firstRatio / curRatio, 0.92);
 }
 
 /**
@@ -102,7 +88,7 @@ export function getOutputDriveScale(gear: number, maxGears: number, isEv = false
   const gRatio = getGearRatio(gear, maxGears, isEv);
   if (gRatio <= 0) return 0.06;
   const base = isEv ? 1.0 / gRatio : 0.82 / gRatio;
-  return Math.max(0.18, Math.min(2.2, base));
+  return Math.max(0.18, Math.min(2.4, base));
 }
 
 /**

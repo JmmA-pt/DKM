@@ -676,13 +676,6 @@ body.fine-tuner-page-open .config-bar-inferior {
     color: #ffffff !important;
 }
 
-.gear-speed-sub {
-    font-family: var(--font-mono);
-    font-size: 0.60rem;
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-
 .btn-3d-ctrl {
     background: var(--bg-surface);
     color: var(--text-primary);

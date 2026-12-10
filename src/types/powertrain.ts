@@ -136,7 +136,6 @@ export interface IceEngineSim {
   slowMo: number;
   currentGear: number;
   maxGears: number;
-  roadSpeedKmh: number;
   shiftFlashUntil: number;
   unitMode: UnitMode;
   dynoPoints: DynoPoint[];
@@ -164,7 +163,6 @@ export interface EvEngineSim {
   slowMo: number;
   currentGear: number;
   maxGears: number;
-  roadSpeedKmh: number;
   shiftFlashUntil: number;
   unitMode: UnitMode;
   dynoPoints: DynoPoint[];
