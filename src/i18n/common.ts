@@ -16,6 +16,10 @@ export const LAUNCHER_I18N = {
         evTitle: '100% Elétrico',
         evDesc: 'Força invisível: no silêncio mais absoluto, desperta uma energia incrível que te empurra para a frente sem deixar rasto.',
         evCta: 'Abrir 100% Elétrico →',
+        trackBadge: 'SIMULADOR DE PISTA',
+        trackTitle: 'Track Sim',
+        trackDesc: 'Testa motores guardados em 6 circuitos',
+        trackCta: 'Abrir Pista →',
         bp01: '01 · TAMPA DE VÁLVULAS',
         bp02: '02 · ÁRVORES DE CAMES DOHC',
         bp03: '03 · DISTRIBUIÇÃO',
@@ -36,6 +40,10 @@ export const LAUNCHER_I18N = {
         settingsLbl: 'Definições',
         settingsTitle: 'Abrir definições',
         settingsHeading: 'DEFINIÇÕES',
+        settingsSubtitle: 'PREFERÊNCIAS DO ESTÚDIO & SIMULAÇÃO',
+        settingsCatGeneral: 'ÁUDIO & INTERFACE',
+        settingsCatGraphics: 'ESTÚDIO 3D & RENDERIZAÇÃO',
+        settingsCatExtras: 'GUIA & SEGREDOS',
         settingsClose: 'Fechar',
         settingsLangLbl: 'Idioma',
         settingsLangDesc: 'Alterar entre Português e Inglês',
@@ -63,7 +71,8 @@ export const LAUNCHER_I18N = {
         settingsEggsAllDone: '🏆 Todos os secrets descobertos! Clica em qualquer motor para o carregar.',
         launchStatusIce: 'IGNIÇÃO · COMBUSTÃO INTERNA',
         launchStatusHybrid: 'SINCRONIZAÇÃO · SISTEMA HÍBRIDO',
-        launchStatusElectric: 'ALTA TENSÃO · TRAÇÃO ELÉTRICA'
+        launchStatusElectric: 'ALTA TENSÃO · TRAÇÃO ELÉTRICA',
+        launchStatusTrack: 'TELEMETRIA · MOTORES GUARDADOS'
     },
     en: {
         langBtn: 'EN → PT',
@@ -82,6 +91,10 @@ export const LAUNCHER_I18N = {
         evTitle: '100% Electric',
         evDesc: 'Invisible force: in absolute silence, incredible energy awakens to push you forward without leaving a trace.',
         evCta: 'Open 100% Electric →',
+        trackBadge: 'TRACK SIMULATOR',
+        trackTitle: 'Track Sim',
+        trackDesc: 'Test saved engines on 6 circuits',
+        trackCta: 'Open Track →',
         bp01: '01 · VALVE COVER',
         bp02: '02 · DOHC CAMSHAFTS',
         bp03: '03 · TIMING DRIVE',
@@ -102,6 +115,10 @@ export const LAUNCHER_I18N = {
         settingsLbl: 'Settings',
         settingsTitle: 'Open settings',
         settingsHeading: 'SETTINGS',
+        settingsSubtitle: 'STUDIO & SIMULATION PREFERENCES',
+        settingsCatGeneral: 'AUDIO & INTERFACE',
+        settingsCatGraphics: '3D STUDIO & RENDERING',
+        settingsCatExtras: 'GUIDE & SECRETS',
         settingsClose: 'Close',
         settingsLangLbl: 'Language',
         settingsLangDesc: 'Switch between Portuguese and English',
@@ -129,7 +146,8 @@ export const LAUNCHER_I18N = {
         settingsEggsAllDone: '🏆 All secrets discovered! Click any engine below to load it.',
         launchStatusIce: 'IGNITION · INTERNAL COMBUSTION',
         launchStatusHybrid: 'POWER-SPLIT SYNC · HYBRID',
-        launchStatusElectric: 'HIGH VOLTAGE · ELECTRIC DRIVE'
+        launchStatusElectric: 'HIGH VOLTAGE · ELECTRIC DRIVE',
+        launchStatusTrack: 'TELEMETRY · SAVED ENGINES'
     }
 };
 

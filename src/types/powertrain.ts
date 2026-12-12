@@ -1,6 +1,6 @@
 export type AppLang = 'pt' | 'en';
 
-export type PowertrainMode = 'launcher' | 'ice' | 'hybrid' | 'electric';
+export type PowertrainMode = 'launcher' | 'ice' | 'hybrid' | 'electric' | 'track';
 
 export type EngineMode = 'ice' | 'hybrid' | 'electric';
 

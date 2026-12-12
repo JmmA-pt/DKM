@@ -11,12 +11,14 @@ import { createFineTunerPanel, type FineTunerController } from './ui/fineTunerPa
 import { createGarageModal, type GarageModalController } from './ui/garageModal';
 import { createIceController, type IceController } from './ui/iceController';
 import { createLauncherController, type LauncherController } from './ui/launcher';
+import { createTrackModeController, type TrackModeController } from './ui/trackModeController';
 
 let iceCtrl!: IceController;
 let evCtrl!: EvController;
 let garageCtrl!: GarageModalController;
 let launcherCtrl!: LauncherController;
 let fineTunerCtrl!: FineTunerController;
+let trackCtrl!: TrackModeController;
 
 launcherCtrl = createLauncherController({
   onEnterIce: (isHybrid, lang) => {
@@ -27,13 +29,19 @@ launcherCtrl = createLauncherController({
     evCtrl.activate(lang);
     fineTunerCtrl?.onModeVisibilityChange();
   },
+  onEnterTrack: (lang) => {
+    trackCtrl.activate(lang);
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
   onDeactivateAll: () => {
     iceCtrl.deactivate();
     evCtrl.deactivate();
+    trackCtrl.deactivate();
   },
   onLangChanged: (lang) => {
     iceCtrl.setLang(lang);
     evCtrl.setLang(lang);
+    trackCtrl.setLang(lang);
     garageCtrl.syncLang();
     fineTunerCtrl?.syncLang(lang);
   },
@@ -78,6 +86,12 @@ evCtrl = createEvController(
   () => garageCtrl.open('browse'),
   () => fineTunerCtrl?.refresh()
 );
+trackCtrl = createTrackModeController({
+  onShowLauncher: () => {
+    launcherCtrl.showLauncher();
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
+});
 
 fineTunerCtrl = createFineTunerPanel({
   getContext: () => {
@@ -164,26 +178,35 @@ garageCtrl = createGarageModal({
     }
   },
   closeSettings: () => launcherCtrl.setSettingsOpen(false),
+  onListChanged: () => {
+    if (appState.activePowertrainMode === 'track') {
+      void trackCtrl.refreshSavedEngines();
+    }
+  },
 });
 
 appState.onStudioBgChange(() => {
   iceCtrl.refreshStudioBg();
   evCtrl.refreshStudioBg();
+  trackCtrl.refreshStudioBg();
 });
 
 appState.onGarageRgbChange(() => {
   iceCtrl.refreshStudioBg();
   evCtrl.refreshStudioBg();
+  trackCtrl.refreshStudioBg();
 });
 
 appState.onPerfChange(() => {
   iceCtrl.refreshPerfMode();
   evCtrl.refreshPerfMode();
+  trackCtrl.refreshPerfMode();
 });
 
 appState.onCadRealismChange(() => {
   iceCtrl.refreshPerfMode();
   evCtrl.refreshPerfMode();
+  trackCtrl.refreshPerfMode();
 });
 
 appState.onFineTunerChange(() => {

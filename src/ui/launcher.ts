@@ -10,9 +10,12 @@ import { appState } from '../state/appState';
 import type { AppLang, EngineMode } from '../types/powertrain';
 import { createGuideModal } from './guideModal';
 
+export type LaunchableMode = EngineMode | 'track';
+
 export interface LauncherHooks {
   onEnterIce: (isHybrid: boolean, lang: AppLang) => void;
   onEnterEv: (lang: AppLang) => void;
+  onEnterTrack: (lang: AppLang) => void;
   onDeactivateAll: () => void;
   onLangChanged: (lang: AppLang) => void;
   onFineTunerActivated?: () => void;
@@ -21,7 +24,7 @@ export interface LauncherHooks {
 
 export interface LauncherController {
   showLauncher(): void;
-  enterPowertrainMode(mode: EngineMode): void;
+  enterPowertrainMode(mode: LaunchableMode): void;
   setAppLang(lang: AppLang): void;
   setSettingsOpen(isOpen: boolean): void;
 }
@@ -30,13 +33,15 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const screenLauncher = document.getElementById('launcher-screen') as HTMLElement | null;
   const shellIce = document.getElementById('app-ice') as HTMLElement | null;
   const shellEv = document.getElementById('app-ev') as HTMLElement | null;
+  const shellTrack = document.getElementById('app-track') as HTMLElement | null;
   const btnIce = document.getElementById('btn-launch-ice');
   const btnHybrid = document.getElementById('btn-launch-hybrid');
   const btnElectric = document.getElementById('btn-launch-electric');
+  const btnTrack = document.getElementById('btn-launch-track');
   const launchOverlay = document.getElementById('launch-transition-overlay') as HTMLElement | null;
   const launchOverlayTitle = document.getElementById('launch-overlay-title');
   const launchOverlayStatus = document.getElementById('launch-overlay-status');
-  const launcherCards = [btnIce, btnHybrid, btnElectric].filter(
+  const launcherCards = [btnIce, btnHybrid, btnElectric, btnTrack].filter(
     (el): el is HTMLElement => el !== null
   );
 
@@ -44,6 +49,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const btnLauncherSettings = document.getElementById('btn-launcher-settings');
   const btnIceSettings = document.getElementById('btn-ice-settings');
   const btnEvSettings = document.getElementById('ev-btn-settings');
+  const btnTrackSettings = document.getElementById('track-btn-settings');
   const btnSettingsClose = document.getElementById('btn-settings-close');
   const btnSettingsLang = document.getElementById('settings-btn-lang-toggle');
   const btnSettingsSound = document.getElementById('settings-btn-sound-toggle');
@@ -58,7 +64,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const settingsCadWarning = document.getElementById('settings-cad-warning') as HTMLElement | null;
   const btnSettingsCadConfirm = document.getElementById('settings-cad-confirm');
   const btnSettingsCadCancel = document.getElementById('settings-cad-cancel');
-  const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings];
+  const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings, btnTrackSettings];
   const guideModal = createGuideModal({ closeSettings: () => setSettingsOpen(false) });
 
   let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -162,6 +168,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('launcher-ev-title', t.evTitle);
     setTxt('launcher-ev-desc', t.evDesc);
     setTxt('launcher-ev-cta', t.evCta);
+    setTxt('launcher-track-badge', t.trackBadge);
+    setTxt('launcher-track-title', t.trackTitle);
+    setTxt('launcher-track-desc', t.trackDesc);
+    setTxt('launcher-track-cta', t.trackCta);
     setTxt('bp-lbl-01', t.bp01);
     setTxt('bp-lbl-02', t.bp02);
     setTxt('bp-lbl-03', t.bp03);
@@ -182,7 +192,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('launcher-settings-lbl', t.settingsLbl);
     setTxt('ice-settings-lbl', t.settingsLbl);
     setTxt('ev-settings-lbl', t.settingsLbl);
+    setTxt('track-settings-lbl', t.settingsLbl);
     setTxt('settings-modal-title', t.settingsHeading);
+    setTxt('settings-modal-subtitle', t.settingsSubtitle);
+    setTxt('settings-cat-general', t.settingsCatGeneral);
+    setTxt('settings-cat-graphics', t.settingsCatGraphics);
+    setTxt('settings-cat-extras', t.settingsCatExtras);
     setTxt('settings-lang-lbl', t.settingsLangLbl);
     setTxt('settings-lang-desc', t.settingsLangDesc);
     setTxt('settings-sound-lbl', t.settingsSoundLbl);
@@ -254,26 +269,33 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     }
   }
 
-  function enterPowertrainMode(mode: EngineMode) {
-    if (!['ice', 'hybrid', 'electric'].includes(mode)) return;
+  function enterPowertrainMode(mode: LaunchableMode) {
+    if (!['ice', 'hybrid', 'electric', 'track'].includes(mode)) return;
     setSettingsOpen(false);
     engineAudio.silence();
     hooks.onDeactivateAll();
     appState.activePowertrainMode = mode;
     if (screenLauncher) screenLauncher.hidden = true;
-    if (mode === 'electric') {
+    if (mode === 'track') {
       if (shellIce) shellIce.hidden = true;
+      if (shellEv) shellEv.hidden = true;
+      if (shellTrack) shellTrack.hidden = false;
+      hooks.onEnterTrack(appState.appLang);
+    } else if (mode === 'electric') {
+      if (shellIce) shellIce.hidden = true;
+      if (shellTrack) shellTrack.hidden = true;
       if (shellEv) shellEv.hidden = false;
       hooks.onEnterEv(appState.appLang);
     } else {
       if (shellEv) shellEv.hidden = true;
+      if (shellTrack) shellTrack.hidden = true;
       if (shellIce) shellIce.hidden = false;
       hooks.onEnterIce(mode === 'hybrid', appState.appLang);
     }
   }
 
-  function launchWithAnimation(mode: EngineMode, selectedCard: HTMLElement | null) {
-    if (!['ice', 'hybrid', 'electric'].includes(mode) || isLaunchingMode) return;
+  function launchWithAnimation(mode: LaunchableMode, selectedCard: HTMLElement | null) {
+    if (!['ice', 'hybrid', 'electric', 'track'].includes(mode) || isLaunchingMode) return;
     isLaunchingMode = true;
     setSettingsOpen(false);
 
@@ -282,6 +304,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       ice: { title: t.iceTitle, status: t.launchStatusIce },
       hybrid: { title: t.hybTitle, status: t.launchStatusHybrid },
       electric: { title: t.evTitle, status: t.launchStatusElectric },
+      track: { title: t.trackTitle, status: t.launchStatusTrack },
     }[mode];
 
     screenLauncher?.classList.add('is-launching');
@@ -316,7 +339,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       launchTransitionTimer = null;
       enterPowertrainMode(mode);
       resetLauncherTransition();
-      const activeShell = mode === 'electric' ? shellEv : shellIce;
+      const activeShell =
+        mode === 'track' ? shellTrack : mode === 'electric' ? shellEv : shellIce;
       if (activeShell) {
         if (shellEnterTimer) clearTimeout(shellEnterTimer);
         activeShell.classList.remove('is-entering');
@@ -344,6 +368,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       shellEv.classList.remove('is-entering');
       shellEv.hidden = true;
     }
+    if (shellTrack) {
+      shellTrack.classList.remove('is-entering');
+      shellTrack.hidden = true;
+    }
     if (screenLauncher) screenLauncher.hidden = false;
   }
 
@@ -358,6 +386,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   btnElectric?.addEventListener('click', () => {
     appState.setFineTunerEnabled(false);
     launchWithAnimation('electric', btnElectric);
+  });
+  btnTrack?.addEventListener('click', () => {
+    appState.setFineTunerEnabled(false);
+    launchWithAnimation('track', btnTrack);
   });
 
   btnSettingsLang?.addEventListener('click', () => {

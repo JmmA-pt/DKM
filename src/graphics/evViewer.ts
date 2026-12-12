@@ -43,6 +43,8 @@ export interface EvViewerSimHooks {
   getSlowMo: () => number;
   getOutputDriveScale?: () => number;
   onTick: (dt: number, now: number) => void;
+  stageId?: string;
+  dashboardMainId?: string;
 }
 
 export class EvMotor3DViewer extends BaseMotor3DViewer {
@@ -84,7 +86,11 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
   private readonly hooks: EvViewerSimHooks;
 
   constructor(canvas: HTMLCanvasElement, hooks: EvViewerSimHooks) {
-    super(canvas, 'ev-motor-bg-stage', 'ev-dashboard-main');
+    super(
+      canvas,
+      hooks.stageId || 'ev-motor-bg-stage',
+      hooks.dashboardMainId || 'ev-dashboard-main'
+    );
     this.hooks = hooks;
     this.baseDist = 5.4;
     this.defaultCam.yaw = -0.58;

@@ -278,8 +278,16 @@ body.fine-tuner-page-open .dashboard-container.dyno-compact {
     grid-template-columns: minmax(0, 1fr) clamp(296px, 23vw, 356px);
 }
 
+#track-dashboard-main.dyno-compact {
+    grid-template-columns: minmax(0, 1fr) clamp(310px, 25vw, 385px);
+}
+
 body.fine-tuner-page-open .config-bar-inferior {
     border-top-color: #f59e0b;
+}
+
+.track-config-bar {
+    border-top-color: #10b981;
 }
 
 .engine-foreground-col {
@@ -1105,8 +1113,98 @@ select.input-cyber option {
     display: none;
 }
 
+.dashboard-container.dyno-compact .track-live-readout {
+    display: inline-block;
+    font-size: 0.61rem;
+    color: #bae6fd;
+}
+
 .dashboard-container.dyno-compact .dyno-canvas-wrap {
     height: 132px;
+}
+
+.dashboard-container.dyno-compact .track-canvas-wrap {
+    height: 182px;
+}
+
+.widget-track-sim {
+    border-top: 3px solid #10b981;
+    border-color: rgba(16, 185, 129, 0.34);
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.widget-track-sim .widget-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+.widget-track-sim .dyno-header-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+.widget-track-sim .ficha-titulo::before {
+    background: #10b981;
+}
+
+.track-timer-badge {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.12);
+    color: #a7f3d0;
+}
+
+.track-notice-pill {
+    font-family: var(--font-mono);
+    font-size: 0.63rem;
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+.track-notice-pill[hidden] {
+    display: none;
+}
+
+.track-controls-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.45fr) minmax(190px, 1.1fr) auto;
+    gap: 8px;
+    align-items: end;
+    width: 100%;
+}
+
+.track-sim-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.track-btn-run {
+    border-color: rgba(16, 185, 129, 0.55);
+    background: rgba(16, 185, 129, 0.16);
+    color: #d1fae5;
+    white-space: nowrap;
+}
+
+.track-btn-run.ativo {
+    border-color: rgba(245, 158, 11, 0.72);
+    background: rgba(245, 158, 11, 0.18);
+    color: #fef3c7;
+}
+
+.ft-metric-card.is-lap-done {
+    border-color: rgba(52, 211, 153, 0.65);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(12, 18, 28, 0.85) 100%);
+    box-shadow: 0 0 18px -6px rgba(16, 185, 129, 0.45);
+}
+
+.ft-metric-card.is-lap-done .ft-m-val {
+    color: #a7f3d0;
 }
 
 .damper-weight-row {
@@ -1399,6 +1497,9 @@ select.input-cyber option {
     .summary-stats-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+    .track-controls-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 1020px) {
@@ -1459,5 +1560,14 @@ select.input-cyber option {
     }
     .dashboard-container.dyno-compact .dyno-canvas-wrap {
         height: 118px;
+    }
+    .dashboard-container.dyno-compact .track-canvas-wrap {
+        height: 155px;
+    }
+    .track-controls-row {
+        grid-template-columns: 1fr;
+    }
+    .track-sim-actions {
+        flex-wrap: wrap;
     }
 }

@@ -71,6 +71,10 @@ body {
     user-select: none;
 }
 
+.motor-3d-canvas[hidden] {
+    display: none !important;
+}
+
 .motor-3d-canvas:active {
     cursor: grabbing;
 }

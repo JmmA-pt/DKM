@@ -8,6 +8,7 @@ export interface GarageModalHooks {
   captureSnapshot: () => EngineSnapshot | null;
   onLoadEngine: (eng: SavedEngine) => void;
   closeSettings: () => void;
+  onListChanged?: () => void;
 }
 
 export interface GarageModalController {
@@ -233,6 +234,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
     engines = await garageRepository.list();
     renderList();
     syncSaveCard();
+    hooks.onListChanged?.();
   }
 
   function setOpen(isOpen: boolean, focusSave = false) {

@@ -604,6 +604,40 @@
             </div>
         </div>
 
+        <button type="button" class="launcher-card launcher-card-track launcher-track-corner" id="btn-launch-track">
+            <div class="launcher-popout-layer" aria-hidden="true">
+                <span class="launch-shockwave"></span>
+                <span class="pop-sym pop-tl">
+                    <svg class="pop-svg pop-anim-float" width="44" height="44" viewBox="0 0 48 48" fill="none">
+                        <path d="M12 8v32" stroke="#cbd5e1" stroke-width="2.6" stroke-linecap="round"/>
+                        <path d="M14 9h22l-4 7 4 7H14z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5" stroke-linejoin="round"/>
+                        <rect x="15" y="10" width="5" height="6" fill="#064e3b"/>
+                        <rect x="25" y="10" width="5" height="6" fill="#064e3b"/>
+                        <rect x="20" y="16" width="5" height="6" fill="#064e3b"/>
+                    </svg>
+                </span>
+                <span class="pop-sym pop-tr">
+                    <svg class="pop-svg pop-anim-float" width="46" height="46" viewBox="0 0 48 48" fill="none">
+                        <path d="M8 32c3-14 14-20 28-14 6 2 6 12-4 14-10 2-12 8-24 0z" stroke="#34d399" stroke-width="2.5" fill="rgba(16,185,129,0.14)"/>
+                        <circle cx="34" cy="18" r="3.5" fill="#fde047" stroke="#ffffff" stroke-width="1.2"/>
+                    </svg>
+                </span>
+            </div>
+            <div>
+                <div class="launcher-card-head">
+                    <span class="launcher-card-badge" id="launcher-track-badge">SIMULADOR DE PISTA</span>
+                    <span class="launcher-card-icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                    </span>
+                </div>
+                <h2 class="launcher-card-title" id="launcher-track-title">Track Sim</h2>
+                <p class="launcher-card-desc" id="launcher-track-desc">Testa motores guardados em 6 circuitos</p>
+            </div>
+            <span class="launcher-card-cta">
+                <span id="launcher-track-cta">Abrir Pista →</span>
+            </span>
+        </button>
+
         <div id="launch-transition-overlay" class="launch-transition-overlay" hidden aria-hidden="true">
             <div class="launch-overlay-stage">
                 <div class="launch-emblem-wrap">
@@ -734,6 +768,14 @@
                         </svg>
                     </div>
 
+                    <!-- TRACK: Traçado de Circuito & Pulso de Telemetria -->
+                    <div class="launch-fx-layer launch-fx-track" aria-hidden="true">
+                        <svg class="track-launch-svg" viewBox="0 0 260 200" fill="none">
+                            <path class="track-launch-loop" d="M46 138 C32 95, 58 46, 112 42 C156 38, 174 74, 214 68 C240 64, 242 108, 212 128 C178 150, 128 118, 92 146 C68 164, 54 156, 46 138 Z" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle class="track-launch-car" cx="112" cy="42" r="5.5" fill="#fde047" stroke="#ffffff" stroke-width="1.5"/>
+                        </svg>
+                    </div>
+
                     <span class="launch-ring launch-ring-outer"></span>
                     <span class="launch-ring launch-ring-inner"></span>
                     <span class="launch-emblem-core">
@@ -747,6 +789,13 @@
                         </svg>
                         <svg class="launch-mode-svg" data-icon="electric" width="36" height="36" viewBox="0 0 64 64" fill="none">
                             <path d="M36 5L14 34h15l-4 25 25-31H34z" fill="url(#sym-ev-bolt)" stroke="#bae6fd" stroke-width="1.8" stroke-linejoin="round"/>
+                        </svg>
+                        <svg class="launch-mode-svg" data-icon="track" width="36" height="36" viewBox="0 0 64 64" fill="none">
+                            <path d="M16 14v36" stroke="#e2e8f0" stroke-width="3.4" stroke-linecap="round"/>
+                            <path d="M19 15h28l-5 9 5 9H19z" fill="#10b981" stroke="#a7f3d0" stroke-width="2" stroke-linejoin="round"/>
+                            <rect x="21" y="17" width="6" height="7" fill="#064e3b"/>
+                            <rect x="33" y="17" width="6" height="7" fill="#064e3b"/>
+                            <rect x="27" y="24" width="6" height="7" fill="#064e3b"/>
                         </svg>
                     </span>
                 </div>
@@ -1824,43 +1873,74 @@
     </div>
     </div>
 
-    <!-- Painel de Definições (vazio por enquanto) -->
+    <!-- Painel de Definições -->
     <div id="settings-backdrop" class="settings-backdrop" hidden>
         <div id="settings-modal" class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
             <div class="settings-modal-header">
-                <span class="ficha-titulo" id="settings-modal-title">DEFINIÇÕES</span>
-                <button type="button" class="btn-popover-close" id="btn-settings-close" aria-label="Fechar" title="Fechar">×</button>
+                <div class="settings-title-group">
+                    <span class="settings-header-icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </span>
+                    <div class="settings-title-stack">
+                        <span class="ficha-titulo" id="settings-modal-title">DEFINIÇÕES</span>
+                        <small class="settings-modal-subtitle" id="settings-modal-subtitle">PREFERÊNCIAS DO ESTÚDIO &amp; SIMULAÇÃO</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-popover-close settings-close-btn" id="btn-settings-close" aria-label="Fechar" title="Fechar">×</button>
             </div>
             <div class="settings-modal-body" id="settings-modal-body">
+                <div class="settings-section-label" id="settings-cat-general">ÁUDIO &amp; INTERFACE</div>
                 <div class="settings-row" id="settings-lang-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-lang-lbl">Idioma</span>
-                        <small class="settings-row-desc" id="settings-lang-desc">Alterar entre Português e Inglês</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-lang-lbl">Idioma</span>
+                            <small class="settings-row-desc" id="settings-lang-desc">Alterar entre Português e Inglês</small>
+                        </div>
                     </div>
                     <button type="button" class="btn-3d-ctrl btn-lang-toggle" id="settings-btn-lang-toggle" aria-pressed="false" title="Mudar idioma (Português / English)">PT → EN</button>
                 </div>
                 <div class="settings-row" id="settings-sound-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-sound-lbl">Som do Motor</span>
-                        <small class="settings-row-desc" id="settings-sound-desc">Síntese áudio Web Audio por tipo de motor</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-sound-lbl">Som do Motor</span>
+                            <small class="settings-row-desc" id="settings-sound-desc">Síntese áudio Web Audio por tipo de motor</small>
+                        </div>
                     </div>
                     <div class="settings-sound-controls">
                         <input type="range" id="settings-sound-range" min="0" max="100" step="5" value="60" aria-label="Volume do som do motor">
                         <span class="settings-sound-val" id="settings-sound-val">60%</span>
-                        <button type="button" class="btn-3d-ctrl" id="settings-btn-sound-toggle" aria-pressed="true">Ativo</button>
+                        <button type="button" class="btn-3d-ctrl settings-toggle-pill" id="settings-btn-sound-toggle" aria-pressed="true">Ativo</button>
                     </div>
                 </div>
+
+                <div class="settings-section-label" id="settings-cat-graphics">ESTÚDIO 3D &amp; RENDERIZAÇÃO</div>
                 <div class="settings-row" id="settings-bg-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-bg-lbl">Ambiente 3D</span>
-                        <small class="settings-row-desc" id="settings-bg-desc">Sala fechada, piso preto, porta de garagem, vigas e objetos</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-bg-lbl">Ambiente 3D</span>
+                            <small class="settings-row-desc" id="settings-bg-desc">Sala fechada, piso preto, porta de garagem, vigas e objetos</small>
+                        </div>
                     </div>
-                    <button type="button" class="btn-3d-ctrl" id="settings-btn-bg-toggle" aria-pressed="false">Desativado</button>
+                    <button type="button" class="btn-3d-ctrl settings-toggle-pill" id="settings-btn-bg-toggle" aria-pressed="false">Desativado</button>
                 </div>
                 <div class="settings-row" id="settings-garage-rgb-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-garage-rgb-lbl">Cor da Garagem (RGB)</span>
-                        <small class="settings-row-desc" id="settings-garage-rgb-desc">Personaliza a cor RGB das paredes e iluminação da garagem 3D</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-garage-rgb-lbl">Cor da Garagem (RGB)</span>
+                            <small class="settings-row-desc" id="settings-garage-rgb-desc">Personaliza a cor RGB das paredes e iluminação da garagem 3D</small>
+                        </div>
                     </div>
                     <div class="settings-sound-controls">
                         <input type="color" id="settings-input-garage-rgb" class="settings-color-input" value="#1e293b" aria-label="Cor RGB da garagem">
@@ -1868,18 +1948,28 @@
                     </div>
                 </div>
                 <div class="settings-row" id="settings-perf-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-perf-lbl">Modo Leve</span>
-                        <small class="settings-row-desc" id="settings-perf-desc">Simplifica modelos 3D, blurs e resolução mantendo 40–60 FPS</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-perf-lbl">Modo Leve</span>
+                            <small class="settings-row-desc" id="settings-perf-desc">Simplifica modelos 3D, blurs e resolução mantendo 40–60 FPS</small>
+                        </div>
                     </div>
-                    <button type="button" class="btn-3d-ctrl" id="settings-btn-perf-toggle" aria-pressed="false">Desativado</button>
+                    <button type="button" class="btn-3d-ctrl settings-toggle-pill" id="settings-btn-perf-toggle" aria-pressed="false">Desativado</button>
                 </div>
                 <div class="settings-row settings-row-highlight" id="settings-cad-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-cad-lbl">Realismo CAD</span>
-                        <small class="settings-row-desc" id="settings-cad-desc">Materiais PBR de precisão, reflexos de estúdio e detalhe máximo no motor e garagem</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon settings-row-icon-amber" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-cad-lbl">Realismo CAD</span>
+                            <small class="settings-row-desc" id="settings-cad-desc">Materiais PBR de precisão, reflexos de estúdio e detalhe máximo no motor e garagem</small>
+                        </div>
                     </div>
-                    <button type="button" class="btn-3d-ctrl" id="settings-btn-cad-toggle" aria-pressed="false">Desativado</button>
+                    <button type="button" class="btn-3d-ctrl settings-toggle-pill" id="settings-btn-cad-toggle" aria-pressed="false">Desativado</button>
                 </div>
                 <div class="settings-cad-warning" id="settings-cad-warning" hidden>
                     <small class="settings-cad-warn-text" id="settings-cad-warn-text">Aviso: ativar o Realismo CAD aumenta a carga gráfica e pode tornar o website mais lento em alguns dispositivos.</small>
@@ -1888,12 +1978,19 @@
                         <button type="button" class="btn-3d-ctrl ativo" id="settings-cad-confirm">Ativar mesmo assim</button>
                     </div>
                 </div>
+
+                <div class="settings-section-label" id="settings-cat-extras">GUIA &amp; SEGREDOS</div>
                 <div class="settings-row" id="settings-guide-row">
-                    <div class="settings-row-info">
-                        <span class="settings-row-label" id="settings-guide-lbl">Guia do Simulador</span>
-                        <small class="settings-row-desc" id="settings-guide-desc">Explicação em 7 passos: motorizações, páginas, componentes e Fine Tuner</small>
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon settings-row-icon-teal" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-guide-lbl">Guia do Simulador</span>
+                            <small class="settings-row-desc" id="settings-guide-desc">Explicação em 7 passos: motorizações, páginas, componentes e Fine Tuner</small>
+                        </div>
                     </div>
-                    <button type="button" class="btn-3d-ctrl" id="settings-btn-guide">7 Passos</button>
+                    <button type="button" class="btn-3d-ctrl settings-guide-cta" id="settings-btn-guide">7 Passos</button>
                 </div>
                 <div class="settings-eggs-box" id="settings-eggs-row" hidden>
                     <div class="settings-eggs-header">
@@ -1951,7 +2048,7 @@
     </div>
 
     <!-- Fine Tuner Mode: Barra inferior (Página 5) + Extensão lateral direita (Assistente IA) -->
-    <div id="ft-bottom-content" class="ft-bottom-content">
+    <div id="ft-bottom-content" class="ft-bottom-content" hidden>
         <div class="ft-bottom-controls-row">
             <div class="ft-mode-group">
                 <div class="ft-mode-switcher" role="tablist" aria-label="Motorização Fine Tuner">
@@ -2055,6 +2152,154 @@
         </div>
     </aside>
 
+    <!-- Modo Simulador de Pista com Motores Guardados & Modelo 3D ao Vivo -->
+    <div id="app-track" class="app-mode-shell track-mode-shell" hidden>
+        <div id="track-motor-bg-stage" class="motor-bg-stage">
+            <canvas id="track-ice-3d-canvas" class="motor-3d-canvas" aria-label="Modelo 3D de combustão/híbrido na simulação de pista"></canvas>
+            <canvas id="track-ev-3d-canvas" class="motor-3d-canvas" hidden aria-label="Modelo 3D elétrico na simulação de pista"></canvas>
+        </div>
+
+        <div class="ui-layer">
+            <div class="topbar-row">
+                <div class="topbar-subsystems-wrap">
+                    <nav class="dashboard-topbar topbar-subsystems" aria-label="Navegação do Simulador de Pista">
+                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="track-btn-back-launcher">← Início</button>
+                        <span class="widget-badge db-mode-ice" id="track-engine-mode-pill">ICE · Motor</span>
+                    </nav>
+                </div>
+
+                <header class="dashboard-topbar">
+                    <div class="topbar-right">
+                        <button type="button" class="btn-3d-ctrl ativo" id="track-btn-3d-cutaway" aria-pressed="true">Vista Corte</button>
+                        <button type="button" class="btn-3d-ctrl" id="track-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>
+                        <button type="button" class="btn-3d-ctrl" id="track-btn-3d-reset">Repor Vista</button>
+                        <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="track-btn-settings" aria-haspopup="dialog" aria-expanded="false">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            <span id="track-settings-lbl">Definições</span>
+                        </button>
+                    </div>
+                </header>
+            </div>
+
+            <main class="dashboard-container dyno-compact" id="track-dashboard-main">
+                <div class="engine-foreground-col">
+                    <div class="engine-viewport-space"></div>
+
+                    <div class="cyl-phase-hud" id="track-cyl-phase-hud" aria-live="off">
+                        <div class="cyl-phase-header">
+                            <span class="cyl-phase-title" id="track-lbl-cyl-phase-title">CICLO DOS CILINDROS (AO VIVO)</span>
+                            <div class="cyl-phase-legend">
+                                <span class="cyl-leg-item"><i class="cyl-dot phase-int" aria-hidden="true"></i><span id="track-lbl-phase-int">Admissão</span></span>
+                                <span class="cyl-leg-item"><i class="cyl-dot phase-comp" aria-hidden="true"></i><span id="track-lbl-phase-comp">Compressão</span></span>
+                                <span class="cyl-leg-item"><i class="cyl-dot phase-exp" aria-hidden="true"></i><span id="track-lbl-phase-exp">Expansão</span></span>
+                                <span class="cyl-leg-item"><i class="cyl-dot phase-exh" aria-hidden="true"></i><span id="track-lbl-phase-exh">Exaustão</span></span>
+                            </div>
+                        </div>
+                        <div class="cyl-phase-pills" id="track-cyl-phase-pills"></div>
+                    </div>
+
+                    <div class="engine-action-dock" id="track-engine-dock">
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill" id="track-telemetry-rpm-pill">
+                                <span id="track-lbl-tel-rpm">ROTAÇÃO</span>
+                                <strong id="track-live-rpm-value">880 RPM</strong>
+                            </div>
+                            <div class="telemetry-pill telemetry-gear-pill">
+                                <span id="track-lbl-tel-gear">MUDANÇA</span>
+                                <strong class="gear-badge" id="track-live-gear-value">1ª / 6</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="track-lbl-tel-throttle">ACELERADOR</span>
+                                <strong id="track-live-throttle-value">0%</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="track-lbl-tel-speed">VELOCIDADE</span>
+                                <strong id="track-live-speed-value">0 km/h</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panels-right-col" id="track-panels-right-col">
+                    <section class="widget-card widget-dyno widget-track-sim" id="widget-track-sim" aria-label="Telemetria de Pista">
+                        <div class="widget-header">
+                            <span class="ficha-titulo" id="track-screen-title">TELEMETRIA DE PISTA</span>
+                            <div class="dyno-header-actions">
+                                <span class="widget-badge" id="track-screen-badge">MONZA · 5.79 KM</span>
+                                <span class="widget-badge track-timer-badge" id="track-screen-timer">Est. 1:48.20</span>
+                            </div>
+                        </div>
+                        <div class="dyno-legend-row">
+                            <div class="dyno-legend">
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#22c55e;"></span><span id="track-leg-accel">Aceleração</span></span>
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#f59e0b;"></span><span id="track-leg-coast">Curva / Parcial</span></span>
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#ef4444;"></span><span id="track-leg-brake">Travagem</span></span>
+                            </div>
+                            <span class="dyno-readout track-live-readout" id="track-live-readout">0 km/h · 0 RPM</span>
+                        </div>
+                        <div class="dyno-canvas-wrap track-canvas-wrap">
+                            <canvas id="track-sim-canvas" class="dyno-canvas" aria-label="Mapa do circuito e posição do veículo em tempo real"></canvas>
+                        </div>
+                    </section>
+                </div>
+            </main>
+
+            <section class="widget-card widget-configs config-bar-inferior track-config-bar" id="track-widget-3">
+                <div class="widget-header config-bar-header">
+                    <span class="ficha-titulo" id="track-cfg-page-title">SIMULADOR DE PISTA · MOTORES GUARDADOS</span>
+                    <div class="config-header-right">
+                        <span class="track-notice-pill" id="trk-engine-notice" hidden></span>
+                        <span class="widget-badge badge-live" id="track-cfg-live-badge">MODELO 3D ATIVO</span>
+                    </div>
+                </div>
+                <div class="ft-bottom-content track-bottom-content">
+                    <div class="track-controls-row">
+                        <div class="campo-grupo">
+                            <label for="trk-select-engine" id="trk-lbl-engine">MOTOR GUARDADO</label>
+                            <select id="trk-select-engine" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="trk-select-circuit" id="trk-lbl-circuit">CIRCUITO</label>
+                            <select id="trk-select-circuit" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label id="trk-lbl-controls">SIMULAÇÃO DE VOLTA</label>
+                            <div class="track-sim-actions">
+                                <button type="button" class="btn-3d-ctrl track-btn-run" id="trk-btn-run">▶ Simular Volta</button>
+                                <button type="button" class="btn-3d-ctrl" id="trk-btn-speed" title="Velocidade da simulação">2×</button>
+                                <button type="button" class="btn-3d-ctrl" id="trk-btn-reset">↺ Reiniciar</button>
+                                <button type="button" class="btn-3d-ctrl" id="trk-btn-finish" title="Avançar até ao final da volta">⏭ Fim</button>
+                                <button type="button" class="btn-3d-ctrl ativo" id="trk-btn-sound">🔊 Som</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ft-bottom-metrics-row">
+                        <div class="ft-metric-card" id="trk-card-lap">
+                            <span class="ft-m-lbl" id="trk-lbl-card-lap">TEMPO DE VOLTA (SIM vs EST)</span>
+                            <strong class="ft-m-val" id="trk-val-lap">Est. 1:48.20</strong>
+                            <small class="ft-m-sub" id="trk-sub-lap">Pronto na grelha</small>
+                        </div>
+                        <div class="ft-metric-card">
+                            <span class="ft-m-lbl" id="trk-lbl-card-speed">VELOCIDADE &amp; SETORES</span>
+                            <strong class="ft-m-val" id="trk-val-speed">Máx 285 km/h · Méd 192 km/h</strong>
+                            <small class="ft-m-sub" id="trk-sub-speed">S1 ~36.0s · S2 ~37.2s · S3 ~35.0s</small>
+                        </div>
+                        <div class="ft-metric-card">
+                            <span class="ft-m-lbl" id="trk-lbl-card-dyn">MOTOR &amp; FORÇAS G</span>
+                            <strong class="ft-m-val" id="trk-val-dyn">210 kW/T · 294 kW</strong>
+                            <small class="ft-m-sub" id="trk-sub-dyn">420 Nm · 8200 RPM</small>
+                        </div>
+                        <div class="ft-metric-card">
+                            <span class="ft-m-lbl" id="trk-lbl-card-energy">CONSUMO &amp; STINT</span>
+                            <strong class="ft-m-val" id="trk-val-energy">~2.40 L / volta</strong>
+                            <small class="ft-m-sub" id="trk-sub-energy">Stint ~24.0 voltas/depósito</small>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
     <!-- Base de Dados de Motores (Garagem) -->
     <div id="db-backdrop" class="db-backdrop" hidden>
         <div id="db-modal" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="db-modal-title">
@@ -2103,6 +2348,6 @@
     </div>
     <div id="db-toast" class="db-toast" role="status" aria-live="polite"></div>
     <div id="part-inspect-tooltip" class="part-inspect-tooltip" hidden role="tooltip" aria-live="polite"></div>
-z     <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

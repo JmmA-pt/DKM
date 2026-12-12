@@ -1,0 +1,1172 @@
+import { engineAudio } from '../audio/engineAudio';
+import { drawTrackChart } from '../charts/trackChart';
+import { EvMotor3DViewer } from '../graphics/evViewer';
+import { IceMotor3DViewer } from '../graphics/iceViewer';
+import { computeEvDyno } from '../physics/evPhysics';
+import { getEvGearboxBehavior, getIceGearboxBehavior, getOutputDriveScale, resolveGearRatios } from '../physics/gearboxSim';
+import { computeIceDyno } from '../physics/icePhysics';
+import {
+  buildTrackGeometry,
+  createTrackRunState,
+  estimateTrackLap,
+  formatLapTime,
+  stepTrackSimulation,
+  TRACK_CIRCUIT_LIST,
+  TRACK_CIRCUITS,
+  type TrackCircuitId,
+  type TrackGeometry,
+  type TrackProfileEstimate,
+  type TrackRunState,
+  type TrackVehicleInput,
+} from '../physics/trackSim';
+import { appState } from '../state/appState';
+import { garageRepository } from '../storage/garageStorage';
+import type {
+  AppLang,
+  DynoPoint,
+  EngineMode,
+  EvConfig,
+  EvEngineSim,
+  IceConfig,
+  IceEngineSim,
+  SavedEngine,
+} from '../types/powertrain';
+
+export interface TrackModeController {
+  activate(lang: AppLang): void;
+  deactivate(): void;
+  setLang(lang: AppLang): void;
+  refreshStudioBg(): void;
+  refreshPerfMode(): void;
+  refreshSavedEngines(): Promise<void>;
+  getActiveEngineMode(): EngineMode;
+}
+
+const DEFAULT_ICE_SAMPLE: IceConfig = {
+  bore: 86,
+  stroke: 86,
+  compression_ratio: 10.6,
+  max_rpm: 8200,
+  combustivel: 'Gasolina 98',
+  ciclo: '4T',
+  cilindros: 6,
+  admissao: 'Turbo',
+  turbo_config: 'Paralelo',
+  fuel_system: 'Injeção',
+  intake_type: 'ITBs',
+  intake_material: 'Fibra de Carbono',
+  radiator_type: 'Triple-Pass Racing',
+  flywheel: 'Aligeirado Cromoly',
+  damper: 'Elastómero OEM',
+  damper_weight: 2.8,
+  gearbox_type: 'DCT',
+  gearbox_speeds: 6,
+  clutch_type: 'Carbono Multi-Disco',
+  final_drive: 3.73,
+  exhaust_type: 'Race Titanium',
+  exhaust_tips: 'Dupla',
+  exhaust_junction: 'X-Pipe',
+  exhaust_diameter: 76,
+  formato: 'I',
+  v_angle: '60',
+  material: 'Alumínio',
+  piston_material: 'Forged',
+  camshaft: 'DOHC',
+  valve_type: 'Molas',
+  num_valvulas: 4,
+  turbo_bar: 1.5,
+  sc_bar: 0,
+  hybrid_type: 'PHEV P2+P4',
+  emotor_arch: 'PMSM Radial',
+  emotor_kw: 140,
+  emotor_winding: 'Hairpin Cobre',
+  emotor_cooling: 'Glicol (Camisa)',
+  inverter_type: 'SiC Dual 800V',
+  hv_voltage: 400,
+  battery_arch: 'Sub-Piso',
+  battery_chem: 'NMC 811',
+  cell_format: 'Prismática',
+  battery_kwh: 18,
+  hybrid_mode: 'Equilibrado',
+  hybrid_enabled: false,
+};
+
+const DEFAULT_EV_SAMPLE: EvConfig = {
+  topology: 'Dual',
+  motor_type: 'PMSM',
+  stator_diam: 250,
+  stack_len: 165,
+  poles: 8,
+  winding: 'Hairpin Cobre',
+  housing_mat: 'Alumínio Fundido',
+  rotor_type: 'Neodímio N52 (V-Shape)',
+  cooling: 'Óleo Direto',
+  bearing_type: 'Cerâmica Si3N4',
+  field_weakening: 'Agressivo',
+  regen_mode: 'One-Pedal Alta (180 kW)',
+  rotor_mass: 14.5,
+  voltage: 800,
+  inverter: 'SiC Dual',
+  currentLimit: 750,
+  current_limit: 750,
+  battery_chem: 'NCA Performance',
+  battery_kwh: 90,
+  cell_format: 'Cilíndrica 4680',
+  pack_arch: 'Skateboard (Piso)',
+  drive_mode: 'Sport',
+  max_rpm: 18000,
+  gearbox_type: 'Caixa EV 2V',
+  gearbox_speeds: '2',
+  diff_type: 'e-LSD Vetorizado',
+  final_drive: 9.73,
+} as EvConfig & { currentLimit?: number };
+
+const TRK_I18N = {
+  pt: {
+    backLauncher: '← Início',
+    garageBtn: 'Motores Guardados',
+    cutawayOn: 'Vista Corte',
+    cutawayOff: 'Bloco Fechado',
+    autoRotate: 'Auto-Rodar',
+    resetView: 'Repor Vista',
+    pageTitle: 'SIMULADOR DE PISTA · MOTORES GUARDADOS',
+    liveBadge: 'MODELO 3D ATIVO',
+    screenTitle: 'TELEMETRIA DE PISTA',
+    legAccel: 'Aceleração',
+    legCoast: 'Curva / Parcial',
+    legBrake: 'Travagem',
+    lblSavedEngine: 'MOTOR GUARDADO',
+    lblCircuit: 'CIRCUITO',
+    lblControls: 'SIMULAÇÃO DE VOLTA',
+    runStart: '▶ Simular Volta',
+    runPause: '⏸ Pausar',
+    runResume: '▶ Retomar',
+    runDone: '↻ Nova Volta',
+    resetBtn: '↺ Reiniciar',
+    finishBtn: '⏭ Fim',
+    soundOn: '🔊 Som',
+    soundOff: '🔇 Mudo',
+    cylTitle: 'CICLO DOS CILINDROS (AO VIVO)',
+    phaseInt: 'Admissão',
+    phaseComp: 'Compressão',
+    phaseExp: 'Expansão',
+    phaseExh: 'Exaustão',
+    telRpm: 'ROTAÇÃO',
+    telGear: 'MUDANÇA',
+    telPedals: 'ACELERADOR',
+    telSpeed: 'VELOCIDADE',
+    cardLapTitle: 'TEMPO DE VOLTA (SIM vs EST)',
+    cardSpeedTitle: 'VELOCIDADE & SETORES',
+    cardDynamicsTitle: 'MOTOR & FORÇAS G',
+    cardEnergyTitle: 'CONSUMO & STINT',
+    statusIdle: 'Pronto na grelha',
+    statusRunning: 'Em pista',
+    statusPaused: 'Pausado',
+    statusFinished: '🏁 Volta concluída!',
+    estPrefix: 'Est.',
+    simPrefix: 'Sim.',
+    deltaFast: 'mais rápido',
+    deltaSlow: 'mais lento',
+    peakLbl: 'Máx',
+    avgLbl: 'Méd',
+    shiftsLbl: 'Trocas',
+    lapsUnit: 'voltas/depósito',
+    lapsUnitEv: 'voltas/carga',
+    noSavedOption: '— Sem motores guardados —',
+    noSavedPill: 'Sem motor guardado',
+    noSavedNotice: 'Sem motores guardados na Garagem — guarda um motor em ICE, Híbrido ou Elétrico para simular em pista.',
+    brakeWord: 'Travagem',
+    modeLabels: { ice: 'ICE', hybrid: 'HÍBRIDO', electric: 'ELÉTRICO' },
+    gearLabel: (g: number, maxG: number, isCvt: boolean) =>
+      isCvt && maxG <= 1 ? 'D' : `${g}ª / ${maxG}`,
+  },
+  en: {
+    backLauncher: '← Home',
+    garageBtn: 'Saved Engines',
+    cutawayOn: 'Cutaway View',
+    cutawayOff: 'Solid Block',
+    autoRotate: 'Auto-Rotate',
+    resetView: 'Reset View',
+    pageTitle: 'TRACK SIMULATOR · SAVED ENGINES',
+    liveBadge: '3D MODEL LIVE',
+    screenTitle: 'TRACK TELEMETRY',
+    legAccel: 'Throttle',
+    legCoast: 'Corner / Coast',
+    legBrake: 'Braking',
+    lblSavedEngine: 'SAVED ENGINE',
+    lblCircuit: 'CIRCUIT',
+    lblControls: 'LAP SIMULATION',
+    runStart: '▶ Run Lap',
+    runPause: '⏸ Pause',
+    runResume: '▶ Resume',
+    runDone: '↻ Run Again',
+    resetBtn: '↺ Reset',
+    finishBtn: '⏭ Finish',
+    soundOn: '🔊 Sound',
+    soundOff: '🔇 Muted',
+    cylTitle: 'CYLINDER CYCLE (LIVE)',
+    phaseInt: 'Intake',
+    phaseComp: 'Compression',
+    phaseExp: 'Power',
+    phaseExh: 'Exhaust',
+    telRpm: 'ENGINE RPM',
+    telGear: 'GEAR',
+    telPedals: 'THROTTLE',
+    telSpeed: 'SPEED',
+    cardLapTitle: 'LAP TIME (SIM vs EST)',
+    cardSpeedTitle: 'SPEED & SECTORS',
+    cardDynamicsTitle: 'POWERTRAIN & G-FORCE',
+    cardEnergyTitle: 'ENERGY & STINT',
+    statusIdle: 'Ready on grid',
+    statusRunning: 'On track',
+    statusPaused: 'Paused',
+    statusFinished: '🏁 Lap finished!',
+    estPrefix: 'Est.',
+    simPrefix: 'Sim.',
+    deltaFast: 'faster',
+    deltaSlow: 'slower',
+    peakLbl: 'Top',
+    avgLbl: 'Avg',
+    shiftsLbl: 'Shifts',
+    lapsUnit: 'laps/tank',
+    lapsUnitEv: 'laps/charge',
+    noSavedOption: '— No saved engines —',
+    noSavedPill: 'No saved engine',
+    noSavedNotice: 'No saved engines in Garage — save an engine in ICE, Hybrid, or Electric to simulate on track.',
+    brakeWord: 'Braking',
+    modeLabels: { ice: 'ICE', hybrid: 'HYBRID', electric: 'ELECTRIC' },
+    gearLabel: (g: number, maxG: number, isCvt: boolean) =>
+      isCvt && maxG <= 1 ? 'D' : `G${g} / ${maxG}`,
+  },
+} as const;
+
+export function createTrackModeController(hooks: {
+  onShowLauncher: () => void;
+}): TrackModeController {
+  const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+  const dashboardMain = byId<HTMLElement>('track-dashboard-main');
+  const iceCanvas = byId<HTMLCanvasElement>('track-ice-3d-canvas');
+  const evCanvas = byId<HTMLCanvasElement>('track-ev-3d-canvas');
+  const btnBackLauncher = byId<HTMLButtonElement>('track-btn-back-launcher');
+  const btnCutaway = byId<HTMLButtonElement>('track-btn-3d-cutaway');
+  const btnAutoRotate = byId<HTMLButtonElement>('track-btn-3d-autorotate');
+  const btnResetView = byId<HTMLButtonElement>('track-btn-3d-reset');
+
+  const engineModeBadge = byId<HTMLElement>('track-engine-mode-pill');
+  const cylPhaseHud = byId<HTMLElement>('track-cyl-phase-hud');
+  const cylPhasePills = byId<HTMLElement>('track-cyl-phase-pills');
+  const telRpmVal = byId<HTMLElement>('track-live-rpm-value');
+  const telGearVal = byId<HTMLElement>('track-live-gear-value');
+  const telPedalVal = byId<HTMLElement>('track-live-throttle-value');
+  const telSpeedVal = byId<HTMLElement>('track-live-speed-value');
+
+  const trackCanvas = byId<HTMLCanvasElement>('track-sim-canvas');
+  const badgeCircuit = byId<HTMLElement>('track-screen-badge');
+  const badgeTimer = byId<HTMLElement>('track-screen-timer');
+  const liveReadout = byId<HTMLElement>('track-live-readout');
+
+  const selectEngine = byId<HTMLSelectElement>('trk-select-engine');
+  const selectCircuit = byId<HTMLSelectElement>('trk-select-circuit');
+  const engineNotice = byId<HTMLElement>('trk-engine-notice');
+  const btnRun = byId<HTMLButtonElement>('trk-btn-run');
+  const btnSpeed = byId<HTMLButtonElement>('trk-btn-speed');
+  const btnReset = byId<HTMLButtonElement>('trk-btn-reset');
+  const btnFinish = byId<HTMLButtonElement>('trk-btn-finish');
+  const btnSound = byId<HTMLButtonElement>('trk-btn-sound');
+
+  const cardLap = byId<HTMLElement>('trk-card-lap');
+  const valLap = byId<HTMLElement>('trk-val-lap');
+  const subLap = byId<HTMLElement>('trk-sub-lap');
+  const valSpeed = byId<HTMLElement>('trk-val-speed');
+  const subSpeed = byId<HTMLElement>('trk-sub-speed');
+  const valDyn = byId<HTMLElement>('trk-val-dyn');
+  const subDyn = byId<HTMLElement>('trk-sub-dyn');
+  const valEnergy = byId<HTMLElement>('trk-val-energy');
+  const subEnergy = byId<HTMLElement>('trk-sub-energy');
+
+  let currentLang: AppLang = 'pt';
+  let circuitId: TrackCircuitId = 'monza';
+  let simSpeed = 2;
+  let trackSoundOn = true;
+  let savedList: SavedEngine[] = [];
+  let selectedEngineKey = '';
+  let hasSavedEngine = false;
+  let activeMode: EngineMode = 'ice';
+  let activeIceConfig: IceConfig = { ...DEFAULT_ICE_SAMPLE };
+  let activeEvConfig: EvConfig = { ...DEFAULT_EV_SAMPLE };
+  let activeVehicleInput: TrackVehicleInput | null = null;
+  let geom: TrackGeometry = buildTrackGeometry(circuitId);
+  let profile: TrackProfileEstimate | null = null;
+  let runState: TrackRunState | null = null;
+  let prevShiftCount = 0;
+  let prevGearForAudio = 1;
+  let lastCylSignature = '';
+  let cylPillNodes: HTMLElement[] = [];
+
+  function getActiveViewer(): IceMotor3DViewer | EvMotor3DViewer | null {
+    if (!hasSavedEngine) return null;
+    return activeMode === 'electric' ? evViewer : iceViewer;
+  }
+
+  function isTrackActive(): boolean {
+    return appState.activePowertrainMode === 'track';
+  }
+
+  function buildTrackIceSimSnapshot(): IceEngineSim {
+    const idleRpm = activeIceConfig.combustivel?.includes('Diesel') ? 700 : 880;
+    return {
+      on: Boolean(runState?.running),
+      throttlePct: Math.round((runState?.throttle || 0) * 100),
+      spaceHeld: false,
+      preSpaceThrottlePct: 0,
+      currentRpm: runState ? runState.rpm : idleRpm,
+      idleRpm,
+      maxRpm: activeIceConfig.max_rpm || 7500,
+      inertiaFactor: 1,
+      rotInertia: 1,
+      slowMo: 1,
+      currentGear: runState?.gear || 1,
+      maxGears: runState?.maxGears || 6,
+      shiftFlashUntil: 0,
+      unitMode: 'metric',
+      dynoPoints: activeVehicleInput?.dynoPoints || [],
+      peakPowerKw: activeVehicleInput?.peakPowerKw || 0,
+      peakPowerRpm: activeIceConfig.max_rpm || 7500,
+      peakTorqueNm: activeVehicleInput?.peakTorqueNm || 0,
+      peakTorqueRpm: Math.round((activeIceConfig.max_rpm || 7500) * 0.65),
+      icePeakPowerKw: activeVehicleInput?.peakPowerKw || 0,
+      icePeakTorqueNm: activeVehicleInput?.peakTorqueNm || 0,
+      evPeakPowerKw: activeMode === 'hybrid' ? activeIceConfig.emotor_kw || 0 : 0,
+      hoverRpm: null,
+    };
+  }
+
+  function buildTrackEvSimSnapshot(): EvEngineSim {
+    return {
+      on: Boolean(runState?.running),
+      throttlePct: Math.round((runState?.throttle || 0) * 100),
+      spaceHeld: false,
+      preSpaceThrottlePct: 0,
+      currentRpm: runState ? runState.rpm : 0,
+      idleRpm: 0,
+      maxRpm: activeEvConfig.max_rpm || 16000,
+      inertiaFactor: 1,
+      rotInertia: 1,
+      slowMo: 1,
+      currentGear: runState?.gear || 1,
+      maxGears: runState?.maxGears || 1,
+      shiftFlashUntil: 0,
+      unitMode: 'metric',
+      dynoPoints: activeVehicleInput?.dynoPoints || [],
+      peakPowerKw: activeVehicleInput?.peakPowerKw || 0,
+      peakPowerRpm: Math.round((activeEvConfig.max_rpm || 16000) * 0.65),
+      peakTorqueNm: activeVehicleInput?.peakTorqueNm || 0,
+      peakTorqueRpm: 0,
+      baseRpm: Math.round((activeEvConfig.max_rpm || 16000) * 0.4),
+      effPct: activeVehicleInput?.evEffPct || 94,
+      regenKw: 180,
+      rotorIdealKg: 14.5,
+      isRegening: Boolean(runState && runState.brake > 0.15),
+      hoverRpm: null,
+    };
+  }
+
+  function tickTrackFromViewer(dt: number) {
+    if (!isTrackActive() || !runState || !profile || !activeVehicleInput) return;
+
+    if (runState.running && !runState.lapFinished) {
+      stepTrackSimulation(runState, geom, profile, activeVehicleInput, dt);
+
+      if (runState.shiftCount > prevShiftCount) {
+        const isUp = runState.gear >= prevGearForAudio;
+        prevShiftCount = runState.shiftCount;
+        prevGearForAudio = runState.gear;
+        if (trackSoundOn) {
+          const style =
+            activeMode === 'electric'
+              ? getEvGearboxBehavior(
+                  activeEvConfig.gearbox_type,
+                  activeEvConfig.diff_type,
+                  activeEvConfig.final_drive
+                ).shiftStyle
+              : getIceGearboxBehavior(
+                  activeIceConfig.gearbox_type,
+                  activeIceConfig.clutch_type,
+                  activeIceConfig.final_drive
+                ).shiftStyle;
+          engineAudio.playGearShift(isUp, style);
+        }
+      }
+
+      if (trackSoundOn) {
+        if (activeMode === 'electric') {
+          engineAudio.updateEv(activeEvConfig, buildTrackEvSimSnapshot());
+        } else {
+          engineAudio.updateIce(activeIceConfig, buildTrackIceSimSnapshot(), activeMode === 'hybrid');
+        }
+      } else {
+        engineAudio.silence();
+      }
+
+      if (runState.lapFinished) {
+        engineAudio.silence();
+      }
+
+      updateTelemetryAndCards();
+      redrawTrack();
+    }
+
+    syncCylinderPhaseHud();
+  }
+
+  const iceViewer = iceCanvas
+    ? new IceMotor3DViewer(iceCanvas, {
+        stageId: 'track-motor-bg-stage',
+        dashboardMainId: 'track-dashboard-main',
+        isActiveMode: () => isTrackActive() && hasSavedEngine && activeMode !== 'electric',
+        isOn: () => Boolean(runState && (runState.running || runState.elapsedSec > 0)),
+        getCurrentRpm: () => {
+          if (!runState) return 880;
+          return runState.running || runState.elapsedSec > 0 ? runState.rpm : 880;
+        },
+        getMaxRpm: () => activeIceConfig.max_rpm || 7500,
+        getIdleRpm: () => (activeIceConfig.combustivel?.includes('Diesel') ? 700 : 880),
+        getThrottlePct: () => Math.round((runState?.throttle || 0) * 100),
+        getSlowMo: () => 1,
+        getOutputDriveScale: () => {
+          const b = getIceGearboxBehavior(
+            activeIceConfig.gearbox_type,
+            activeIceConfig.clutch_type,
+            activeIceConfig.final_drive
+          );
+          const ratios = resolveGearRatios(
+            runState?.maxGears || 6,
+            activeIceConfig.gear_ratios,
+            false
+          );
+          const cvtFrac = b.isContinuous
+            ? Math.max(0, (runState?.rpm || 0) / Math.max(1, activeIceConfig.max_rpm || 7500))
+            : 0;
+          return getOutputDriveScale(
+            runState?.gear || 1,
+            runState?.maxGears || 6,
+            false,
+            b.finalDriveLoadFactor,
+            cvtFrac,
+            ratios
+          );
+        },
+        onTick: (dt) => tickTrackFromViewer(dt),
+      })
+    : null;
+
+  const evViewer = evCanvas
+    ? new EvMotor3DViewer(evCanvas, {
+        stageId: 'track-motor-bg-stage',
+        dashboardMainId: 'track-dashboard-main',
+        isActiveMode: () => isTrackActive() && hasSavedEngine && activeMode === 'electric',
+        isOn: () => Boolean(runState && runState.running),
+        isRegening: () => Boolean(runState && runState.brake > 0.15),
+        getCurrentRpm: () => runState?.rpm || 0,
+        getMaxRpm: () => activeEvConfig.max_rpm || 16000,
+        getThrottlePct: () => Math.round((runState?.throttle || 0) * 100),
+        getSlowMo: () => 1,
+        getOutputDriveScale: () => {
+          const b = getEvGearboxBehavior(
+            activeEvConfig.gearbox_type,
+            activeEvConfig.diff_type,
+            activeEvConfig.final_drive
+          );
+          const ratios = resolveGearRatios(
+            runState?.maxGears || 1,
+            activeEvConfig.gear_ratios,
+            true
+          );
+          const cvtFrac = b.isContinuous
+            ? Math.max(0, (runState?.rpm || 0) / Math.max(1, activeEvConfig.max_rpm || 16000))
+            : 0;
+          return getOutputDriveScale(
+            runState?.gear || 1,
+            runState?.maxGears || 1,
+            true,
+            b.finalDriveLoadFactor,
+            cvtFrac,
+            ratios
+          );
+        },
+        onTick: (dt) => tickTrackFromViewer(dt),
+      })
+    : null;
+
+  function syncCylinderPhaseHud() {
+    if (!cylPhaseHud || !cylPhasePills) return;
+    const show = hasSavedEngine && activeMode !== 'electric' && Boolean(iceViewer);
+    cylPhaseHud.style.display = show ? 'flex' : 'none';
+    if (!show || !iceViewer) return;
+
+    const states = iceViewer.getUnitPhaseStates();
+    const sig = states.map((s) => s.label).join(',');
+    if (sig !== lastCylSignature) {
+      lastCylSignature = sig;
+      cylPhasePills.innerHTML = states
+        .map((s) => `<span class="cyl-pill phase-${s.phase}">${s.label}</span>`)
+        .join('');
+      cylPillNodes = Array.from(cylPhasePills.children) as HTMLElement[];
+    }
+    for (let i = 0; i < states.length; i++) {
+      const node = cylPillNodes[i];
+      if (!node) continue;
+      const cls = `cyl-pill phase-${states[i].phase}`;
+      if (node.className !== cls) node.className = cls;
+    }
+  }
+
+  function clearNoEngineState() {
+    hasSavedEngine = false;
+    activeVehicleInput = null;
+    profile = null;
+    runState = null;
+    engineAudio.silence();
+    if (iceCanvas) {
+      iceCanvas.hidden = true;
+      iceCanvas.style.display = 'none';
+    }
+    if (evCanvas) {
+      evCanvas.hidden = true;
+      evCanvas.style.display = 'none';
+    }
+    if (btnRun) btnRun.disabled = true;
+    if (btnReset) btnReset.disabled = true;
+    if (btnFinish) btnFinish.disabled = true;
+    if (btnCutaway) btnCutaway.disabled = true;
+    if (btnAutoRotate) btnAutoRotate.disabled = true;
+    if (btnResetView) btnResetView.disabled = true;
+
+    const t = TRK_I18N[currentLang];
+    if (engineModeBadge) {
+      engineModeBadge.textContent = t.noSavedPill;
+      engineModeBadge.className = 'widget-badge';
+    }
+    syncCylinderPhaseHud();
+    updateTelemetryAndCards();
+    redrawTrack();
+  }
+
+  function applySelectedEngine(entry: {
+    mode: EngineMode;
+    name: string;
+    config: Record<string, unknown>;
+  }) {
+    hasSavedEngine = true;
+    activeMode = entry.mode;
+    const isEv = entry.mode === 'electric';
+
+    if (iceCanvas) {
+      iceCanvas.hidden = isEv;
+      iceCanvas.style.display = isEv ? 'none' : 'block';
+    }
+    if (evCanvas) {
+      evCanvas.hidden = !isEv;
+      evCanvas.style.display = isEv ? 'block' : 'none';
+    }
+    if (btnRun) btnRun.disabled = false;
+    if (btnReset) btnReset.disabled = false;
+    if (btnFinish) btnFinish.disabled = false;
+    if (btnCutaway) btnCutaway.disabled = false;
+    if (btnAutoRotate) btnAutoRotate.disabled = false;
+    if (btnResetView) btnResetView.disabled = false;
+
+    if (isEv) {
+      activeEvConfig = {
+        ...DEFAULT_EV_SAMPLE,
+        ...(entry.config as Partial<EvConfig>),
+      };
+      const evDyno = computeEvDyno(activeEvConfig);
+      activeVehicleInput = {
+        mode: 'electric',
+        peakPowerKw: evDyno.peakPowerKw,
+        peakTorqueNm: evDyno.peakTorqueNm,
+        idleRpm: 0,
+        maxRpm: activeEvConfig.max_rpm || 16000,
+        dynoPoints: evDyno.points as DynoPoint[],
+        evConfig: activeEvConfig,
+        evEffPct: evDyno.effPct,
+        customGearRatios: activeEvConfig.gear_ratios,
+      };
+      evViewer?.setConfig({
+        topology: activeEvConfig.topology,
+        motorType: activeEvConfig.motor_type,
+        statorDiam: activeEvConfig.stator_diam,
+        stackLen: activeEvConfig.stack_len,
+        poles: activeEvConfig.poles,
+        winding: activeEvConfig.winding,
+        housingMat: activeEvConfig.housing_mat,
+        rotorType: activeEvConfig.rotor_type,
+        cooling: activeEvConfig.cooling,
+        bearingType: activeEvConfig.bearing_type,
+        fieldWeakening: activeEvConfig.field_weakening,
+        regenMode: activeEvConfig.regen_mode,
+        rotorMass: activeEvConfig.rotor_mass,
+        voltage: activeEvConfig.voltage,
+        inverter: activeEvConfig.inverter,
+        currentLimit: activeEvConfig.current_limit,
+        batteryChem: activeEvConfig.battery_chem,
+        batteryKwh: activeEvConfig.battery_kwh,
+        cellFormat: activeEvConfig.cell_format,
+        packArch: activeEvConfig.pack_arch,
+        driveMode: activeEvConfig.drive_mode,
+        maxRpm: activeEvConfig.max_rpm,
+        gearboxType: activeEvConfig.gearbox_type,
+        gearboxSpeeds: activeEvConfig.gearbox_speeds,
+        diffType: activeEvConfig.diff_type,
+        finalDrive: activeEvConfig.final_drive,
+        viewMode: 'engine',
+      });
+      evViewer?.setRightPanelVisible(true, true);
+      if (isTrackActive()) evViewer?.resumeLoop();
+    } else {
+      const hybridEnabled = entry.mode === 'hybrid';
+      activeIceConfig = {
+        ...DEFAULT_ICE_SAMPLE,
+        ...(entry.config as Partial<IceConfig>),
+        ciclo: '4T',
+        hybrid_enabled: hybridEnabled,
+      };
+      const iceDyno = computeIceDyno(activeIceConfig, hybridEnabled);
+      const idleRpm = activeIceConfig.combustivel?.includes('Diesel') ? 700 : 880;
+      activeVehicleInput = {
+        mode: entry.mode,
+        peakPowerKw: iceDyno.peakPowerKw,
+        peakTorqueNm: iceDyno.peakTorqueNm,
+        idleRpm,
+        maxRpm: activeIceConfig.max_rpm || 7500,
+        dynoPoints: iceDyno.points,
+        iceConfig: activeIceConfig,
+        customGearRatios: activeIceConfig.gear_ratios,
+      };
+      iceViewer?.setConfig({
+        cilindros: activeIceConfig.cilindros,
+        formato: activeIceConfig.formato,
+        admissao: activeIceConfig.admissao,
+        bore: activeIceConfig.bore,
+        stroke: activeIceConfig.stroke,
+        maxRpm: activeIceConfig.max_rpm,
+        ciclo: '4T',
+        combustivel: activeIceConfig.combustivel,
+        vAngle: activeIceConfig.v_angle,
+        material: activeIceConfig.material,
+        pistonMaterial: activeIceConfig.piston_material,
+        camshaft: activeIceConfig.camshaft,
+        valveType: activeIceConfig.valve_type,
+        numValvulas: activeIceConfig.num_valvulas,
+        turboConfig: activeIceConfig.turbo_config,
+        fuelSystem: activeIceConfig.fuel_system,
+        intakeType: activeIceConfig.intake_type,
+        intakeMaterial: activeIceConfig.intake_material,
+        flywheel: activeIceConfig.flywheel,
+        damper: activeIceConfig.damper,
+        damperWeight: activeIceConfig.damper_weight,
+        viewMode: 'engine',
+        gearboxType: activeIceConfig.gearbox_type,
+        gearboxSpeeds: activeIceConfig.gearbox_speeds,
+        gearRatios: activeIceConfig.gear_ratios,
+        clutchType: activeIceConfig.clutch_type,
+        finalDrive: activeIceConfig.final_drive,
+        exhaustType: activeIceConfig.exhaust_type,
+        exhaustTips: activeIceConfig.exhaust_tips,
+        exhaustJunction: activeIceConfig.exhaust_junction,
+        exhaustDiameter: activeIceConfig.exhaust_diameter,
+        radiatorType: activeIceConfig.radiator_type,
+        hybridEnabled,
+        hybridType: activeIceConfig.hybrid_type,
+        emotorArch: activeIceConfig.emotor_arch,
+        emotorKw: activeIceConfig.emotor_kw,
+        emotorWinding: activeIceConfig.emotor_winding,
+        emotorCooling: activeIceConfig.emotor_cooling,
+        inverterType: activeIceConfig.inverter_type,
+        hvVoltage: activeIceConfig.hv_voltage,
+        batteryArch: activeIceConfig.battery_arch,
+        batteryChem: activeIceConfig.battery_chem,
+        cellFormat: activeIceConfig.cell_format,
+        batteryKwh: activeIceConfig.battery_kwh,
+        hybridMode: activeIceConfig.hybrid_mode,
+        turboBar: activeIceConfig.turbo_bar,
+        scBar: activeIceConfig.sc_bar,
+      });
+      iceViewer?.setRightPanelVisible(true, true);
+      if (isTrackActive()) iceViewer?.resumeLoop();
+    }
+
+    const t = TRK_I18N[currentLang];
+    if (engineModeBadge) {
+      engineModeBadge.textContent = `${t.modeLabels[activeMode]} · ${entry.name}`;
+      engineModeBadge.className = `widget-badge db-mode-${activeMode}`;
+    }
+
+    recomputeProfileAndReset();
+    syncCylinderPhaseHud();
+  }
+
+  function getSavedEntryByKey(key: string): SavedEngine | null {
+    if (!key.startsWith('saved:')) return null;
+    const id = Number(key.slice(6));
+    return savedList.find((e) => Number(e.id) === id) || null;
+  }
+
+  async function refreshSavedEngines() {
+    savedList = await garageRepository.list();
+    const t = TRK_I18N[currentLang];
+
+    if (engineNotice) {
+      engineNotice.hidden = savedList.length > 0;
+      engineNotice.textContent = t.noSavedNotice;
+    }
+
+    if (savedList.length === 0) {
+      selectedEngineKey = '';
+      if (selectEngine) {
+        selectEngine.innerHTML = `<option value="">${t.noSavedOption}</option>`;
+        selectEngine.disabled = true;
+      }
+      clearNoEngineState();
+      return;
+    }
+
+    if (selectEngine) {
+      selectEngine.disabled = false;
+      const opts: Array<{ key: string; label: string }> = savedList.map((e) => ({
+        key: `saved:${e.id}`,
+        label: `[${t.modeLabels[e.mode]}] ${e.name} (${Math.round(e.peak_power_kw)} kW · ${Math.round(e.peak_torque_nm)} Nm)`,
+      }));
+
+      selectEngine.innerHTML = opts
+        .map((o) => `<option value="${o.key}">${o.label.replace(/</g, '&lt;')}</option>`)
+        .join('');
+
+      const hasPrev = opts.some((o) => o.key === selectedEngineKey);
+      selectedEngineKey = hasPrev ? selectedEngineKey : opts[0].key;
+      selectEngine.value = selectedEngineKey;
+    }
+
+    const found = getSavedEntryByKey(selectedEngineKey) || savedList[0];
+    applySelectedEngine({ mode: found.mode, name: found.name, config: found.config });
+  }
+
+  function recomputeProfileAndReset() {
+    geom = buildTrackGeometry(circuitId);
+    if (!hasSavedEngine || !activeVehicleInput) {
+      profile = null;
+      runState = null;
+      engineAudio.silence();
+      updateTelemetryAndCards();
+      redrawTrack();
+      return;
+    }
+    profile = estimateTrackLap(geom, activeVehicleInput);
+    runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+    prevShiftCount = 0;
+    prevGearForAudio = runState.gear;
+    engineAudio.silence();
+    updateTelemetryAndCards();
+    redrawTrack();
+  }
+
+  function updateTelemetryAndCards() {
+    const t = TRK_I18N[currentLang];
+    const spec = geom.spec;
+
+    if (badgeCircuit) {
+      const km = (spec.lengthMeters / 1000).toFixed(2);
+      badgeCircuit.textContent = `${spec.shortName.toUpperCase()} · ${km} KM`;
+    }
+
+    if (!profile || !runState) {
+      if (badgeTimer) badgeTimer.textContent = '--:--.--';
+      if (liveReadout) liveReadout.textContent = t.noSavedPill;
+      if (telRpmVal) telRpmVal.textContent = '0 RPM';
+      if (telGearVal) telGearVal.textContent = '—';
+      if (telPedalVal) telPedalVal.textContent = '0%';
+      if (telSpeedVal) telSpeedVal.textContent = '0 km/h';
+      if (btnRun) btnRun.textContent = t.runStart;
+      if (btnSpeed) btnSpeed.textContent = `${simSpeed}×`;
+      if (btnSound) {
+        btnSound.classList.toggle('ativo', trackSoundOn);
+        btnSound.textContent = trackSoundOn ? t.soundOn : t.soundOff;
+      }
+      if (cardLap) cardLap.classList.remove('is-lap-done');
+      if (valLap) valLap.textContent = '--:--.--';
+      if (subLap) subLap.textContent = t.noSavedNotice;
+      if (valSpeed) valSpeed.textContent = '—';
+      if (subSpeed) subSpeed.textContent = 'S1 — · S2 — · S3 —';
+      if (valDyn) valDyn.textContent = '—';
+      if (subDyn) subDyn.textContent = '—';
+      if (valEnergy) valEnergy.textContent = '—';
+      if (subEnergy) subEnergy.textContent = '—';
+      return;
+    }
+
+    if (badgeTimer) {
+      badgeTimer.textContent =
+        runState.elapsedSec > 0 || runState.lapFinished
+          ? formatLapTime(runState.elapsedSec)
+          : `${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+    }
+
+    const gStr = t.gearLabel(runState.gear, runState.maxGears, runState.isContinuousGearbox);
+    const pct = Math.round(runState.progress * 100);
+
+    if (liveReadout) {
+      liveReadout.textContent = `${runState.speedKmh} km/h · ${Math.round(runState.rpm)} RPM · ${gStr} · ${pct}%`;
+    }
+    if (telRpmVal) telRpmVal.textContent = `${Math.round(runState.rpm)} RPM`;
+    if (telGearVal) telGearVal.textContent = gStr;
+    if (telPedalVal) {
+      telPedalVal.textContent =
+        runState.brake > 0.15
+          ? `${t.brakeWord} ${Math.round(runState.brake * 100)}%`
+          : `${Math.round(runState.throttle * 100)}%`;
+    }
+    if (telSpeedVal) telSpeedVal.textContent = `${runState.speedKmh} km/h`;
+
+    if (btnRun) {
+      btnRun.classList.toggle('ativo', runState.running);
+      btnRun.textContent = runState.lapFinished
+        ? t.runDone
+        : runState.running
+          ? t.runPause
+          : runState.elapsedSec > 0
+            ? t.runResume
+            : t.runStart;
+    }
+
+    if (btnSpeed) btnSpeed.textContent = `${simSpeed}×`;
+    if (btnSound) {
+      btnSound.classList.toggle('ativo', trackSoundOn);
+      btnSound.textContent = trackSoundOn ? t.soundOn : t.soundOff;
+    }
+
+    if (cardLap) cardLap.classList.toggle('is-lap-done', runState.lapFinished);
+
+    if (valLap) {
+      if (runState.lapFinished) {
+        valLap.textContent = `${t.simPrefix} ${formatLapTime(runState.elapsedSec)} · ${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+      } else if (runState.running || runState.elapsedSec > 0) {
+        valLap.textContent = `${formatLapTime(runState.elapsedSec)} / ${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+      } else {
+        valLap.textContent = `${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+      }
+    }
+
+    if (subLap) {
+      if (runState.lapFinished) {
+        const diff = runState.elapsedSec - profile.estLapTimeSec;
+        const absDiff = Math.abs(diff).toFixed(2);
+        const deltaStr =
+          Math.abs(diff) < 0.05
+            ? '±0.00s'
+            : diff < 0
+              ? `-${absDiff}s (${t.deltaFast})`
+              : `+${absDiff}s (${t.deltaSlow})`;
+        subLap.textContent = `${t.statusFinished} · Δ ${deltaStr}`;
+      } else {
+        const st = runState.running
+          ? `${t.statusRunning} · S${runState.currentSector} (${pct}%)`
+          : runState.elapsedSec > 0
+            ? `${t.statusPaused} · S${runState.currentSector} (${pct}%)`
+            : `${t.statusIdle} · ${currentLang === 'en' ? spec.characteristicEn : spec.characteristicPt}`;
+        subLap.textContent = st;
+      }
+    }
+
+    if (valSpeed) {
+      if (runState.lapFinished || runState.elapsedSec > 0) {
+        valSpeed.textContent = `${t.peakLbl} ${runState.peakSpeedKmh} km/h · ${t.avgLbl} ${runState.avgSpeedKmh} km/h`;
+      } else {
+        valSpeed.textContent = `${t.peakLbl} ${profile.estTopSpeedKmh} km/h · ${t.avgLbl} ${profile.estAvgSpeedKmh} km/h`;
+      }
+    }
+
+    if (subSpeed) {
+      const s1 = runState.sectorTimesSec[0] ?? profile.estSectorTimesSec[0];
+      const s2 = runState.sectorTimesSec[1] ?? profile.estSectorTimesSec[1];
+      const s3 = runState.sectorTimesSec[2] ?? profile.estSectorTimesSec[2];
+      const tag = (idx: 0 | 1 | 2, val: number) =>
+        runState!.sectorTimesSec[idx] !== null ? `${val.toFixed(1)}s` : `~${val.toFixed(1)}s`;
+      subSpeed.textContent = `S1 ${tag(0, s1)} · S2 ${tag(1, s2)} · S3 ${tag(2, s3)}`;
+    }
+
+    if (valDyn) {
+      if (runState.lapFinished || runState.elapsedSec > 0) {
+        valDyn.textContent = `${Math.round(runState.peakPowerKwUsed)} kW ${t.peakLbl} · ${runState.shiftCount} ${t.shiftsLbl}`;
+      } else {
+        valDyn.textContent = `${profile.powerToWeightKwPerT} kW/T · ${Math.round(activeVehicleInput?.peakPowerKw || 0)} kW`;
+      }
+    }
+
+    if (subDyn) {
+      if (runState.lapFinished || runState.elapsedSec > 0) {
+        subDyn.textContent = `Lat ${runState.peakLatG.toFixed(2)}G · Acc ${runState.peakAccelG.toFixed(2)}G · Brk ${runState.peakBrakeG.toFixed(2)}G`;
+      } else {
+        subDyn.textContent = `${Math.round(activeVehicleInput?.peakTorqueNm || 0)} Nm · ${activeVehicleInput?.maxRpm || 7500} RPM`;
+      }
+    }
+
+    if (valEnergy) {
+      const unit = profile.isElectric ? 'kWh' : 'L';
+      if (runState.lapFinished) {
+        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} (${t.estPrefix} ${profile.estFuelOrEnergyLap.toFixed(2)} ${unit})`;
+      } else if (runState.elapsedSec > 0) {
+        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} / ${t.estPrefix} ${profile.estFuelOrEnergyLap.toFixed(2)} ${unit}`;
+      } else {
+        valEnergy.textContent = `~${profile.estFuelOrEnergyLap.toFixed(2)} ${unit} / ${currentLang === 'en' ? 'lap' : 'volta'}`;
+      }
+    }
+
+    if (subEnergy) {
+      const stintText = profile.isElectric ? t.lapsUnitEv : t.lapsUnit;
+      const usedPerLap = runState.lapFinished
+        ? Math.max(0.05, runState.fuelOrEnergyUsed)
+        : Math.max(0.05, profile.estFuelOrEnergyLap);
+      const cap = profile.isElectric
+        ? Math.max(20, Number(activeEvConfig.battery_kwh) || 85) * 0.92
+        : 58;
+      const stintLaps = Math.max(1, Math.round((cap / usedPerLap) * 10) / 10);
+      const redlineInfo =
+        runState.lapFinished && runState.redlineSec > 0.2
+          ? ` · Redline ${runState.redlineSec.toFixed(1)}s`
+          : '';
+      subEnergy.textContent = `Stint ~${stintLaps} ${stintText}${redlineInfo}`;
+    }
+  }
+
+  function redrawTrack() {
+    if (!trackCanvas || !isTrackActive()) return;
+    drawTrackChart(trackCanvas, geom, profile, runState, {
+      lang: currentLang,
+      showCornerNames: true,
+    });
+  }
+
+  function populateCircuitOptions() {
+    if (!selectCircuit) return;
+    const prev = selectCircuit.value || circuitId;
+    selectCircuit.innerHTML = TRACK_CIRCUIT_LIST.map((c) => {
+      const km = (c.lengthMeters / 1000).toFixed(2);
+      return `<option value="${c.id}">${c.shortName} (${c.countryCode} · ${km} km)</option>`;
+    }).join('');
+    selectCircuit.value = TRACK_CIRCUITS[prev as TrackCircuitId] ? prev : circuitId;
+  }
+
+  function applyLanguage() {
+    const t = TRK_I18N[currentLang];
+    const setTxt = (id: string, v: string) => {
+      const el = byId<HTMLElement>(id);
+      if (el) el.textContent = v;
+    };
+    setTxt('track-btn-back-launcher', t.backLauncher);
+    setTxt('track-btn-3d-autorotate', t.autoRotate);
+    setTxt('track-btn-3d-reset', t.resetView);
+    setTxt('track-cfg-page-title', t.pageTitle);
+    setTxt('track-cfg-live-badge', t.liveBadge);
+    setTxt('track-screen-title', t.screenTitle);
+    setTxt('track-leg-accel', t.legAccel);
+    setTxt('track-leg-coast', t.legCoast);
+    setTxt('track-leg-brake', t.legBrake);
+    setTxt('trk-lbl-engine', t.lblSavedEngine);
+    setTxt('trk-lbl-circuit', t.lblCircuit);
+    setTxt('trk-lbl-controls', t.lblControls);
+    setTxt('trk-lbl-card-lap', t.cardLapTitle);
+    setTxt('trk-lbl-card-speed', t.cardSpeedTitle);
+    setTxt('trk-lbl-card-dyn', t.cardDynamicsTitle);
+    setTxt('trk-lbl-card-energy', t.cardEnergyTitle);
+    setTxt('track-lbl-cyl-phase-title', t.cylTitle);
+    setTxt('track-lbl-phase-int', t.phaseInt);
+    setTxt('track-lbl-phase-comp', t.phaseComp);
+    setTxt('track-lbl-phase-exp', t.phaseExp);
+    setTxt('track-lbl-phase-exh', t.phaseExh);
+    setTxt('track-lbl-tel-rpm', t.telRpm);
+    setTxt('track-lbl-tel-gear', t.telGear);
+    setTxt('track-lbl-tel-throttle', t.telPedals);
+    setTxt('track-lbl-tel-speed', t.telSpeed);
+
+    if (btnCutaway) {
+      const v = getActiveViewer();
+      const isCut = v ? v.cutaway : true;
+      btnCutaway.textContent = isCut ? t.cutawayOn : t.cutawayOff;
+    }
+    if (btnReset) btnReset.textContent = t.resetBtn;
+    if (btnFinish) btnFinish.textContent = t.finishBtn;
+    populateCircuitOptions();
+    updateTelemetryAndCards();
+  }
+
+  // Event bindings
+  btnBackLauncher?.addEventListener('click', () => hooks.onShowLauncher());
+
+  btnCutaway?.addEventListener('click', () => {
+    const v = getActiveViewer();
+    const next = !(v ? v.cutaway : true);
+    if (iceViewer) {
+      iceViewer.cutaway = next;
+      iceViewer._needsRender = true;
+    }
+    if (evViewer) {
+      evViewer.cutaway = next;
+      evViewer._needsRender = true;
+    }
+    btnCutaway.classList.toggle('ativo', next);
+    btnCutaway.setAttribute('aria-pressed', next ? 'true' : 'false');
+    btnCutaway.textContent = TRK_I18N[currentLang][next ? 'cutawayOn' : 'cutawayOff'];
+  });
+
+  btnAutoRotate?.addEventListener('click', () => {
+    const v = getActiveViewer();
+    const next = !(v ? v.autoRotate : false);
+    if (iceViewer) iceViewer.autoRotate = next;
+    if (evViewer) evViewer.autoRotate = next;
+    btnAutoRotate.classList.toggle('ativo', next);
+    btnAutoRotate.setAttribute('aria-pressed', next ? 'true' : 'false');
+  });
+
+  btnResetView?.addEventListener('click', () => {
+    iceViewer?.resetView();
+    evViewer?.resetView();
+  });
+
+  selectEngine?.addEventListener('change', () => {
+    selectedEngineKey = selectEngine.value;
+    const found = getSavedEntryByKey(selectedEngineKey);
+    if (found) {
+      applySelectedEngine({ mode: found.mode, name: found.name, config: found.config });
+    }
+  });
+
+  selectCircuit?.addEventListener('change', () => {
+    const val = selectCircuit.value as TrackCircuitId;
+    if (TRACK_CIRCUITS[val]) {
+      circuitId = val;
+      recomputeProfileAndReset();
+    }
+  });
+
+  btnRun?.addEventListener('click', () => {
+    if (!profile || !activeVehicleInput) recomputeProfileAndReset();
+    if (!profile || !activeVehicleInput || !runState) return;
+    if (trackSoundOn) engineAudio.unlock();
+
+    if (runState.lapFinished) {
+      runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+      prevShiftCount = 0;
+      prevGearForAudio = runState.gear;
+      runState.running = true;
+    } else {
+      runState.running = !runState.running;
+      if (runState.running) runState.simSpeed = simSpeed;
+      else engineAudio.silence();
+    }
+    updateTelemetryAndCards();
+    redrawTrack();
+  });
+
+  btnSpeed?.addEventListener('click', () => {
+    simSpeed = simSpeed === 1 ? 2 : simSpeed === 2 ? 5 : simSpeed === 5 ? 10 : 1;
+    if (runState) runState.simSpeed = simSpeed;
+    updateTelemetryAndCards();
+  });
+
+  btnReset?.addEventListener('click', () => recomputeProfileAndReset());
+
+  btnFinish?.addEventListener('click', () => {
+    if (!profile || !activeVehicleInput) recomputeProfileAndReset();
+    if (!profile || !activeVehicleInput) return;
+    if (!runState || runState.lapFinished) {
+      runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+    }
+    runState.running = true;
+    runState.simSpeed = 10;
+    let guard = 0;
+    while (!runState.lapFinished && guard < 1400) {
+      stepTrackSimulation(runState, geom, profile, activeVehicleInput, 0.08);
+      guard++;
+    }
+    runState.simSpeed = simSpeed;
+    runState.running = false;
+    engineAudio.silence();
+    updateTelemetryAndCards();
+    redrawTrack();
+  });
+
+  btnSound?.addEventListener('click', () => {
+    trackSoundOn = !trackSoundOn;
+    if (trackSoundOn) engineAudio.unlock();
+    else engineAudio.silence();
+    updateTelemetryAndCards();
+  });
+
+  if (typeof ResizeObserver !== 'undefined' && trackCanvas?.parentElement) {
+    new ResizeObserver(() => redrawTrack()).observe(trackCanvas.parentElement);
+  }
+  window.addEventListener('resize', () => {
+    if (isTrackActive()) {
+      iceViewer?.resize();
+      evViewer?.resize();
+      redrawTrack();
+    }
+  });
+
+  populateCircuitOptions();
+  applyLanguage();
+
+  return {
+    activate(lang: AppLang) {
+      currentLang = lang === 'en' ? 'en' : 'pt';
+      applyLanguage();
+      if (dashboardMain) {
+        dashboardMain.classList.remove('dyno-hidden');
+        dashboardMain.classList.add('dyno-compact');
+      }
+      void refreshSavedEngines().then(() => {
+        if (hasSavedEngine) {
+          if (activeMode === 'electric') {
+            evViewer?.resize();
+            evViewer?.setRightPanelVisible(true, true);
+            evViewer?.resumeLoop();
+          } else {
+            iceViewer?.resize();
+            iceViewer?.setRightPanelVisible(true, true);
+            iceViewer?.resumeLoop();
+          }
+        }
+        requestAnimationFrame(() => redrawTrack());
+      });
+    },
+    deactivate() {
+      if (runState) runState.running = false;
+      engineAudio.silence();
+      updateTelemetryAndCards();
+    },
+    setLang(lang: AppLang) {
+      if (lang !== currentLang) {
+        currentLang = lang;
+        applyLanguage();
+        void refreshSavedEngines();
+      }
+    },
+    refreshStudioBg() {
+      iceViewer?.rebuildEnv();
+      evViewer?.rebuildEnv();
+    },
+    refreshPerfMode() {
+      iceViewer?.resize();
+      iceViewer?.rebuildScene();
+      evViewer?.resize();
+      evViewer?.rebuildScene();
+      redrawTrack();
+    },
+    refreshSavedEngines,
+    getActiveEngineMode() {
+      return activeMode;
+    },
+  };
+}

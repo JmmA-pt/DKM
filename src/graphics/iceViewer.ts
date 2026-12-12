@@ -72,6 +72,8 @@ export interface IceViewerSimHooks {
   getSlowMo: () => number;
   getOutputDriveScale?: () => number;
   onTick: (dt: number, now: number) => void;
+  stageId?: string;
+  dashboardMainId?: string;
 }
 
 export class IceMotor3DViewer extends BaseMotor3DViewer {
@@ -139,7 +141,11 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
   private readonly hooks: IceViewerSimHooks;
 
   constructor(canvas: HTMLCanvasElement, hooks: IceViewerSimHooks) {
-    super(canvas, 'motor-bg-stage', 'dashboard-main');
+    super(
+      canvas,
+      hooks.stageId || 'motor-bg-stage',
+      hooks.dashboardMainId || 'dashboard-main'
+    );
     this.hooks = hooks;
     this.initBase();
   }

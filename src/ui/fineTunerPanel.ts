@@ -225,6 +225,13 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   function render() {
     const ctx = hooks.getContext();
     syncMountTarget(ctx.mode);
+    const showBottomFt =
+      appState.isFineTunerEnabled() &&
+      ctx.mode !== 'launcher' &&
+      Boolean(ctx.isFineTunerPage);
+    if (bottomContent) {
+      bottomContent.hidden = !showBottomFt;
+    }
     const showRightAi =
       appState.isFineTunerEnabled() &&
       ctx.mode !== 'launcher' &&

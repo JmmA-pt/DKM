@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import { computeEvDyno } from '../src/physics/evPhysics';
+import { computeIceDyno } from '../src/physics/icePhysics';
+import {
+  buildTrackGeometry,
+  createTrackRunState,
+  estimateTrackLap,
+  formatLapTime,
+  stepTrackSimulation,
+  TRACK_CIRCUIT_LIST,
+  type TrackVehicleInput,
+} from '../src/physics/trackSim';
+import type { EvConfig, IceConfig } from '../src/types/powertrain';
+
+function makeIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
+  return {
+    bore: 86,
+    stroke: 86,
+    compression_ratio: 10.6,
+    max_rpm: 8200,
+    combustivel: 'Gasolina 98',
+    ciclo: '4T',
+    cilindros: 6,
+    admissao: 'Turbo',
+    turbo_config: 'Paralelo',
+    fuel_system: 'Injeção',
+    intake_type: 'ITBs',
+    intake_material: 'Fibra de Carbono',
+    radiator_type: 'Triple-Pass Racing',
+    flywheel: 'Aligeirado Cromoly',
+    damper: 'Elastómero OEM',
+    damper_weight: 2.8,
+    gearbox_type: 'DCT',
+    gearbox_speeds: 6,
+    clutch_type: 'Carbono Multi-Disco',
+    final_drive: 3.73,
+    exhaust_type: 'Race Titanium',
+    exhaust_tips: 'Dupla',
+    exhaust_junction: 'X-Pipe',
+    exhaust_diameter: 76,
+    formato: 'I',
+    v_angle: '60',
+    material: 'Alumínio',
+    piston_material: 'Forged',
+    camshaft: 'DOHC',
+    valve_type: 'Freevalve',
+    num_valvulas: 4,
+    turbo_bar: 1.5,
+    sc_bar: 0,
+    hybrid_type: 'PHEV P2+P4',
+    emotor_arch: 'PMSM Radial',
+    emotor_kw: 140,
+    emotor_winding: 'Hairpin Cobre',
+    emotor_cooling: 'Glicol (Camisa)',
+    inverter_type: 'SiC Dual 800V',
+    hv_voltage: 400,
+    battery_arch: 'Sub-Piso',
+    battery_chem: 'NMC 811',
+    cell_format: 'Prismática',
+    battery_kwh: 18,
+    hybrid_mode: 'Equilibrado',
+    hybrid_enabled: false,
+    ...overrides,
+  };
+}
+
+function makeEvConfig(overrides: Partial<EvConfig> = {}): EvConfig {
+  return {
+    topology: 'Dual',
+    motor_type: 'PMSM',
+    stator_diam: 250,
+    stack_len: 165,
+    poles: 8,
+    winding: 'Hairpin Cobre',
+    housing_mat: 'Alumínio Fundido',
+    rotor_type: 'Neodímio N52 (V-Shape)',
+    cooling: 'Óleo Direto',
+    bearing_type: 'Cerâmica Si3N4',
+    field_weakening: 'Agressivo',
+    regen_mode: 'Forte',
+    rotor_mass: 14.5,
+    voltage: 800,
+    inverter: 'SiC Dual',
+    current_limit: 750,
+    battery_chem: 'NCA Performance',
+    battery_kwh: 90,
+    cell_format: 'Cilíndrica 4680',
+    pack_arch: 'Skateboard (Piso)',
+    drive_mode: 'Sport',
+    max_rpm: 18000,
+    gearbox_type: 'Caixa EV 2V',
+    gearbox_speeds: '2',
+    diff_type: 'e-LSD Vetorizado',
+    final_drive: 9.73,
+    ...overrides,
+  };
+}
+
+describe('trackSim', () => {
+  it('provides at least 5 well-known circuits with valid closed geometry', () => {
+    expect(TRACK_CIRCUIT_LIST.length).toBeGreaterThanOrEqual(5);
+    for (const c of TRACK_CIRCUIT_LIST) {
+      const geom = buildTrackGeometry(c.id);
+      expect(geom.samples.length).toBeGreaterThan(150);
+      expect(Math.abs(geom.totalLengthMeters - c.lengthMeters)).toBeLessThan(1);
+      expect(c.corners.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('estimates faster Monza lap for a high-power track build than a city build', () => {
+    const monza = buildTrackGeometry('monza');
+
+    const trackCfg = makeIceConfig();
+    const trackDyno = computeIceDyno(trackCfg, false);
+    const fastInput: TrackVehicleInput = {
+      mode: 'ice',
+      archetypeId: 'track',
+      vehicleWeightTonnes: 1.35,
+      peakPowerKw: trackDyno.peakPowerKw,
+      peakTorqueNm: trackDyno.peakTorqueNm,
+      idleRpm: 900,
+      maxRpm: trackCfg.max_rpm,
+      dynoPoints: trackDyno.points,
+      iceConfig: trackCfg,
+    };
+
+    const cityCfg = makeIceConfig({
+      cilindros: 3,
+      bore: 74,
+      stroke: 80,
+      admissao: 'Atmosférico',
+      turbo_bar: 0,
+      max_rpm: 6200,
+    });
+    const cityDyno = computeIceDyno(cityCfg, false);
+    const slowInput: TrackVehicleInput = {
+      mode: 'ice',
+      archetypeId: 'city',
+      vehicleWeightTonnes: 1.2,
+      peakPowerKw: cityDyno.peakPowerKw,
+      peakTorqueNm: cityDyno.peakTorqueNm,
+      idleRpm: 800,
+      maxRpm: cityCfg.max_rpm,
+      dynoPoints: cityDyno.points,
+      iceConfig: cityCfg,
+    };
+
+    const fastEst = estimateTrackLap(monza, fastInput);
+    const slowEst = estimateTrackLap(monza, slowInput);
+
+    expect(fastEst.estTopSpeedKmh).toBeGreaterThan(slowEst.estTopSpeedKmh);
+    expect(fastEst.estLapTimeSec).toBeLessThan(slowEst.estLapTimeSec);
+    expect(fastEst.estSectorTimesSec.reduce((a, b) => a + b, 0)).toBeCloseTo(
+      fastEst.estLapTimeSec,
+      1
+    );
+  });
+
+  it('completes a simulated EV lap at Laguna Seca with all 3 sectors and performance stats', () => {
+    const laguna = buildTrackGeometry('laguna_seca');
+    const evCfg = makeEvConfig();
+    const evDyno = computeEvDyno(evCfg);
+    const input: TrackVehicleInput = {
+      mode: 'electric',
+      archetypeId: 'supercar',
+      vehicleWeightTonnes: 1.85,
+      peakPowerKw: evDyno.peakPowerKw,
+      peakTorqueNm: evDyno.peakTorqueNm,
+      idleRpm: 0,
+      maxRpm: evCfg.max_rpm,
+      dynoPoints: evDyno.points,
+      evConfig: evCfg,
+      evEffPct: evDyno.effPct,
+    };
+
+    const profile = estimateTrackLap(laguna, input);
+    const run = createTrackRunState(laguna, profile, input, 10);
+    run.running = true;
+
+    let steps = 0;
+    while (!run.lapFinished && steps < 600) {
+      stepTrackSimulation(run, laguna, profile, input, 0.05);
+      steps++;
+    }
+
+    expect(run.lapFinished).toBe(true);
+    expect(run.progress).toBe(1);
+    expect(run.elapsedSec).toBeGreaterThan(40);
+    expect(run.elapsedSec).toBeLessThan(200);
+    expect(run.sectorTimesSec[0]).not.toBeNull();
+    expect(run.sectorTimesSec[1]).not.toBeNull();
+    expect(run.sectorTimesSec[2]).not.toBeNull();
+    expect(run.peakSpeedKmh).toBeGreaterThan(150);
+    expect(run.peakLatG).toBeGreaterThan(0.5);
+    expect(run.fuelOrEnergyUsed).toBeGreaterThan(0.1);
+    expect(formatLapTime(run.elapsedSec)).toMatch(/^\d+:\d{2}\.\d{2}$/);
+  });
+
+  it('derives vehicle mass automatically from engine config when archetype/weight are omitted', () => {
+    const spa = buildTrackGeometry('spa');
+    const cfg = makeIceConfig();
+    const dyno = computeIceDyno(cfg, false);
+    const input: TrackVehicleInput = {
+      mode: 'ice',
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 880,
+      maxRpm: cfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: cfg,
+    };
+
+    const est = estimateTrackLap(spa, input);
+    expect(est.estLapTimeSec).toBeGreaterThan(70);
+    expect(est.estTopSpeedKmh).toBeGreaterThan(180);
+    expect(est.powerToWeightKwPerT).toBeGreaterThan(50);
+  });
+});
