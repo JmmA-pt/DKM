@@ -670,8 +670,8 @@ addGearboxModel(xFront: number, bellR = 0.68) {
             gearXPositions.push(gx);
             const rawRatio = Number(customRatios[gi]);
             const hasCustom = Number.isFinite(rawRatio) && rawRatio > 0;
-            const clampedRatio = hasCustom ? Math.max(1.0, Math.min(5.0, rawRatio)) : (3.9 - frac * 2.9);
-            const tNorm = (clampedRatio - 1.0) / 4.0;
+            const clampedRatio = hasCustom ? Math.max(0.4, Math.min(5.0, rawRatio)) : (3.9 - frac * 2.9);
+            const tNorm = (clampedRatio - 0.4) / 4.6;
             const topR = 0.145 - tNorm * 0.062;
             const botR = 0.290 - topR;
             const gCol = (gi % 2 === 0) ? [0.66, 0.71, 0.78, 1.0] : [0.54, 0.59, 0.66, 1.0];

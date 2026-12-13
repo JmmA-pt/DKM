@@ -98,7 +98,7 @@ function makeEvConfig(overrides: Partial<EvConfig> = {}): EvConfig {
 
 describe('trackSim', () => {
   it('provides at least 5 well-known circuits with valid closed geometry', () => {
-    expect(TRACK_CIRCUIT_LIST.length).toBeGreaterThanOrEqual(5);
+    expect(TRACK_CIRCUIT_LIST.length).toBeGreaterThanOrEqual(9);
     for (const c of TRACK_CIRCUIT_LIST) {
       const geom = buildTrackGeometry(c.id);
       expect(geom.samples.length).toBeGreaterThan(150);
@@ -214,5 +214,59 @@ describe('trackSim', () => {
     expect(est.estLapTimeSec).toBeGreaterThan(70);
     expect(est.estTopSpeedKmh).toBeGreaterThan(180);
     expect(est.powerToWeightKwPerT).toBeGreaterThan(50);
+  });
+
+  it('simulates a 3 km standing-start drag strip with overdrive gear support', () => {
+    const drag = buildTrackGeometry('drag_strip');
+    expect(drag.totalLengthMeters).toBe(3000);
+    expect(drag.spec.isDragStrip).toBe(true);
+    expect(drag.samples.every((s) => s.kappa === 0)).toBe(true);
+
+    const highPowerCfg = makeIceConfig({
+      cilindros: 8,
+      turbo_bar: 2.2,
+      max_rpm: 8500,
+      final_drive: 3.1,
+    });
+    const dyno = computeIceDyno(highPowerCfg, false);
+    const shortInput: TrackVehicleInput = {
+      mode: 'ice',
+      archetypeId: 'hypercar',
+      vehicleWeightTonnes: 1.45,
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 900,
+      maxRpm: highPowerCfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: highPowerCfg,
+      customGearRatios: [3.6, 2.5, 1.85, 1.4, 1.15, 1.0],
+    };
+    const overdriveInput: TrackVehicleInput = {
+      ...shortInput,
+      customGearRatios: [3.6, 2.5, 1.85, 1.25, 0.85, 0.55],
+    };
+
+    const shortEst = estimateTrackLap(drag, shortInput);
+    const odEst = estimateTrackLap(drag, overdriveInput);
+    expect(odEst.estTopSpeedKmh).toBeGreaterThan(shortEst.estTopSpeedKmh);
+
+    const run = createTrackRunState(drag, odEst, overdriveInput, 10);
+    expect(run.speedMs).toBeLessThan(5);
+    run.running = true;
+
+    let steps = 0;
+    while (!run.lapFinished && steps < 400) {
+      stepTrackSimulation(run, drag, odEst, overdriveInput, 0.05);
+      steps++;
+    }
+    expect(run.lapFinished).toBe(true);
+    expect(run.progress).toBe(1);
+    expect(run.elapsedSec).toBeGreaterThan(15);
+    expect(run.elapsedSec).toBeLessThan(80);
+    expect(run.peakSpeedKmh).toBeGreaterThan(260);
+    expect(run.peakLatG).toBe(0);
+    expect(run.sectorTimesSec[0]).not.toBeNull();
+    expect(run.sectorTimesSec[1]).not.toBeNull();
+    expect(run.sectorTimesSec[2]).not.toBeNull();
   });
 });

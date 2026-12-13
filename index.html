@@ -601,42 +601,42 @@
                         </span>
                     </span>
                 </button>
+
+                <button type="button" class="launcher-card launcher-card-track" id="btn-launch-track">
+                    <div class="launcher-popout-layer" aria-hidden="true">
+                        <span class="launch-shockwave"></span>
+                        <span class="pop-sym pop-tl">
+                            <svg class="pop-svg pop-anim-float" width="44" height="44" viewBox="0 0 48 48" fill="none">
+                                <path d="M12 8v32" stroke="#cbd5e1" stroke-width="2.6" stroke-linecap="round"/>
+                                <path d="M14 9h22l-4 7 4 7H14z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5" stroke-linejoin="round"/>
+                                <rect x="15" y="10" width="5" height="6" fill="#064e3b"/>
+                                <rect x="25" y="10" width="5" height="6" fill="#064e3b"/>
+                                <rect x="20" y="16" width="5" height="6" fill="#064e3b"/>
+                            </svg>
+                        </span>
+                        <span class="pop-sym pop-tr">
+                            <svg class="pop-svg pop-anim-float" width="46" height="46" viewBox="0 0 48 48" fill="none">
+                                <path d="M8 32c3-14 14-20 28-14 6 2 6 12-4 14-10 2-12 8-24 0z" stroke="#34d399" stroke-width="2.5" fill="rgba(16,185,129,0.14)"/>
+                                <circle cx="34" cy="18" r="3.5" fill="#fde047" stroke="#ffffff" stroke-width="1.2"/>
+                            </svg>
+                        </span>
+                    </div>
+                    <div>
+                        <div class="launcher-card-head">
+                            <span class="launcher-card-badge" id="launcher-track-badge">SIMULADOR DE PISTA</span>
+                            <span class="launcher-card-icon" aria-hidden="true">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                            </span>
+                        </div>
+                        <h2 class="launcher-card-title" id="launcher-track-title">Track Sim</h2>
+                        <p class="launcher-card-desc" id="launcher-track-desc">Testa motores guardados em 9 pistas</p>
+                    </div>
+                    <span class="launcher-card-cta">
+                        <span id="launcher-track-cta">Abrir Pista →</span>
+                    </span>
+                </button>
             </div>
         </div>
-
-        <button type="button" class="launcher-card launcher-card-track launcher-track-corner" id="btn-launch-track">
-            <div class="launcher-popout-layer" aria-hidden="true">
-                <span class="launch-shockwave"></span>
-                <span class="pop-sym pop-tl">
-                    <svg class="pop-svg pop-anim-float" width="44" height="44" viewBox="0 0 48 48" fill="none">
-                        <path d="M12 8v32" stroke="#cbd5e1" stroke-width="2.6" stroke-linecap="round"/>
-                        <path d="M14 9h22l-4 7 4 7H14z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5" stroke-linejoin="round"/>
-                        <rect x="15" y="10" width="5" height="6" fill="#064e3b"/>
-                        <rect x="25" y="10" width="5" height="6" fill="#064e3b"/>
-                        <rect x="20" y="16" width="5" height="6" fill="#064e3b"/>
-                    </svg>
-                </span>
-                <span class="pop-sym pop-tr">
-                    <svg class="pop-svg pop-anim-float" width="46" height="46" viewBox="0 0 48 48" fill="none">
-                        <path d="M8 32c3-14 14-20 28-14 6 2 6 12-4 14-10 2-12 8-24 0z" stroke="#34d399" stroke-width="2.5" fill="rgba(16,185,129,0.14)"/>
-                        <circle cx="34" cy="18" r="3.5" fill="#fde047" stroke="#ffffff" stroke-width="1.2"/>
-                    </svg>
-                </span>
-            </div>
-            <div>
-                <div class="launcher-card-head">
-                    <span class="launcher-card-badge" id="launcher-track-badge">SIMULADOR DE PISTA</span>
-                    <span class="launcher-card-icon" aria-hidden="true">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                    </span>
-                </div>
-                <h2 class="launcher-card-title" id="launcher-track-title">Track Sim</h2>
-                <p class="launcher-card-desc" id="launcher-track-desc">Testa motores guardados em 6 circuitos</p>
-            </div>
-            <span class="launcher-card-cta">
-                <span id="launcher-track-cta">Abrir Pista →</span>
-            </span>
-        </button>
 
         <div id="launch-transition-overlay" class="launch-transition-overlay" hidden aria-hidden="true">
             <div class="launch-overlay-stage">
@@ -817,7 +817,7 @@
     <div class="ui-layer">
         <div class="topbar-row">
             <div class="topbar-subsystems-wrap">
-                <nav class="dashboard-topbar topbar-subsystems" aria-label="Subsistemas do Grupo Propulsor Híbrido">
+                <nav class="dashboard-topbar topbar-subsystems" id="ice-subsystems-nav" aria-label="Subsistemas do Motor a Combustão">
                     <button type="button" class="btn-3d-ctrl btn-back-launcher" id="btn-back-launcher" title="Voltar ao ecrã inicial (ICE · Híbrido · 100% Elétrico)">← Início</button>
                     <button type="button" class="btn-3d-ctrl ativo" id="btn-top-engine" aria-pressed="true" title="Ver modelo 3D separado do Motor a Combustão">Combustão</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-top-gearbox" aria-expanded="false" title="Ver modelo separado da Caixa de Velocidades 3D">Caixa de Velocidades</button>
@@ -888,7 +888,7 @@
                         </div>
                         <div class="campo-grupo campo-span-2 gear-ratios-section" id="gear-ratios-section">
                             <div class="gear-ratios-head">
-                                <label id="lbl-gear-ratios">TAMANHO DAS MUDANÇAS (1 – 5)</label>
+                                <label id="lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
                                 <button type="button" class="btn-gear-reset" id="btn-gear-ratios-reset">Repor</button>
                             </div>
                             <div class="gear-ratios-list" id="gear-ratios-list"></div>
@@ -1524,7 +1524,7 @@
                         </div>
                         <div class="campo-grupo campo-span-2 gear-ratios-section" id="ev-gear-ratios-section">
                             <div class="gear-ratios-head">
-                                <label id="ev-lbl-gear-ratios">TAMANHO DAS MUDANÇAS (1 – 5)</label>
+                                <label id="ev-lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
                                 <button type="button" class="btn-gear-reset" id="ev-btn-gear-ratios-reset">Repor</button>
                             </div>
                             <div class="gear-ratios-list" id="ev-gear-ratios-list"></div>

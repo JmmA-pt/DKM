@@ -24,7 +24,7 @@ export interface GearShiftParams {
   customRatios?: number[];
 }
 
-export const MIN_GEAR_RATIO = 1.0;
+export const MIN_GEAR_RATIO = 0.4;
 export const MAX_GEAR_RATIO = 5.0;
 
 export interface GearRatioInversion {
@@ -54,7 +54,7 @@ export interface AutoShiftInput {
 }
 
 /**
- * Clamps a single gear ratio into [1.00, 5.00] rounded to 2 decimals.
+ * Clamps a single gear ratio into [0.40, 5.00] rounded to 2 decimals.
  */
 export function clampGearRatio(val: number, fallback = 1.0): number {
   const n = Number(val);
@@ -80,7 +80,7 @@ export function getEvMaxGears(gearboxType: string, gearboxSpeeds: string | numbe
 }
 
 /**
- * Returns default progressive gear ratios in [1.00, 5.00] for the given gear count.
+ * Returns default progressive gear ratios in [0.40, 5.00] for the given gear count.
  */
 export function getDefaultGearRatios(maxGears: number, isEv = false): number[] {
   const clampedMax = Math.max(1, Math.round(maxGears));
@@ -108,7 +108,7 @@ export function getDefaultGearRatios(maxGears: number, isEv = false): number[] {
 }
 
 /**
- * Merges user-supplied gear ratios with defaults and clamps every gear to [1.00, 5.00].
+ * Merges user-supplied gear ratios with defaults and clamps every gear to [0.40, 5.00].
  */
 export function resolveGearRatios(
   maxGears: number,
@@ -521,7 +521,7 @@ export function getOutputDriveScale(
   if (gRatio <= 0) return 0.06;
   const cvtSweep = maxGears === 1 && cvtRpmFrac > 0 ? 0.72 + cvtRpmFrac * 0.95 : 1.0;
   const base = (isEv ? 1.0 / gRatio : 0.82 / gRatio) * finalDriveLoadFactor * cvtSweep;
-  return Math.max(0.18, Math.min(2.6, base));
+  return Math.max(0.18, Math.min(3.5, base));
 }
 
 /**

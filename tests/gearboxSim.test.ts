@@ -49,11 +49,12 @@ describe('gearboxSim', () => {
     expect(getGearRatio(2, 2, true)).toBe(1.0);
   });
 
-  it('clamps and applies custom per-gear ratios in [1.00, 5.00]', () => {
-    expect(clampGearRatio(0.4)).toBe(1.0);
+  it('clamps and applies custom per-gear ratios in [0.40, 5.00]', () => {
+    expect(clampGearRatio(0.2)).toBe(0.4);
+    expect(clampGearRatio(0.4)).toBe(0.4);
     expect(clampGearRatio(6.5)).toBe(5.0);
-    const custom = resolveGearRatios(4, [5.8, 3.1, 0.5, 1.25], false);
-    expect(custom).toEqual([5.0, 3.1, 1.0, 1.25]);
+    const custom = resolveGearRatios(4, [5.8, 3.1, 0.2, 0.55], false);
+    expect(custom).toEqual([5.0, 3.1, 0.4, 0.55]);
 
     const shortFirstShift = computeGearShiftRpm({
       currentRpm: 7000,

@@ -21,7 +21,7 @@ export interface GearRatioControlsHandle {
 }
 
 /**
- * Renders and synchronizes per-gear ratio sliders & numeric inputs (1.00..5.00)
+ * Renders and synchronizes per-gear ratio sliders & numeric inputs (0.40..5.00)
  * inside a gearbox popover based on the active gear count.
  */
 export function createGearRatioControls(
@@ -92,7 +92,7 @@ export function createGearRatioControls(
       range.max = MAX_GEAR_RATIO.toFixed(2);
       range.step = '0.01';
       range.dataset.gearIdx = String(i);
-      range.setAttribute('aria-label', `${i + 1}ª (1 - 5)`);
+      range.setAttribute('aria-label', `${i + 1}ª (0.4 - 5)`);
       range.disabled = isLocked;
 
       const num = document.createElement('input');
@@ -102,7 +102,7 @@ export function createGearRatioControls(
       num.max = MAX_GEAR_RATIO.toFixed(2);
       num.step = '0.01';
       num.dataset.gearIdx = String(i);
-      num.setAttribute('aria-label', `${i + 1}ª (1 - 5)`);
+      num.setAttribute('aria-label', `${i + 1}ª (0.4 - 5)`);
       num.disabled = isLocked;
 
       range.addEventListener('input', () => {

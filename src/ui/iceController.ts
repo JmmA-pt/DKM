@@ -117,6 +117,7 @@ export function createIceController(
   const selectIntakeMaterial = byId<HTMLSelectElement>('select-intake-material');
   const selectRadiatorType = byId<HTMLSelectElement>('select-radiator-type');
 
+  const iceSubsystemsNav = byId<HTMLElement>('ice-subsystems-nav');
   const btnTopEngine = byId<HTMLButtonElement>('btn-top-engine');
   const btnTopGearbox = byId<HTMLButtonElement>('btn-top-gearbox');
   const btnTopExhaust = byId<HTMLButtonElement>('btn-top-exhaust');
@@ -1534,6 +1535,12 @@ export function createIceController(
     if (btnTopExhaust) btnTopExhaust.title = t.topExhaustTitle;
     if (btnTopElectric) btnTopElectric.title = t.topElectricTitle;
     if (btnTopAll) btnTopAll.title = t.topAllTitle;
+    if (iceSubsystemsNav) {
+      iceSubsystemsNav.setAttribute(
+        'aria-label',
+        hybridEnabled ? t.subsystemsNavAriaHybrid : t.subsystemsNavAriaIce
+      );
+    }
 
     syncSubsystemUI();
     syncBoostControls(false);

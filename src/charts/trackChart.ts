@@ -82,7 +82,7 @@ export function drawTrackChart(
     if (idx === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.closePath();
+  if (!geom.spec.isDragStrip) ctx.closePath();
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
   ctx.lineWidth = compact ? 7.5 : 9.5;
   ctx.stroke();
@@ -92,12 +92,31 @@ export function drawTrackChart(
   ctx.lineWidth = compact ? 4.8 : 6.2;
   ctx.stroke();
 
+  if (geom.spec.isDragStrip) {
+    // Drag strip staging lane sidelines
+    const x0 = mapX(samples[0].rx);
+    const x1 = mapX(samples[samples.length - 1].rx);
+    const yMid = mapY(samples[0].ry);
+    const laneHalf = compact ? 8 : 10;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    for (const dy of [-laneHalf, laneHalf]) {
+      ctx.beginPath();
+      ctx.moveTo(x0, yMid + dy);
+      ctx.lineTo(x1, yMid + dy);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
   // Estimated speed-profile heat centerline (muted cyan -> warm amber)
   if (profile) {
     const vMaxEst = Math.max(30, ...profile.vProfileMs);
-    for (let i = 0; i < samples.length; i++) {
+    const heatCount = geom.spec.isDragStrip ? samples.length - 1 : samples.length;
+    for (let i = 0; i < heatCount; i++) {
       const a = samples[i];
-      const b = samples[(i + 1) % samples.length];
+      const b = samples[geom.spec.isDragStrip ? i + 1 : (i + 1) % samples.length];
       const ratio = Math.max(0, Math.min(1, profile.vProfileMs[i] / vMaxEst));
       ctx.beginPath();
       ctx.moveTo(mapX(a.rx), mapY(a.ry));
@@ -157,23 +176,28 @@ export function drawTrackChart(
     ctx.fillText(`S${sIdx + 1}`, sx + nx * 11, sy + ny * 11 + 3);
   });
 
-  // Start / Finish checkered marker
-  const s0 = samples[0];
-  const sfX = mapX(s0.rx);
-  const sfY = mapY(s0.ry);
-  const sfNx = -s0.ty;
-  const sfNy = s0.tx;
-  ctx.beginPath();
-  ctx.moveTo(sfX - sfNx * 6.5, sfY - sfNy * 6.5);
-  ctx.lineTo(sfX + sfNx * 6.5, sfY + sfNy * 6.5);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.setLineDash([2.5, 2.5]);
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // Start / Finish checkered marker (both ends on Drag Strip)
+  const drawCheckeredGate = (pt: { rx: number; ry: number; tx: number; ty: number }) => {
+    const sfX = mapX(pt.rx);
+    const sfY = mapY(pt.ry);
+    const sfNx = -pt.ty;
+    const sfNy = pt.tx;
+    ctx.beginPath();
+    ctx.moveTo(sfX - sfNx * 6.5, sfY - sfNy * 6.5);
+    ctx.lineTo(sfX + sfNx * 6.5, sfY + sfNy * 6.5);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  drawCheckeredGate(samples[0]);
+  if (geom.spec.isDragStrip && samples.length > 1) {
+    drawCheckeredGate(samples[samples.length - 1]);
+  }
 
   // Key corner labels
   if (opts.showCornerNames !== false) {

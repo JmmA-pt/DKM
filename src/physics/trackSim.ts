@@ -25,7 +25,10 @@ export type TrackCircuitId =
   | 'nordschleife'
   | 'suzuka'
   | 'silverstone'
-  | 'laguna_seca';
+  | 'laguna_seca'
+  | 'interlagos'
+  | 'le_mans'
+  | 'drag_strip';
 
 export interface TrackCornerMarker {
   frac: number;
@@ -44,6 +47,7 @@ export interface TrackCircuitSpec {
   characteristicEn: string;
   sectorSplits: [number, number];
   hasOverpass?: boolean;
+  isDragStrip?: boolean;
   corners: TrackCornerMarker[];
   controlPoints: ReadonlyArray<readonly [number, number]>;
 }
@@ -422,6 +426,115 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
       [0.20, 0.78],
     ],
   },
+  interlagos: {
+    id: 'interlagos',
+    name: 'Autódromo José Carlos Pace (Interlagos)',
+    shortName: 'Interlagos',
+    countryCode: 'BR',
+    lengthMeters: 4309,
+    turns: 15,
+    gripMultiplier: 0.99,
+    characteristicPt: 'Curvas técnicas, S do Senna & Subida dos Boxes em altitude',
+    characteristicEn: 'Flowing elevation changes, Senna S & Subida dos Boxes climb',
+    sectorSplits: [0.30, 0.72],
+    corners: [
+      { frac: 0.11, name: 'S do Senna' },
+      { frac: 0.25, name: 'Curva do Sol' },
+      { frac: 0.39, name: 'Lago' },
+      { frac: 0.56, name: 'Ferradura' },
+      { frac: 0.69, name: 'Pinheirinho' },
+      { frac: 0.85, name: 'Junção' },
+    ],
+    controlPoints: [
+      [0.26, 0.80],
+      [0.54, 0.74],
+      [0.80, 0.64],
+      [0.86, 0.56],
+      [0.78, 0.52],
+      [0.82, 0.44],
+      [0.74, 0.30],
+      [0.56, 0.22],
+      [0.34, 0.20],
+      [0.16, 0.28],
+      [0.18, 0.42],
+      [0.34, 0.42],
+      [0.44, 0.36],
+      [0.54, 0.42],
+      [0.48, 0.54],
+      [0.34, 0.50],
+      [0.24, 0.58],
+      [0.14, 0.70],
+      [0.18, 0.80],
+    ],
+  },
+  le_mans: {
+    id: 'le_mans',
+    name: 'Circuit des 24 Heures du Mans',
+    shortName: 'Le Mans',
+    countryCode: 'FR',
+    lengthMeters: 13626,
+    turns: 38,
+    gripMultiplier: 1.0,
+    characteristicPt: '24 Horas de resistência · Retas de Mulsanne & Curvas Porsche',
+    characteristicEn: '24h endurance icon · Mulsanne Straights & Porsche Curves',
+    sectorSplits: [0.33, 0.68],
+    corners: [
+      { frac: 0.10, name: 'Dunlop' },
+      { frac: 0.22, name: 'Tertre Rouge' },
+      { frac: 0.40, name: 'Hunaudières' },
+      { frac: 0.59, name: 'Mulsanne' },
+      { frac: 0.73, name: 'Arnage' },
+      { frac: 0.86, name: 'Porsche' },
+    ],
+    controlPoints: [
+      [0.16, 0.66],
+      [0.16, 0.44],
+      [0.22, 0.34],
+      [0.18, 0.24],
+      [0.26, 0.18],
+      [0.44, 0.20],
+      [0.47, 0.24],
+      [0.50, 0.20],
+      [0.66, 0.20],
+      [0.69, 0.24],
+      [0.72, 0.20],
+      [0.88, 0.22],
+      [0.91, 0.28],
+      [0.84, 0.44],
+      [0.78, 0.62],
+      [0.72, 0.70],
+      [0.75, 0.78],
+      [0.68, 0.84],
+      [0.50, 0.80],
+      [0.36, 0.76],
+      [0.28, 0.82],
+      [0.20, 0.78],
+    ],
+  },
+  drag_strip: {
+    id: 'drag_strip',
+    name: '3 km Standing-Start Drag Strip',
+    shortName: 'Drag Strip 3 km',
+    countryCode: 'DRAG',
+    lengthMeters: 3000,
+    turns: 0,
+    gripMultiplier: 1.14,
+    isDragStrip: true,
+    characteristicPt: 'Arrancada de 3.00 km · Partida parada & velocidade máxima',
+    characteristicEn: '3.00 km Standing-Start Drag Strip · Pure top-speed pull',
+    sectorSplits: [0.134, 0.536],
+    corners: [
+      { frac: 0.134, name: '402m' },
+      { frac: 0.333, name: '1 km' },
+      { frac: 0.536, name: '1.61 km' },
+      { frac: 0.8, name: '2.4 km' },
+      { frac: 0.99, name: '3 km' },
+    ],
+    controlPoints: [
+      [0.08, 0.52],
+      [0.92, 0.52],
+    ],
+  },
 };
 
 export const TRACK_CIRCUIT_LIST: TrackCircuitSpec[] = [
@@ -431,6 +544,9 @@ export const TRACK_CIRCUIT_LIST: TrackCircuitSpec[] = [
   TRACK_CIRCUITS.suzuka,
   TRACK_CIRCUITS.silverstone,
   TRACK_CIRCUITS.laguna_seca,
+  TRACK_CIRCUITS.interlagos,
+  TRACK_CIRCUITS.le_mans,
+  TRACK_CIRCUITS.drag_strip,
 ];
 
 const geometryCache = new Map<TrackCircuitId, TrackGeometry>();
@@ -452,6 +568,31 @@ export function buildTrackGeometry(circuitId: TrackCircuitId): TrackGeometry {
   if (cached) return cached;
 
   const spec = TRACK_CIRCUITS[circuitId] || TRACK_CIRCUITS.monza;
+  if (spec.isDragStrip) {
+    const count = 180;
+    const ds = spec.lengthMeters / count;
+    const samples: TrackSample[] = [];
+    for (let i = 0; i < count; i++) {
+      const frac = i / count;
+      samples.push({
+        s: i * ds,
+        ds,
+        rx: 0.08 + frac * 0.84,
+        ry: 0.52,
+        tx: 1,
+        ty: 0,
+        kappa: 0,
+      });
+    }
+    const geom: TrackGeometry = {
+      spec,
+      samples,
+      totalLengthMeters: spec.lengthMeters,
+    };
+    geometryCache.set(circuitId, geom);
+    return geom;
+  }
+
   const pts = spec.controlPoints;
   const nCtrl = pts.length;
   const subDivs = spec.id === 'nordschleife' ? 24 : 18;
@@ -618,7 +759,7 @@ function resolveVehicleParams(input: TrackVehicleInput) {
 
   const idleRpm = Math.max(0, input.idleRpm || (isEv ? 0 : 850));
   const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 7500));
-  const topGearRatio = Math.max(0.5, gearRatios[gearRatios.length - 1] || 1.0);
+  const topGearRatio = Math.max(0.4, gearRatios[gearRatios.length - 1] || 1.0);
 
   // Max speed allowed by gearing at redline
   const topWheelRpm = maxRpm / (topGearRatio * finalDrive);
@@ -626,7 +767,7 @@ function resolveVehicleParams(input: TrackVehicleInput) {
 
   // Aero-limited top speed from actual peak power
   const effPowerW = Math.max(25000, input.peakPowerKw * 1000 * drivetrainEff);
-  const vAeroTopMs = Math.min(125, Math.cbrt((2 * effPowerW) / (1.225 * Math.max(0.45, arch.cdA))));
+  const vAeroTopMs = Math.min(160, Math.cbrt((2 * effPowerW) / (1.225 * Math.max(0.45, arch.cdA))));
   const vMaxStraightMs = Math.max(20, Math.min(vGearTopMs, vAeroTopMs));
 
   return {
@@ -778,18 +919,31 @@ export function estimateTrackLap(
     }
   }
 
-  // 3. Forward acceleration pass (2 loop passes for flying-lap steady start speed)
+  // 3. Forward acceleration pass (standing start on drag strip, flying-lap loop on circuits)
   const vProfileMs = vAllowedMs.slice();
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < n; i++) {
-      const nextIdx = (i + 1) % n;
+  if (geom.spec.isDragStrip) {
+    vProfileMs[0] = 2.0;
+    for (let i = 0; i < n - 1; i++) {
       const vCurr = vProfileMs[i];
       const best = evaluateBestGearForSpeed(vCurr, vp, input);
       const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
       const roll = vp.massKg * g * vp.arch.crr;
-      const aAccel = (best.wheelForceN - aeroDrag - roll) / vp.massKg;
-      const vFwd = Math.sqrt(Math.max(25, vCurr * vCurr + 2 * aAccel * samples[i].ds));
-      vProfileMs[nextIdx] = Math.min(vAllowedMs[nextIdx], vFwd);
+      const aAccel = Math.max(0.1, (best.wheelForceN - aeroDrag - roll) / vp.massKg);
+      const vFwd = Math.sqrt(Math.max(4, vCurr * vCurr + 2 * aAccel * samples[i].ds));
+      vProfileMs[i + 1] = Math.min(vAllowedMs[i + 1], vFwd);
+    }
+  } else {
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < n; i++) {
+        const nextIdx = (i + 1) % n;
+        const vCurr = vProfileMs[i];
+        const best = evaluateBestGearForSpeed(vCurr, vp, input);
+        const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
+        const roll = vp.massKg * g * vp.arch.crr;
+        const aAccel = (best.wheelForceN - aeroDrag - roll) / vp.massKg;
+        const vFwd = Math.sqrt(Math.max(25, vCurr * vCurr + 2 * aAccel * samples[i].ds));
+        vProfileMs[nextIdx] = Math.min(vAllowedMs[nextIdx], vFwd);
+      }
     }
   }
 
@@ -803,8 +957,8 @@ export function estimateTrackLap(
   const s2Dist = geom.totalLengthMeters * geom.spec.sectorSplits[1];
 
   for (let i = 0; i < n; i++) {
-    const nextIdx = (i + 1) % n;
-    const vAvg = Math.max(6, 0.5 * (vProfileMs[i] + vProfileMs[nextIdx]));
+    const nextIdx = geom.spec.isDragStrip ? Math.min(n - 1, i + 1) : (i + 1) % n;
+    const vAvg = Math.max(geom.spec.isDragStrip ? 2.5 : 6, 0.5 * (vProfileMs[i] + vProfileMs[nextIdx]));
     const dt = samples[i].ds / vAvg;
     estLapTimeSec += dt;
     if (samples[i].s < s1Dist) s1Time = estLapTimeSec;
@@ -848,8 +1002,10 @@ export function createTrackRunState(
   simSpeed = 2
 ): TrackRunState {
   const vp = resolveVehicleParams(input);
-  const startV = Math.max(12, profile.vProfileMs[0] || 30);
-  const best = evaluateBestGearForSpeed(startV, vp, input);
+  const startV = geom.spec.isDragStrip ? 1.5 : Math.max(12, profile.vProfileMs[0] || 30);
+  const best = geom.spec.isDragStrip
+    ? { gear: 1, rpm: Math.max(vp.idleRpm, 1200) }
+    : evaluateBestGearForSpeed(startV, vp, input);
   const s0 = geom.samples[0];
 
   return {
@@ -905,7 +1061,9 @@ function sampleTrackAtDistance(geom: TrackGeometry, distanceM: number): {
 } {
   const samples = geom.samples;
   const n = samples.length;
-  const d = ((distanceM % geom.totalLengthMeters) + geom.totalLengthMeters) % geom.totalLengthMeters;
+  const d = geom.spec.isDragStrip
+    ? Math.max(0, Math.min(geom.totalLengthMeters, distanceM))
+    : ((distanceM % geom.totalLengthMeters) + geom.totalLengthMeters) % geom.totalLengthMeters;
 
   let lo = 0;
   let hi = n - 1;
@@ -915,7 +1073,7 @@ function sampleTrackAtDistance(geom: TrackGeometry, distanceM: number): {
     else hi = mid - 1;
   }
   const a = samples[lo];
-  const b = samples[(lo + 1) % n];
+  const b = geom.spec.isDragStrip ? samples[Math.min(n - 1, lo + 1)] : samples[(lo + 1) % n];
   const t = Math.max(0, Math.min(1, (d - a.s) / Math.max(1e-4, a.ds)));
   const tx = a.tx + (b.tx - a.tx) * t;
   const ty = a.ty + (b.ty - a.ty) * t;
@@ -952,8 +1110,8 @@ export function stepTrackSimulation(
     if (run.lapFinished) break;
 
     const pos = sampleTrackAtDistance(geom, run.distanceM);
-    const look1 = (pos.idx + 1) % n;
-    const look2 = (pos.idx + 2) % n;
+    const look1 = geom.spec.isDragStrip ? Math.min(n - 1, pos.idx + 1) : (pos.idx + 1) % n;
+    const look2 = geom.spec.isDragStrip ? Math.min(n - 1, pos.idx + 2) : (pos.idx + 2) % n;
     const vTarget = Math.min(
       profile.vAllowedMs[pos.idx],
       profile.vAllowedMs[look1],
@@ -964,13 +1122,15 @@ export function stepTrackSimulation(
     // Decide throttle / brake
     let throttle = 1.0;
     let brake = 0.0;
-    if (run.speedMs > vTarget * 1.008) {
-      throttle = 0;
-      brake = Math.max(0.18, Math.min(1.0, (run.speedMs - vTarget) / 3.2));
-    } else if (run.speedMs > vCornerCap * 0.975) {
-      throttle = Math.max(0.22, Math.min(0.65, (vCornerCap - run.speedMs) / 2.2 + 0.45));
-    } else {
-      throttle = Math.max(0.45, Math.min(1.0, (vTarget - run.speedMs) / 2.8));
+    if (!geom.spec.isDragStrip) {
+      if (run.speedMs > vTarget * 1.008) {
+        throttle = 0;
+        brake = Math.max(0.18, Math.min(1.0, (run.speedMs - vTarget) / 3.2));
+      } else if (run.speedMs > vCornerCap * 0.975) {
+        throttle = Math.max(0.22, Math.min(0.65, (vCornerCap - run.speedMs) / 2.2 + 0.45));
+      } else {
+        throttle = Math.max(0.45, Math.min(1.0, (vTarget - run.speedMs) / 2.8));
+      }
     }
 
     // Shift cut timer
@@ -1023,7 +1183,8 @@ export function stepTrackSimulation(
     const netAccel = (wheelForceN - aeroDrag - roll) / vp.massKg - brakeAccel;
 
     const prevSpeed = run.speedMs;
-    run.speedMs = Math.max(6.0, Math.min(vp.vMaxStraightMs * 1.01, run.speedMs + netAccel * subDt));
+    const minSpeedMs = geom.spec.isDragStrip ? 1.0 : 6.0;
+    run.speedMs = Math.max(minSpeedMs, Math.min(vp.vMaxStraightMs * 1.01, run.speedMs + netAccel * subDt));
     const dv = run.speedMs - prevSpeed;
 
     run.distanceM += run.speedMs * subDt;
