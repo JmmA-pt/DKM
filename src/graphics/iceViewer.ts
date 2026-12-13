@@ -39,6 +39,7 @@ export interface IceViewerConfig {
   gearboxSpeeds: number;
   gearRatios?: number[];
   clutchType: string;
+  clutchCount?: number;
   finalDrive: number;
   exhaustType: string;
   exhaustTips: string;
@@ -71,6 +72,7 @@ export interface IceViewerSimHooks {
   getThrottlePct: () => number;
   getSlowMo: () => number;
   getOutputDriveScale?: () => number;
+  getCurrentGear?: () => number;
   onTick: (dt: number, now: number) => void;
   stageId?: string;
   dashboardMainId?: string;
@@ -103,6 +105,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     gearboxType: 'Manual',
     gearboxSpeeds: 6,
     clutchType: 'Monodisco Orgânica',
+    clutchCount: 3,
     finalDrive: 3.73,
     exhaustType: 'OEM Catalisador',
     exhaustTips: 'Dupla',
@@ -137,6 +140,26 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
   public dynamicRotors: any[] = [];
   public dynamicCams: any[] = [];
   public dynamicValves: any[] = [];
+  public gearboxShiftMeta: {
+    isEcvt: boolean;
+    gbType: string;
+    clutchType: string;
+    xStartG: number;
+    xEndG: number;
+    xCase: number;
+    caseLen: number;
+    clutchX: number;
+    clutchR: number;
+    gearXPositions: number[];
+    synchroSleeves: Array<{ restX: number; leftGear: number; rightGear: number }>;
+  } | null = null;
+  private shiftTracker = {
+    lastGear: 1,
+    fromGear: 1,
+    toGear: 1,
+    progress: 1.0,
+    active: false,
+  };
 
   private readonly hooks: IceViewerSimHooks;
 
@@ -212,6 +235,22 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
 
     this.hooks.onTick(dt, now);
 
+    const gearNow = this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : 1;
+    if (gearNow !== this.shiftTracker.lastGear) {
+      this.shiftTracker.fromGear = this.shiftTracker.lastGear;
+      this.shiftTracker.toGear = gearNow;
+      this.shiftTracker.lastGear = gearNow;
+      this.shiftTracker.progress = 0.0;
+      this.shiftTracker.active = true;
+      this._needsRender = true;
+    }
+    if (this.shiftTracker.active) {
+      this.shiftTracker.progress = Math.min(1.0, this.shiftTracker.progress + dt / 0.28);
+      if (this.shiftTracker.progress >= 1.0) {
+        this.shiftTracker.active = false;
+      }
+    }
+
     const curRpm = this.hooks.getCurrentRpm();
     const maxR = Math.max(1500, this.hooks.getMaxRpm() || 7500);
     const idleR = this.hooks.getIdleRpm() || 950;
@@ -279,6 +318,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     const shouldRender =
       this._needsRender ||
       animActive ||
+      this.shiftTracker.active ||
       camMoving ||
       exploding ||
       this.hooks.isOn() ||
@@ -471,25 +511,34 @@ addGearboxModel(xFront: number, bellR = 0.68) {
     const finalDrive = Math.max(2.0, Math.min(5.0, Number(this.config.finalDrive) || 3.73));
 
     const styles: Record<string, any> = {
-        'Manual':       { caseCol: [0.50, 0.54, 0.60, 1.0], ribCol: [0.36, 0.40, 0.47, 1.0], turretCol: [0.24, 0.27, 0.33, 1.0], spec: [0.48, 38] },
-        'Gated Manual': { caseCol: [0.56, 0.60, 0.68, 1.0], ribCol: [0.80, 0.64, 0.24, 1.0], turretCol: [0.76, 0.80, 0.86, 1.0], spec: [0.74, 58] },
-        'Sequencial':   { caseCol: [0.24, 0.27, 0.33, 1.0], ribCol: [0.76, 0.22, 0.22, 1.0], turretCol: [0.78, 0.60, 0.24, 1.0], spec: [0.68, 56] },
-        'DCT':          { caseCol: [0.40, 0.45, 0.52, 1.0], ribCol: [0.72, 0.58, 0.26, 1.0], turretCol: [0.18, 0.22, 0.28, 1.0], spec: [0.58, 46] },
-        'Automática':   { caseCol: [0.34, 0.37, 0.43, 1.0], ribCol: [0.48, 0.52, 0.58, 1.0], turretCol: [0.16, 0.18, 0.22, 1.0], spec: [0.46, 36] },
-        'E-CVT':        { caseCol: [0.68, 0.75, 0.84, 1.0], ribCol: [0.90, 0.44, 0.12, 1.0], turretCol: [0.16, 0.56, 0.78, 1.0], spec: [0.76, 62] }
+        'Manual':           { caseCol: [0.50, 0.54, 0.60, 1.0], ribCol: [0.36, 0.40, 0.47, 1.0], turretCol: [0.24, 0.27, 0.33, 1.0], spec: [0.48, 38] },
+        'Gated Manual':     { caseCol: [0.56, 0.60, 0.68, 1.0], ribCol: [0.80, 0.64, 0.24, 1.0], turretCol: [0.76, 0.80, 0.86, 1.0], spec: [0.74, 58] },
+        'Sequencial':       { caseCol: [0.24, 0.27, 0.33, 1.0], ribCol: [0.76, 0.22, 0.22, 1.0], turretCol: [0.78, 0.60, 0.24, 1.0], spec: [0.68, 56] },
+        'DCT':              { caseCol: [0.40, 0.45, 0.52, 1.0], ribCol: [0.72, 0.58, 0.26, 1.0], turretCol: [0.18, 0.22, 0.28, 1.0], spec: [0.58, 46] },
+        'Multi-Embraiagem': { caseCol: [0.30, 0.36, 0.44, 1.0], ribCol: [0.18, 0.72, 0.68, 1.0], turretCol: [0.82, 0.64, 0.24, 1.0], spec: [0.72, 58] },
+        'Automática':       { caseCol: [0.34, 0.37, 0.43, 1.0], ribCol: [0.48, 0.52, 0.58, 1.0], turretCol: [0.16, 0.18, 0.22, 1.0], spec: [0.46, 36] },
+        'AMT':              { caseCol: [0.36, 0.42, 0.50, 1.0], ribCol: [0.20, 0.72, 0.86, 1.0], turretCol: [0.84, 0.52, 0.20, 1.0], spec: [0.70, 56] },
+        'E-CVT':            { caseCol: [0.68, 0.75, 0.84, 1.0], ribCol: [0.90, 0.44, 0.12, 1.0], turretCol: [0.16, 0.56, 0.78, 1.0], spec: [0.76, 62] }
     };
     const st = styles[gbType] || styles['Manual'];
     const isEcvt = gbType === 'E-CVT';
 
     const extraLen = isEcvt ? 0.16 : (speeds - 6) * 0.14;
     const caseLen = 1.24 + extraLen;
-    const xBell = xFront + 0.34;
-    const xCase = xFront + 0.72 + caseLen * 0.5;
+    const isMultiClutch = gbType === 'Multi-Embraiagem' || clutchType === 'Multi-Embraiagem';
+    const effectiveClutchCount = isMultiClutch
+      ? Math.max(3, Math.min(6, Math.round(Number(this.config.clutchCount) || 3)))
+      : gbType === 'DCT'
+        ? 2
+        : 1;
+    const bellLen = 0.62 + Math.max(0, effectiveClutchCount - 2) * 0.055;
+    const xBell = xFront + bellLen * 0.55;
+    const xCase = xFront + bellLen + 0.10 + caseLen * 0.5;
     const xTail = xCase + caseLen * 0.5 + 0.22;
 
     // Cloche da embraiagem translúcida + flange de aperto + atuador hidráulico
     this.setInspectMeta(this.getInspectMetas().gearbox);
-    this.addPart(this.staticTrans, 'cone', this.matTRS(xBell, 0, 0, 0, 0, -Math.PI * 0.5, bellR, 0.62, bellR), st.caseCol, st.spec);
+    this.addPart(this.staticTrans, 'cone', this.matTRS(xBell, 0, 0, 0, 0, -Math.PI * 0.5, bellR, bellLen, bellR), st.caseCol, st.spec);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(xFront + 0.04, 0, 0, 0, 0, Math.PI * 0.5, bellR * 1.03, 0.045, bellR * 1.03), st.ribCol, [0.64, 50]);
     for (let b = 0; b < 8; b++) {
         const ba = (b * Math.PI * 2) / 8;
@@ -499,12 +548,13 @@ addGearboxModel(xFront: number, bellR = 0.68) {
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(xBell + 0.12, -0.14, slaveZ, 0, 0, Math.PI * 0.5, 0.055, 0.26, 0.055), [0.72, 0.76, 0.82, 1.0], [0.7, 56]);
     this.addPipe(this.staticOpaque, [[xBell + 0.12, -0.06, bellR * 0.80], [xBell + 0.12, 0.22, bellR * 0.85], [xBell + 0.38, 0.30, bellR * 0.62]], 0.018, [0.78, 0.60, 0.24, 1.0], [0.78, 62]);
 
-    // Embraiagem rotativa exposta consoante o Tipo de Embraiagem selecionado
+    // Embraiagem rotativa exposta consoante o Tipo de Caixa e Embraiagem selecionado
     this.dynamicRotors.push({
         type: 'clutchAssembly',
         clutchStyle: clutchType,
+        clutchCount: effectiveClutchCount,
         symmetry: 6,
-        cx: xFront + 0.24, cy: 0, cz: 0,
+        cx: xFront + 0.22 + Math.max(0, effectiveClutchCount - 2) * 0.025, cy: 0, cz: 0,
         r: Math.min(0.48, bellR * 0.72), thick: 0.14,
         speedMult: 1.0
     });
@@ -529,6 +579,14 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase, -0.54, 0, 0, 0, 0, caseLen * 0.92, 0.11, 0.64), st.turretCol, [0.35, 22]);
         this.addPipe(this.staticOpaque, [[xCase - 0.34, -0.26, 0.38], [xCase - 0.34, -0.02, 0.45], [xCase + 0.34, -0.02, 0.45], [xCase + 0.34, -0.26, 0.38]], 0.022, [0.80, 0.62, 0.24, 1.0], [0.78, 60]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase + 0.20, 0.30, 0, 0, 0, 0, 0.12, 0.10, 0.12), [0.22, 0.25, 0.30, 1.0], [0.55, 40]);
+    } else if (gbType === 'AMT') {
+        // Módulo atuador eletro-hidráulico robotizado (bomba + acumulador + solenoides seletores + linhas para a cloche)
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase, 0.32, 0, 0, 0, 0, caseLen * 0.62, 0.14, 0.42), [0.24, 0.28, 0.35, 1.0], [0.66, 52]);
+        this.addPart(this.staticOpaque, 'sphere', this.matTRS(xCase - 0.18, 0.44, 0.12, 0, 0, 0, 0.085, 0.085, 0.085), [0.18, 0.22, 0.28, 1.0], [0.72, 56]);
+        for (const solX of [0.02, 0.18]) {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase + solX, 0.43, -0.06, 0, 0, 0, 0.044, 0.12, 0.044), st.ribCol, [0.80, 62]);
+        }
+        this.addPipe(this.staticOpaque, [[xCase - 0.16, 0.32, -0.18], [xBell + 0.16, 0.24, -0.22], [xBell + 0.10, 0.06, -0.18]], 0.018, st.turretCol, [0.78, 60]);
     } else if (gbType === 'Sequencial') {
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase, 0.32, 0, 0, 0, 0, caseLen * 0.72, 0.14, 0.32), [0.74, 0.22, 0.22, 1.0], [0.68, 54]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase, 0.44, 0, 0, 0, Math.PI * 0.5, 0.075, caseLen * 0.58, 0.075), st.turretCol, [0.78, 62]);
@@ -537,6 +595,12 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase, 0.31, 0, 0, 0, 0, caseLen * 0.68, 0.12, 0.40), st.ribCol, [0.66, 52]);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase - 0.05, -0.10, -0.40, 0, 0, 0, 0.54, 0.32, 0.11), st.ribCol, [0.72, 56]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase - 0.05, 0.14, -0.40, 0, 0, 0, 0.045, 0.16, 0.045), [0.20, 0.23, 0.28, 1.0], [0.5, 36]);
+    } else if (gbType === 'Multi-Embraiagem') {
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase, 0.32, 0, 0, 0, 0, caseLen * 0.74, 0.13, 0.44), st.ribCol, [0.72, 56]);
+        for (const solOff of [-0.22, 0.0, 0.22]) {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase + solOff, 0.42, 0.12, 0, 0, 0, 0.042, 0.10, 0.042), st.turretCol, [0.78, 62]);
+        }
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase - 0.04, -0.10, -0.41, 0, 0, 0, 0.62, 0.34, 0.12), st.ribCol, [0.74, 58]);
     } else if (gbType === 'Gated Manual') {
         // Torre aberta estilo Gated Manual: placa maquinada em H com canais marcados e punho metálico esférico
         const gX = xCase + 0.14;
@@ -566,6 +630,8 @@ addGearboxModel(xFront: number, bellR = 0.68) {
 
     const xStartG = xCase - caseLen * 0.38;
     const xEndG = xCase + caseLen * 0.38;
+    const gearXPositions: number[] = [];
+    const synchroSleeves: Array<{ restX: number; leftGear: number; rightGear: number }> = [];
     if (isEcvt) {
         // Motor-Gerador MG1 (Gerador + arranque híbrido)
         const xMg1 = xCase - caseLen * 0.29;
@@ -601,6 +667,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         for (let gi = 0; gi < speeds; gi++) {
             const frac = speeds > 1 ? gi / (speeds - 1) : 0.5;
             const gx = xStartG + frac * (xEndG - xStartG);
+            gearXPositions.push(gx);
             const rawRatio = Number(customRatios[gi]);
             const hasCustom = Number.isFinite(rawRatio) && rawRatio > 0;
             const clampedRatio = hasCustom ? Math.max(1.0, Math.min(5.0, rawRatio)) : (3.9 - frac * 2.9);
@@ -608,20 +675,44 @@ addGearboxModel(xFront: number, bellR = 0.68) {
             const topR = 0.145 - tNorm * 0.062;
             const botR = 0.290 - topR;
             const gCol = (gi % 2 === 0) ? [0.66, 0.71, 0.78, 1.0] : [0.54, 0.59, 0.66, 1.0];
-            this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: 0.02, cz: 0, r: topR, thick: 0.058, speedMult: 1.0, colorRim: gCol });
-            this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: gx, cy: -0.27, cz: 0, r: botR, thick: 0.058, speedMult: -0.78, isOutputDrive: true, colorRim: [0.48, 0.53, 0.60, 1.0] });
-            if (gi < speeds - 1) {
-                const synX = gx + ((xEndG - xStartG) / (speeds - 1)) * 0.5;
-                this.addPart(this.staticOpaque, 'cyl', this.matTRS(synX, 0.02, 0, 0, 0, Math.PI * 0.5, 0.088, 0.022, 0.088), [0.84, 0.64, 0.24, 1.0], [0.80, 62]);
+            this.dynamicRotors.push({ type: 'gearboxGear', gearIndex: gi + 1, symmetry: 20, cx: gx, cy: 0.02, cz: 0, r: topR, thick: 0.058, speedMult: 1.0, colorRim: gCol });
+            this.dynamicRotors.push({ type: 'gearboxGear', gearIndex: gi + 1, symmetry: 20, cx: gx, cy: -0.27, cz: 0, r: botR, thick: 0.058, speedMult: -0.78, isOutputDrive: true, colorRim: [0.48, 0.53, 0.60, 1.0] });
+        }
+        for (let gi = 0; gi < speeds; gi += 2) {
+            if (gi + 1 < speeds) {
+                synchroSleeves.push({
+                    restX: 0.5 * (gearXPositions[gi] + gearXPositions[gi + 1]),
+                    leftGear: gi + 1,
+                    rightGear: gi + 2,
+                });
+            } else {
+                synchroSleeves.push({
+                    restX: gearXPositions[gi] - 0.048,
+                    leftGear: 0,
+                    rightGear: gi + 1,
+                });
             }
         }
         // Carreto de marcha-atrás lateral
         this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xStartG, cy: -0.13, cz: 0.23, r: 0.084, thick: 0.055, speedMult: -0.95, colorRim: [0.76, 0.58, 0.26, 1.0] });
     }
+    this.gearboxShiftMeta = {
+        isEcvt,
+        gbType,
+        clutchType,
+        xStartG,
+        xEndG,
+        xCase,
+        caseLen,
+        clutchX: xFront + 0.22 + Math.max(0, effectiveClutchCount - 2) * 0.025,
+        clutchR: Math.min(0.48, bellR * 0.72),
+        gearXPositions,
+        synchroSleeves,
+    };
 
-    // Coroa do diferencial traseiro (proporcional à relação final) + cauda + veio de saída
-    const ringR = Math.max(0.20, Math.min(0.38, 0.20 + (finalDrive - 2.0) * 0.055));
-    this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xCase + caseLen * 0.44, cy: -0.24, cz: 0.14, r: ringR, thick: 0.075, speedMult: 1.0 / Math.max(1.5, finalDrive), isOutputDrive: true, colorRim: [0.78, 0.62, 0.28, 1.0] });
+    // Coroa do diferencial traseiro contida no interior da carcaça (proporcional à relação final) + cauda + veio de saída
+    const ringR = Math.max(0.16, Math.min(0.26, 0.16 + (finalDrive - 2.0) * 0.033));
+    this.dynamicRotors.push({ type: 'gearboxGear', symmetry: 20, cx: xCase + caseLen * 0.36, cy: -0.18, cz: 0.05, r: ringR, thick: 0.068, speedMult: 1.0 / Math.max(1.5, finalDrive), isOutputDrive: true, colorRim: [0.78, 0.62, 0.28, 1.0] });
     this.addPart(this.staticOpaque, 'cone', this.matTRS(xTail, 0.02, 0, 0, 0, -Math.PI * 0.5, 0.28, 0.44, 0.28), st.caseCol, st.spec);
     this.dynamicRotors.push({
         type: 'driveshaft',
@@ -2145,6 +2236,7 @@ rebuildScene() {
     this.exhaustTips = [];
     this.exhaustGasPaths = [];
     this.hvPaths = [];
+    this.gearboxShiftMeta = null;
     this.sceneCenterX = 0;
     const inspectMetas = this.getInspectMetas();
     const viewMode = this.config.viewMode || 'engine';
@@ -3937,9 +4029,60 @@ renderGL() {
             this.drawDynamicItem(this.meshes.impeller, 'impeller', wheelM, r.colorBlade, [0.86, 74], dMetas.turbo);
         } else if (r.type === 'clutchAssembly') {
             const cs = r.clutchStyle || 'Monodisco Orgânica';
-            const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.32, 0.18, r.r * 0.32);
+            const cCount = Math.max(1, Math.min(6, Math.round(Number(r.clutchCount) || 1)));
+            const st = this.shiftTracker;
+            const shiftPulse = st.active ? Math.sin(Math.PI * st.progress) : 0;
+            const hubLen = cCount >= 3 ? 0.20 + (cCount - 3) * 0.045 : cCount === 2 ? 0.22 : 0.20;
+            const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.32, hubLen, r.r * 0.32);
             this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, [0.76, 0.80, 0.86, 1.0], [0.78, 62], dMetas.gearbox);
-            if (cs === 'Conversor de Binário') {
+            if (cCount >= 3) {
+                // Pacote Multi-Embraiagem configurável (3 a 6 unidades independentes e acionamento sequencial)
+                const span = 0.16 + (cCount - 3) * 0.042;
+                const activePack = Math.max(0, (Math.max(1, st.toGear) - 1) % cCount);
+                const multiPalette: [number, number, number, number][] = [
+                    [0.84, 0.64, 0.24, 1.0],
+                    [0.18, 0.72, 0.68, 1.0],
+                    [0.74, 0.78, 0.86, 1.0],
+                    [0.84, 0.44, 0.22, 1.0],
+                    [0.32, 0.64, 0.90, 1.0],
+                    [0.78, 0.28, 0.34, 1.0],
+                ];
+                for (let ci = 0; ci < cCount; ci++) {
+                    const frac = cCount > 1 ? ci / (cCount - 1) - 0.5 : 0;
+                    const axActuate = (ci === activePack ? 0.036 : -0.014) * shiftPulse;
+                    const cxOff = r.cx + frac * span + axActuate;
+                    const rad = r.r * (0.94 - ci * (0.38 / cCount));
+                    const col = multiPalette[ci % multiPalette.length];
+                    const plateM = this.matSpinX(cxOff, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, rad, 0.022, rad);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', plateM, col, [0.80, 62], dMetas.gearbox);
+                    if (ci < cCount - 1) {
+                        const sepX = r.cx + (frac + 0.5 / (cCount - 1)) * span;
+                        const sepM = this.matSpinX(sepX, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.54, 0.010, r.r * 0.54);
+                        this.drawDynamicItem(this.meshes.cyl, 'cyl', sepM, [0.24, 0.28, 0.34, 1.0], [0.55, 40], dMetas.gearbox);
+                    }
+                }
+                for (let k = 0; k < 6; k++) {
+                    const ka = ang + (k * Math.PI * 2) / 6;
+                    const lugM = this.matTRS(r.cx, r.cy + Math.cos(ka) * (r.r * 0.90), r.cz + Math.sin(ka) * (r.r * 0.90), ka, 0, 0, span + 0.06, 0.042, 0.042);
+                    this.drawDynamicItem(this.meshes.box, 'box', lugM, [0.90, 0.94, 0.98, 1.0], [0.84, 66], dMetas.gearbox);
+                }
+            } else if (cCount === 2) {
+                // Dupla Embraiagem DCT (K1 exterior mudanças ímpares + K2 interior mudanças pares)
+                const oddActive = st.toGear % 2 === 1;
+                const k1Shift = (oddActive ? 0.044 : -0.022) * shiftPulse;
+                const k2Shift = (oddActive ? -0.022 : 0.044) * shiftPulse;
+                const k1M = this.matSpinX(r.cx - 0.055 + k1Shift, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.94, 0.036, r.r * 0.94);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', k1M, [0.84, 0.64, 0.24, 1.0], [0.82, 64], dMetas.gearbox);
+                const centerPlateM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.86, 0.022, r.r * 0.86);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', centerPlateM, [0.72, 0.76, 0.84, 1.0], [0.78, 62], dMetas.gearbox);
+                const k2M = this.matSpinX(r.cx + 0.055 + k2Shift, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.76, 0.036, r.r * 0.76);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', k2M, [0.18, 0.72, 0.68, 1.0], [0.78, 60], dMetas.gearbox);
+                for (let k = 0; k < 6; k++) {
+                    const ka = ang + (k * Math.PI * 2) / 6;
+                    const lugM = this.matTRS(r.cx, r.cy + Math.cos(ka) * (r.r * 0.90), r.cz + Math.sin(ka) * (r.r * 0.90), ka, 0, 0, 0.16, 0.044, 0.044);
+                    this.drawDynamicItem(this.meshes.box, 'box', lugM, [0.88, 0.92, 0.96, 1.0], [0.84, 66], dMetas.gearbox);
+                }
+            } else if (cs === 'Conversor de Binário') {
                 const convM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, Math.PI * 0.5, 0, r.r * 0.86, r.r * 0.86, r.r * 0.86);
                 this.drawDynamicItem(this.meshes.torus, 'torus', convM, [0.28, 0.38, 0.52, 1.0], [0.68, 54], dMetas.gearbox);
                 for (let k = 0; k < 6; k++) {
@@ -3952,19 +4095,21 @@ renderGL() {
                 this.drawDynamicItem(this.meshes.cyl, 'cyl', cRim, [0.74, 0.22, 0.22, 1.0], [0.70, 56], dMetas.gearbox);
                 for (let k = 0; k < 6; k++) {
                     const ka = ang + (k * Math.PI * 2) / 6;
-                    const padM = this.matTRS(r.cx + 0.02, r.cy + Math.cos(ka) * (r.r * 0.58), r.cz + Math.sin(ka) * (r.r * 0.58), ka, 0, 0, 0.045, r.r * 0.38, 0.095);
+                    const padM = this.matTRS(r.cx + 0.02 + shiftPulse * 0.045, r.cy + Math.cos(ka) * (r.r * 0.58), r.cz + Math.sin(ka) * (r.r * 0.58), ka, 0, 0, 0.045, r.r * 0.38, 0.095);
                     this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', padM, [0.82, 0.50, 0.20, 1.0], [0.76, 60], dMetas.gearbox);
                 }
             } else if (cs === 'Duplo Disco Aço') {
                 for (const dOff of [-0.045, 0.045]) {
-                    const discM = this.matSpinX(r.cx + dOff, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.88, 0.030, r.r * 0.88);
+                    const spread = dOff * (1 + 0.42 * shiftPulse);
+                    const discM = this.matSpinX(r.cx + spread, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.88, 0.030, r.r * 0.88);
                     this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, [0.48, 0.53, 0.60, 1.0], [0.64, 48], dMetas.gearbox);
                 }
                 const midM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.94, 0.024, r.r * 0.94);
                 this.drawDynamicItem(this.meshes.cyl, 'cyl', midM, [0.78, 0.82, 0.88, 1.0], [0.80, 66], dMetas.gearbox);
             } else if (cs === 'Carbono Multi-Disco') {
                 for (const dOff of [-0.055, 0.0, 0.055]) {
-                    const cDiscM = this.matSpinX(r.cx + dOff, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.82, 0.022, r.r * 0.82);
+                    const spread = dOff * (1 + 0.45 * shiftPulse);
+                    const cDiscM = this.matSpinX(r.cx + spread, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.82, 0.022, r.r * 0.82);
                     this.drawDynamicItem(this.meshes.cyl, 'cyl', cDiscM, [0.14, 0.16, 0.20, 1.0], [0.30, 20], dMetas.gearbox);
                 }
                 for (let k = 0; k < 6; k++) {
@@ -3972,11 +4117,41 @@ renderGL() {
                     const postM = this.matTRS(r.cx + 0.01, r.cy + Math.cos(ka) * (r.r * 0.86), r.cz + Math.sin(ka) * (r.r * 0.86), ka, 0, 0, 0.15, 0.05, 0.06);
                     this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', postM, [0.84, 0.64, 0.24, 1.0], [0.82, 64], dMetas.gearbox);
                 }
+            } else if (cs === 'Multi-Discos') {
+                // Pack de 5 discos alternados (aço + fricção sinterizada) com cesto aberto anodizado
+                const discOffsets = [-0.072, -0.036, 0.0, 0.036, 0.072];
+                for (let di = 0; di < discOffsets.length; di++) {
+                    const spread = discOffsets[di] * (1 + 0.48 * shiftPulse);
+                    const isFriction = di % 2 === 1;
+                    const dRad = isFriction ? r.r * 0.80 : r.r * 0.88;
+                    const dCol = isFriction ? [0.84, 0.56, 0.22, 1.0] : [0.72, 0.78, 0.86, 1.0];
+                    const discM = this.matSpinX(r.cx + spread, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, dRad, 0.017, dRad);
+                    this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, dCol, [0.78, 62], dMetas.gearbox);
+                }
+                for (let k = 0; k < 8; k++) {
+                    const ka = ang + (k * Math.PI * 2) / 8;
+                    const splineM = this.matTRS(r.cx, r.cy + Math.cos(ka) * (r.r * 0.90), r.cz + Math.sin(ka) * (r.r * 0.90), ka, 0, 0, 0.19, 0.042, 0.048);
+                    this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', splineM, [0.22, 0.68, 0.82, 1.0], [0.78, 60], dMetas.gearbox);
+                }
+            } else if (cs === 'Multi-Embraiagem') {
+                // Conjunto coaxial multi-embraiagem (3 tambores concêntricos com atuação alternada)
+                const oddShift = (st.toGear % 2 === 1 ? 1 : -1) * 0.048 * shiftPulse;
+                const outerM = this.matSpinX(r.cx - 0.04 + oddShift, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.94, 0.034, r.r * 0.94);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', outerM, [0.84, 0.64, 0.24, 1.0], [0.82, 64], dMetas.gearbox);
+                const midM = this.matSpinX(r.cx + 0.01 - oddShift, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.72, 0.040, r.r * 0.72);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', midM, [0.18, 0.72, 0.68, 1.0], [0.76, 60], dMetas.gearbox);
+                const innerM = this.matSpinX(r.cx + 0.06 + oddShift * 0.7, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.50, 0.046, r.r * 0.50);
+                this.drawDynamicItem(this.meshes.cyl, 'cyl', innerM, [0.20, 0.24, 0.30, 1.0], [0.46, 34], dMetas.gearbox);
+                for (let k = 0; k < 6; k++) {
+                    const ka = ang + (k * Math.PI * 2) / 6;
+                    const lugM = this.matTRS(r.cx + 0.01, r.cy + Math.cos(ka) * (r.r * 0.84), r.cz + Math.sin(ka) * (r.r * 0.84), ka, 0, 0, 0.16, 0.045, 0.045);
+                    this.drawDynamicItem(this.meshes.box, 'box', lugM, [0.90, 0.94, 0.98, 1.0], [0.84, 66], dMetas.gearbox);
+                }
             } else {
                 // Monodisco Orgânica
-                const orgM = this.matSpinX(r.cx - 0.02, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.90, 0.036, r.r * 0.90);
+                const orgM = this.matSpinX(r.cx - 0.02 + shiftPulse * 0.042, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.90, 0.036, r.r * 0.90);
                 this.drawDynamicItem(this.meshes.cyl, 'cyl', orgM, [0.24, 0.22, 0.20, 1.0], [0.24, 16], dMetas.gearbox);
-                const covM = this.matSpinX(r.cx + 0.04, r.cy, r.cz, ang, 0, 0, -Math.PI * 0.5, r.r * 0.92, 0.09, r.r * 0.92);
+                const covM = this.matSpinX(r.cx + 0.04 + shiftPulse * 0.052, r.cy, r.cz, ang, 0, 0, -Math.PI * 0.5, r.r * 0.92, 0.09, r.r * 0.92);
                 this.drawDynamicItem(this.meshes.cone, 'cone', covM, [0.64, 0.68, 0.74, 1.0], [0.66, 52], dMetas.gearbox);
             }
         } else if (r.type === 'gearboxGear') {
@@ -3994,11 +4169,69 @@ renderGL() {
         } else if (r.type === 'driveshaft') {
             const yokeM = this.matTRS(r.cx, r.cy, r.cz, ang, 0, 0, 0.09, r.r * 1.45, r.r * 1.45);
             this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', yokeM, r.colorHub, [0.72, 56], dMetas.gearbox);
-            const shaftM = this.matSpinX(r.cx + 0.24, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.54, 0.52, r.r * 0.54);
+            const shaftCx = r.cx + 0.24;
+            const shaftLen = 0.52;
+            const shaftR = r.r * 0.54;
+            const shaftM = this.matSpinX(shaftCx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, shaftR, shaftLen, shaftR);
             this.drawDynamicItem(this.meshes.cyl, 'cyl', shaftM, r.colorRim, [0.80, 66], dMetas.gearbox);
-            const stripeM = this.matTRS(r.cx + 0.26, r.cy + Math.cos(ang) * (r.r * 0.55), r.cz + Math.sin(ang) * (r.r * 0.55), ang, 0, 0, 0.36, 0.022, 0.022);
+            const stripeR = r.r * 0.51;
+            const stripeM = this.matTRS(shaftCx, r.cy + Math.cos(ang) * stripeR, r.cz + Math.sin(ang) * stripeR, ang, 0, 0, shaftLen * 0.54, 0.014, 0.014);
             this.drawDynamicItem(this.meshes.box, 'box', stripeM, [0.92, 0.34, 0.24, 1.0], [0.5, 36], dMetas.gearbox);
         }
+    }
+
+    // Mecanismos internos da caixa de velocidades em movimento ao trocar de mudança (forquilhas, seletores e sincronizadores)
+    if (this.gearboxShiftMeta && !this.gearboxShiftMeta.isEcvt && this.gearboxShiftMeta.gearXPositions.length > 0) {
+        const gm = this.gearboxShiftMeta;
+        const st = this.shiftTracker;
+        const p = st.active ? st.progress : 1.0;
+        const ease = p * p * (3 - 2 * p);
+        const shiftPulse = st.active ? Math.sin(Math.PI * p) : 0;
+        const gearToX = (g: number) => {
+            if (g <= 0) return gm.xCase;
+            const idx = Math.max(0, Math.min(gm.gearXPositions.length - 1, g - 1));
+            return gm.gearXPositions[idx];
+        };
+        const fromX = gearToX(st.fromGear);
+        const toX = gearToX(st.toGear);
+        const forkX = fromX + (toX - fromX) * ease;
+        const forkLift = shiftPulse * 0.045;
+
+        // Varão seletor longitudinal acima dos carretos + deslocamento axial durante a troca
+        const railM = this.matTRS(gm.xCase + (forkX - gm.xCase) * 0.22, 0.175, 0.085, 0, 0, Math.PI * 0.5, 0.020, gm.caseLen * 0.86, 0.020);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', railM, [0.80, 0.85, 0.92, 1.0], [0.82, 64], dMetas.gearbox);
+
+        // Forquilha seletora ativa (desliza até ao carreto selecionado)
+        const forkCol = st.active ? [0.22, 0.90, 0.96, 1.0] : [0.20, 0.68, 0.86, 1.0];
+        const collarM = this.matTRS(forkX, 0.175 + forkLift * 0.25, 0.085, 0, 0, 0, 0.068, 0.056, 0.068);
+        this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', collarM, forkCol, [0.76, 60], dMetas.gearbox);
+        const armM = this.matTRS(forkX, 0.105 + forkLift * 0.5, 0.042, 0.42, 0, 0, 0.028, 0.155, 0.044);
+        this.drawDynamicItem(this.meshes.box, 'box', armM, forkCol, [0.74, 58], dMetas.gearbox);
+        const yokeM = this.matSpinX(forkX, 0.02 + forkLift * 0.15, 0, 0, 0, 0, Math.PI * 0.5, 0.096, 0.024, 0.096);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', yokeM, [0.95, 0.66, 0.20, 1.0], [0.84, 66], dMetas.gearbox);
+
+        // Anéis sincronizadores / dog-rings deslizantes nos pares de carretos
+        const targetGear = st.toGear;
+        const prevGear = st.fromGear;
+        for (const syn of gm.synchroSleeves) {
+            const targetOffsetFor = (g: number) => {
+                if (g > 0 && g === syn.leftGear) return gm.gearXPositions[syn.leftGear - 1] + 0.028;
+                if (g > 0 && g === syn.rightGear) return gm.gearXPositions[syn.rightGear - 1] - 0.028;
+                return syn.restX;
+            };
+            const sx0 = targetOffsetFor(prevGear);
+            const sx1 = targetOffsetFor(targetGear);
+            const curSynX = sx0 + (sx1 - sx0) * ease;
+            const isEngagedSyn = targetGear > 0 && (targetGear === syn.leftGear || targetGear === syn.rightGear);
+            const synCol = isEngagedSyn ? [0.96, 0.72, 0.24, 1.0] : [0.78, 0.62, 0.26, 1.0];
+            const synM = this.matSpinX(curSynX, 0.02, 0, this.crankAngle * 0.4, 0, 0, Math.PI * 0.5, 0.092, 0.036, 0.092);
+            this.drawDynamicItem(this.meshes.gear, 'gear', synM, synCol, [0.82, 64], dMetas.gearbox);
+        }
+
+        // Garfo de acionamento da embraiagem a oscilar junto à cloche durante a troca
+        const throwAngle = -0.35 + shiftPulse * 0.48;
+        const forkClutchM = this.matTRS(gm.clutchX + 0.06 + shiftPulse * 0.04, -0.08, gm.clutchR * 0.74, throwAngle, 0, 0, 0.032, 0.24, 0.042);
+        this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', forkClutchM, [0.86, 0.36, 0.24, 1.0], [0.72, 56], dMetas.gearbox);
     }
 
     // Rotores elétricos dinâmicos (PMSM, Fluxo Axial, EESM, Indução, In-Wheel)

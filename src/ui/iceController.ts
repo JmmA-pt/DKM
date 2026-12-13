@@ -4,13 +4,16 @@ import { IceMotor3DViewer } from '../graphics/iceViewer';
 import { ICE_I18N } from '../i18n/ice';
 import { getRotatingClue } from '../physics/easterEggs';
 import {
+  areGearRatiosDefault,
   computeGearShiftRpm,
+  evaluateAutoShiftDecision,
   formatGearLabel,
   getDefaultGearRatios,
   getGearLoadMultiplier,
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
+  resolveClutchForGearbox,
   resolveGearRatios,
 } from '../physics/gearboxSim';
 import { createGearRatioControls } from './gearRatioControls';
@@ -148,10 +151,13 @@ export function createIceController(
   const selectGearboxType = byId<HTMLSelectElement>('select-gearbox-type');
   const selectGearboxSpeeds = byId<HTMLSelectElement>('select-gearbox-speeds');
   const selectClutchType = byId<HTMLSelectElement>('select-clutch-type');
+  const wrapClutchCount = byId<HTMLElement>('wrap-clutch-count');
+  const selectClutchCount = byId<HTMLSelectElement>('select-clutch-count');
   const rangeFinalDrive = byId<HTMLInputElement>('range-final-drive');
   const inputFinalDrive = byId<HTMLInputElement>('input-final-drive');
   const gearRatiosSection = byId<HTMLElement>('gear-ratios-section');
   const gearRatiosList = byId<HTMLElement>('gear-ratios-list');
+  const gearRatiosWarning = byId<HTMLElement>('gear-ratios-warning');
   const btnGearRatiosReset = byId<HTMLButtonElement>('btn-gear-ratios-reset');
   const gearboxSummaryInfo = byId<HTMLElement>('gearbox-summary-info');
   const selectExhaustType = byId<HTMLSelectElement>('select-exhaust-type');
@@ -225,8 +231,12 @@ export function createIceController(
   let lastParams: IceConfig | null = null;
   let shiftCutUntil = 0;
   let lastManualShiftAt = 0;
+  let lastAutoShiftAt = 0;
   let customGearRatios: number[] = getDefaultGearRatios(6, false);
+  let savedDiscreteRatios: number[] = [...customGearRatios];
+  let hasCustomGearRatios = false;
   let lastGearCountForRatios = 6;
+  let savedManualClutch = 'Monodisco Orgânica';
 
   const engineSim: IceEngineSim = {
     on: false,
@@ -333,6 +343,9 @@ export function createIceController(
       gearbox_speeds: selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6,
       gear_ratios: [...customGearRatios],
       clutch_type: selectClutchType ? selectClutchType.value : 'Monodisco Orgânica',
+      clutch_count: selectClutchCount
+        ? Math.max(3, Math.min(6, parseInt(selectClutchCount.value, 10) || 3))
+        : 3,
       final_drive: inputFinalDrive
         ? Math.max(2.0, Math.min(5.0, Math.round((parseFloat(inputFinalDrive.value) || 3.73) * 100) / 100))
         : 3.73,
@@ -402,7 +415,12 @@ export function createIceController(
 
   function shiftGear(delta: number, isManual = true) {
     const p = lastParams || readEnginePayload();
-    const behavior = getIceGearboxBehavior(p.gearbox_type, p.clutch_type, p.final_drive);
+    const behavior = getIceGearboxBehavior(
+      p.gearbox_type,
+      p.clutch_type,
+      p.final_drive,
+      p.clutch_count
+    );
     engineSim.maxGears = getIceMaxGears(p.gearbox_type, p.gearbox_speeds);
     const prevGear = engineSim.currentGear;
     const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
@@ -410,6 +428,7 @@ export function createIceController(
 
     const nowMs = performance.now();
     if (isManual) lastManualShiftAt = nowMs;
+    else lastAutoShiftAt = nowMs;
 
     if (engineSim.on || engineSim.currentRpm > 20) {
       engineSim.currentRpm = computeGearShiftRpm({
@@ -439,7 +458,8 @@ export function createIceController(
     const gbBehavior = getIceGearboxBehavior(
       pNow.gearbox_type,
       pNow.clutch_type,
-      pNow.final_drive
+      pNow.final_drive,
+      pNow.clutch_count
     );
     const gearLoad = getGearLoadMultiplier(
       engineSim.currentGear,
@@ -518,38 +538,24 @@ export function createIceController(
           engineSim.currentRpm = maxR * (0.975 + 0.025 * Math.sin(now * 0.045));
         }
 
-        // Auto-shift logic for DCT / Automática (manual Q/E stays respected for 1.25s)
-        if (
-          !inShiftCut &&
-          engineSim.currentGear >= 1 &&
-          now - lastManualShiftAt > 1250 &&
-          (gbBehavior.autoShiftMode === 'redline' || gbBehavior.autoShiftMode === 'full')
-        ) {
-          if (gbBehavior.autoShiftMode === 'redline') {
-            if (
-              rawThr >= 0.8 &&
-              engineSim.currentGear < engineSim.maxGears &&
-              engineSim.currentRpm >= maxR * 0.965
-            ) {
-              shiftGear(1, false);
-            } else if (
-              rawThr >= 0.45 &&
-              engineSim.currentGear > 1 &&
-              engineSim.currentRpm <= idle + rpmSpan * 0.2
-            ) {
-              shiftGear(-1, false);
-            }
-          } else {
-            const upRpm = idle + rpmSpan * (0.52 + 0.38 * rawThr);
-            if (engineSim.currentGear < engineSim.maxGears && engineSim.currentRpm >= upRpm) {
-              shiftGear(1, false);
-            } else if (
-              engineSim.currentGear > 1 &&
-              ((rawThr >= 0.82 && engineSim.currentRpm < idle + rpmSpan * 0.46) ||
-                engineSim.currentRpm < idle + rpmSpan * 0.22)
-            ) {
-              shiftGear(-1, false);
-            }
+        // Auto-shift logic for DCT / Multi-Embraiagem / Automática / AMT (manual Q/E stays respected for 1.25s)
+        if (!inShiftCut) {
+          const autoDelta = evaluateAutoShiftDecision({
+            currentRpm: engineSim.currentRpm,
+            idleRpm: idle,
+            maxRpm: maxR,
+            currentGear: engineSim.currentGear,
+            maxGears: engineSim.maxGears,
+            throttleFrac: rawThr,
+            autoShiftMode: gbBehavior.autoShiftMode,
+            msSinceLastManualShift: now - lastManualShiftAt,
+            msSinceLastAutoShift: now - lastAutoShiftAt,
+            customRatios: customGearRatios,
+            isEv: false,
+            revMatchStrength: gbBehavior.revMatchStrength,
+          });
+          if (autoDelta !== 0) {
+            shiftGear(autoDelta, false);
           }
         }
       }
@@ -636,9 +642,15 @@ export function createIceController(
         getIdleRpm: () => engineSim.idleRpm,
         getThrottlePct: () => engineSim.throttlePct,
         getSlowMo: () => engineSim.slowMo,
+        getCurrentGear: () => engineSim.currentGear,
         getOutputDriveScale: () => {
           const p = lastParams || readEnginePayload();
-          const b = getIceGearboxBehavior(p.gearbox_type, p.clutch_type, p.final_drive);
+          const b = getIceGearboxBehavior(
+            p.gearbox_type,
+            p.clutch_type,
+            p.final_drive,
+            p.clutch_count
+          );
           const cvtFrac = b.isContinuous
             ? Math.max(0, engineSim.currentRpm / Math.max(1, engineSim.maxRpm))
             : 0;
@@ -1104,6 +1116,7 @@ export function createIceController(
         gearboxSpeeds: p.gearbox_speeds,
         gearRatios: p.gear_ratios,
         clutchType: p.clutch_type,
+        clutchCount: p.clutch_count,
         finalDrive: p.final_drive,
         exhaustType: p.exhaust_type,
         exhaustTips: p.exhaust_tips,
@@ -1169,9 +1182,13 @@ export function createIceController(
   const gearRatioCtrl = createGearRatioControls({
     sectionEl: gearRatiosSection,
     listEl: gearRatiosList,
+    warningEl: gearRatiosWarning,
+    formatInversionWarning: (pairs) => ICE_I18N[currentLang].gearRatioInvertedMsg(pairs),
     isEv: false,
     onChange: (nextRatios) => {
       customGearRatios = nextRatios;
+      savedDiscreteRatios = [...nextRatios];
+      hasCustomGearRatios = true;
       atualizarDados();
     },
   });
@@ -1186,13 +1203,58 @@ export function createIceController(
       selectGearboxSpeeds.title = isEcvt ? t.gbSpeedsEcvtTitle || '' : '';
     }
     const maxG = getIceMaxGears(gb, spds);
-    if (!isEcvt && maxG !== lastGearCountForRatios) {
-      lastGearCountForRatios = maxG;
-      customGearRatios = getDefaultGearRatios(maxG, false);
+    if (!isEcvt) {
+      if (maxG !== lastGearCountForRatios) {
+        lastGearCountForRatios = maxG;
+        customGearRatios = hasCustomGearRatios
+          ? resolveGearRatios(maxG, savedDiscreteRatios, false)
+          : getDefaultGearRatios(maxG, false);
+      } else if (hasCustomGearRatios && customGearRatios.length === 1 && maxG > 1) {
+        customGearRatios = resolveGearRatios(maxG, savedDiscreteRatios, false);
+      }
+      savedDiscreteRatios = [...customGearRatios];
     }
     customGearRatios = gearRatioCtrl.sync(maxG, customGearRatios, isEcvt);
-    const cl = selectClutchType ? selectClutchType.value : 'Monodisco Orgânica';
-    const clShort = (t.clutchShort as Record<string, string>)[cl] || cl;
+
+    const rawClutch = selectClutchType ? selectClutchType.value : savedManualClutch;
+    const rawPairing = resolveClutchForGearbox(gb, rawClutch);
+    const candidateClutch =
+      !rawPairing.locked && !rawPairing.allowedClutches.includes(rawClutch)
+        ? savedManualClutch
+        : rawClutch;
+    const pairing = resolveClutchForGearbox(gb, candidateClutch);
+    if (!pairing.locked) {
+      savedManualClutch = pairing.clutchType;
+    }
+    if (selectClutchType) {
+      Array.from(selectClutchType.options).forEach((opt) => {
+        const allowed = pairing.allowedClutches.includes(opt.value);
+        opt.disabled = !allowed;
+        opt.hidden = !allowed;
+      });
+      selectClutchType.value = pairing.clutchType;
+      selectClutchType.disabled = pairing.locked;
+      selectClutchType.title = isEcvt
+        ? t.clutchEcvtLockedTitle || ''
+        : pairing.locked
+          ? t.clutchLockedByGbTitle || ''
+          : '';
+    }
+
+    const cl = pairing.clutchType;
+    const isMultiClutch =
+      !isEcvt && (gb === 'Multi-Embraiagem' || cl === 'Multi-Embraiagem');
+    if (wrapClutchCount) wrapClutchCount.hidden = !isMultiClutch;
+    const clCount = selectClutchCount
+      ? Math.max(3, Math.min(6, parseInt(selectClutchCount.value, 10) || 3))
+      : 3;
+    const clShort = isEcvt
+      ? (t.clutchShort as Record<string, string>)[cl] || cl
+      : gb === 'DCT'
+        ? (t.clutchShort as Record<string, string>)['Dupla Embraiagem'] || t.clutchCountShort(2)
+        : isMultiClutch
+          ? t.clutchCountShort(clCount)
+          : (t.clutchShort as Record<string, string>)[cl] || cl;
     const fdVal = inputFinalDrive
       ? Math.max(2.0, Math.min(5.0, parseFloat(inputFinalDrive.value) || 3.73))
       : 3.73;
@@ -1421,6 +1483,7 @@ export function createIceController(
     mapOpts(selectGearboxType, t.gbTypeOpts as Record<string, string>);
     mapOpts(selectGearboxSpeeds, t.gbSpeedOpts as Record<string, string>);
     mapOpts(selectClutchType, t.clutchOpts as Record<string, string>);
+    mapOpts(selectClutchCount, t.clutchCountOpts as Record<string, string>);
     mapOpts(selectExhaustType, t.exhTypeOpts as Record<string, string>);
     mapOpts(selectExhaustTips, t.exhTipsOpts as Record<string, string>);
     mapOpts(selectExhaustJunction, t.exhJunctionOpts as Record<string, string>);
@@ -1439,6 +1502,7 @@ export function createIceController(
     setTxt('lbl-gb-type', t.lblGbType);
     setTxt('lbl-gb-speeds', t.lblGbSpeeds);
     setTxt('lbl-clutch-type', t.lblClutchType);
+    setTxt('lbl-clutch-count', t.lblClutchCount);
     setTxt('lbl-gb-final', t.lblGbFinal);
     setTxt('lbl-gear-ratios', t.lblGearRatios);
     setTxt('btn-gear-ratios-reset', t.btnGearReset);
@@ -1706,7 +1770,9 @@ export function createIceController(
     const spds = selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6;
     const maxG = getIceMaxGears(gb, spds);
     lastGearCountForRatios = maxG;
+    hasCustomGearRatios = false;
     customGearRatios = getDefaultGearRatios(maxG, false);
+    if (gb !== 'E-CVT') savedDiscreteRatios = [...customGearRatios];
     gearRatioCtrl.sync(maxG, customGearRatios, gb === 'E-CVT');
     atualizarDados();
   });
@@ -1770,6 +1836,7 @@ export function createIceController(
     selectGearboxType,
     selectGearboxSpeeds,
     selectClutchType,
+    selectClutchCount,
     selectExhaustType,
     selectExhaustTips,
     selectExhaustJunction,
@@ -2079,10 +2146,25 @@ export function createIceController(
       const loadedSpds = selectGearboxSpeeds ? parseInt(selectGearboxSpeeds.value, 10) || 6 : 6;
       const loadedMaxG = getIceMaxGears(loadedGb, loadedSpds);
       lastGearCountForRatios = loadedMaxG;
-      customGearRatios = Array.isArray(cfg.gear_ratios)
-        ? resolveGearRatios(loadedMaxG, cfg.gear_ratios.map(Number), false)
-        : getDefaultGearRatios(loadedMaxG, false);
-      if (selectClutchType && cfg.clutch_type) selectClutchType.value = String(cfg.clutch_type);
+      if (Array.isArray(cfg.gear_ratios) && cfg.gear_ratios.length > 0) {
+        const numericRatios = cfg.gear_ratios.map(Number);
+        customGearRatios = resolveGearRatios(loadedMaxG, numericRatios, false);
+        hasCustomGearRatios = !areGearRatiosDefault(customGearRatios, loadedMaxG, false);
+      } else {
+        customGearRatios = getDefaultGearRatios(loadedMaxG, false);
+        hasCustomGearRatios = false;
+      }
+      if (loadedGb !== 'E-CVT') {
+        savedDiscreteRatios = [...customGearRatios];
+      }
+      if (cfg.clutch_type) {
+        const loadedPairing = resolveClutchForGearbox(loadedGb, String(cfg.clutch_type));
+        if (!loadedPairing.locked) savedManualClutch = loadedPairing.clutchType;
+        if (selectClutchType) selectClutchType.value = loadedPairing.clutchType;
+      }
+      if (selectClutchCount && cfg.clutch_count !== undefined) {
+        selectClutchCount.value = String(Math.max(3, Math.min(6, Math.round(Number(cfg.clutch_count) || 3))));
+      }
       if (cfg.final_drive !== undefined) {
         const rawFd = Number(cfg.final_drive);
         const clampedFd = Math.max(

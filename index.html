@@ -832,14 +832,16 @@
                         <button type="button" class="btn-popover-close" id="btn-close-gearbox" aria-label="Fechar">×</button>
                     </div>
                     <div class="grid-2-col">
-                        <div class="campo-grupo">
+                        <div class="campo-grupo campo-span-2">
                             <label for="select-gearbox-type" id="lbl-gb-type">TIPO DE CAIXA</label>
                             <select id="select-gearbox-type" class="input-cyber">
                                 <option value="Manual" selected>Manual (Sincronizada)</option>
                                 <option value="Gated Manual">Manual Gated (Grelha H)</option>
                                 <option value="Sequencial">Sequencial (Dog-Box)</option>
                                 <option value="DCT">Dupla Embraiagem (DCT)</option>
+                                <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
                                 <option value="Automática">Automática (Epicíclica)</option>
+                                <option value="AMT">AMT (Automática Avançada)</option>
                                 <option value="E-CVT">E-CVT (Híbrido Planetário)</option>
                             </select>
                         </div>
@@ -854,14 +856,27 @@
                                 <option value="9">9 Mudanças</option>
                             </select>
                         </div>
-                        <div class="campo-grupo campo-span-2">
+                        <div class="campo-grupo">
                             <label for="select-clutch-type" id="lbl-clutch-type">TIPO DE EMBRAIAGEM</label>
                             <select id="select-clutch-type" class="input-cyber">
                                 <option value="Monodisco Orgânica" selected>Monodisco Orgânica</option>
                                 <option value="Cerâmica Racing">Cerâmica (Racing)</option>
                                 <option value="Duplo Disco Aço">Duplo Disco Aço</option>
                                 <option value="Carbono Multi-Disco">Carbono Multi-Disco</option>
+                                <option value="Multi-Discos">Multi-Discos (5 Discos)</option>
+                                <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
+                                <option value="Dupla Embraiagem">Dupla Embraiagem (K1+K2)</option>
                                 <option value="Conversor de Binário">Conversor de Binário</option>
+                                <option value="Sem Embraiagem (E-CVT)">Planetário Direto (E-CVT)</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo campo-span-2" id="wrap-clutch-count" hidden>
+                            <label for="select-clutch-count" id="lbl-clutch-count">N.º DE EMBRAIAGENS (3 – 6)</label>
+                            <select id="select-clutch-count" class="input-cyber">
+                                <option value="3" selected>3 Embraiagens</option>
+                                <option value="4">4 Embraiagens</option>
+                                <option value="5">5 Embraiagens</option>
+                                <option value="6">6 Embraiagens</option>
                             </select>
                         </div>
                         <div class="campo-grupo campo-span-2">
@@ -877,6 +892,7 @@
                                 <button type="button" class="btn-gear-reset" id="btn-gear-ratios-reset">Repor</button>
                             </div>
                             <div class="gear-ratios-list" id="gear-ratios-list"></div>
+                            <div class="gear-ratios-warning" id="gear-ratios-warning" hidden></div>
                         </div>
                     </div>
                     <div class="subsystem-footer-row">

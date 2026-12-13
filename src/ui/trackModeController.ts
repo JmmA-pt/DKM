@@ -393,7 +393,8 @@ export function createTrackModeController(hooks: {
               : getIceGearboxBehavior(
                   activeIceConfig.gearbox_type,
                   activeIceConfig.clutch_type,
-                  activeIceConfig.final_drive
+                  activeIceConfig.final_drive,
+                  activeIceConfig.clutch_count
                 ).shiftStyle;
           engineAudio.playGearShift(isUp, style);
         }
@@ -434,11 +435,13 @@ export function createTrackModeController(hooks: {
         getIdleRpm: () => (activeIceConfig.combustivel?.includes('Diesel') ? 700 : 880),
         getThrottlePct: () => Math.round((runState?.throttle || 0) * 100),
         getSlowMo: () => 1,
+        getCurrentGear: () => runState?.gear ?? 1,
         getOutputDriveScale: () => {
           const b = getIceGearboxBehavior(
             activeIceConfig.gearbox_type,
             activeIceConfig.clutch_type,
-            activeIceConfig.final_drive
+            activeIceConfig.final_drive,
+            activeIceConfig.clutch_count
           );
           const ratios = resolveGearRatios(
             runState?.maxGears || 6,
@@ -472,6 +475,7 @@ export function createTrackModeController(hooks: {
         getMaxRpm: () => activeEvConfig.max_rpm || 16000,
         getThrottlePct: () => Math.round((runState?.throttle || 0) * 100),
         getSlowMo: () => 1,
+        getCurrentGear: () => runState?.gear ?? 1,
         getOutputDriveScale: () => {
           const b = getEvGearboxBehavior(
             activeEvConfig.gearbox_type,

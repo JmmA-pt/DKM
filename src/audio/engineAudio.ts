@@ -637,7 +637,7 @@ class EngineAudioSynthesizer {
 
   public playGearShift(
     isUp: boolean,
-    style: 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'cvt' | 'ev2' | 'ev1' = 'manual'
+    style: 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'amt' | 'cvt' | 'ev2' | 'ev1' = 'manual'
   ): void {
     if (this.muted || this.volume <= 0.01) return;
     if (style === 'cvt' || style === 'ev1') return;
@@ -670,6 +670,10 @@ class EngineAudioSynthesizer {
       startHz = isUp ? 140 : 185;
       endHz = isUp ? 85 : 115;
       dur = 0.11;
+    } else if (style === 'amt') {
+      startHz = isUp ? 235 : 305;
+      endHz = isUp ? 110 : 170;
+      dur = 0.068;
     } else if (style === 'ev2') {
       startHz = isUp ? 280 : 420;
       endHz = isUp ? 410 : 240;

@@ -1,4 +1,4 @@
-export type GearboxShiftStyle = 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'cvt' | 'ev2' | 'ev1';
+export type GearboxShiftStyle = 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'amt' | 'cvt' | 'ev2' | 'ev1';
 export type AutoShiftMode = 'none' | 'redline' | 'full' | 'cvt';
 
 export interface GearboxBehaviorProfile {
@@ -26,6 +26,32 @@ export interface GearShiftParams {
 
 export const MIN_GEAR_RATIO = 1.0;
 export const MAX_GEAR_RATIO = 5.0;
+
+export interface GearRatioInversion {
+  lowerGear: number;
+  higherGear: number;
+}
+
+export interface GearboxClutchPairing {
+  clutchType: string;
+  locked: boolean;
+  allowedClutches: string[];
+}
+
+export interface AutoShiftInput {
+  currentRpm: number;
+  idleRpm: number;
+  maxRpm: number;
+  currentGear: number;
+  maxGears: number;
+  throttleFrac: number;
+  autoShiftMode: AutoShiftMode;
+  msSinceLastManualShift: number;
+  msSinceLastAutoShift: number;
+  customRatios?: number[];
+  isEv?: boolean;
+  revMatchStrength?: number;
+}
 
 /**
  * Clamps a single gear ratio into [1.00, 5.00] rounded to 2 decimals.
@@ -98,12 +124,92 @@ export function resolveGearRatios(
 }
 
 /**
+ * Checks whether an array of gear ratios matches the progressive defaults for `maxGears`.
+ */
+export function areGearRatiosDefault(
+  ratios: number[] | undefined,
+  maxGears: number,
+  isEv = false
+): boolean {
+  const defaults = getDefaultGearRatios(maxGears, isEv);
+  const resolved = resolveGearRatios(maxGears, ratios, isEv);
+  return defaults.every((d, i) => Math.abs(d - resolved[i]) < 0.005);
+}
+
+/**
+ * Finds adjacent gear pairs where a higher gear has a numerically larger (shorter) ratio than the previous gear.
+ */
+export function findInvertedGearRatios(ratios: number[]): GearRatioInversion[] {
+  const inversions: GearRatioInversion[] = [];
+  for (let i = 1; i < ratios.length; i++) {
+    if (ratios[i] > ratios[i - 1] + 1e-6) {
+      inversions.push({ lowerGear: i, higherGear: i + 1 });
+    }
+  }
+  return inversions;
+}
+
+const MANUAL_CLUTCH_TYPES = [
+  'Monodisco Orgânica',
+  'Cerâmica Racing',
+  'Duplo Disco Aço',
+  'Carbono Multi-Disco',
+  'Multi-Discos',
+  'Multi-Embraiagem',
+];
+
+/**
+ * Resolves valid clutch pairings for an ICE/Hybrid gearbox type and indicates whether clutch selection is locked.
+ */
+export function resolveClutchForGearbox(
+  gearboxType: string,
+  clutchType: string
+): GearboxClutchPairing {
+  if (gearboxType === 'E-CVT') {
+    return {
+      clutchType: 'Sem Embraiagem (E-CVT)',
+      locked: true,
+      allowedClutches: ['Sem Embraiagem (E-CVT)'],
+    };
+  }
+  if (gearboxType === 'DCT') {
+    return {
+      clutchType: 'Dupla Embraiagem',
+      locked: true,
+      allowedClutches: ['Dupla Embraiagem'],
+    };
+  }
+  if (gearboxType === 'Multi-Embraiagem') {
+    return {
+      clutchType: 'Multi-Embraiagem',
+      locked: true,
+      allowedClutches: ['Multi-Embraiagem'],
+    };
+  }
+  if (gearboxType === 'Automática') {
+    return {
+      clutchType: 'Conversor de Binário',
+      locked: true,
+      allowedClutches: ['Conversor de Binário'],
+    };
+  }
+  const fallback = gearboxType === 'Sequencial' ? 'Cerâmica Racing' : 'Monodisco Orgânica';
+  const validClutch = MANUAL_CLUTCH_TYPES.includes(clutchType) ? clutchType : fallback;
+  return {
+    clutchType: validClutch,
+    locked: false,
+    allowedClutches: [...MANUAL_CLUTCH_TYPES],
+  };
+}
+
+/**
  * Computes distinct mechanical behavior for each ICE/Hybrid gearbox, clutch, and final-drive setup.
  */
 export function getIceGearboxBehavior(
   gearboxType: string,
   clutchType: string,
-  finalDrive: number
+  finalDrive: number,
+  clutchCount = 3
 ): GearboxBehaviorProfile {
   const baseByType: Record<
     string,
@@ -153,6 +259,15 @@ export function getIceGearboxBehavior(
       inertiaScale: 0.9,
       isContinuous: false,
     },
+    'Multi-Embraiagem': {
+      shiftStyle: 'dct',
+      shiftCutMs: 22,
+      revMatch: 1.06,
+      autoSlip: 0.01,
+      autoMode: 'redline',
+      inertiaScale: 0.8,
+      isContinuous: false,
+    },
     Automática: {
       shiftStyle: 'auto',
       shiftCutMs: 220,
@@ -160,6 +275,15 @@ export function getIceGearboxBehavior(
       autoSlip: 0.34,
       autoMode: 'full',
       inertiaScale: 1.12,
+      isContinuous: false,
+    },
+    AMT: {
+      shiftStyle: 'amt',
+      shiftCutMs: 115,
+      revMatch: 0.96,
+      autoSlip: 0.04,
+      autoMode: 'full',
+      inertiaScale: 0.92,
       isContinuous: false,
     },
     'E-CVT': {
@@ -180,24 +304,57 @@ export function getIceGearboxBehavior(
     'Monodisco Orgânica': { cutMult: 1.0, revOffset: 0.0, slipAdd: 0.06, inertiaMult: 1.0 },
     'Cerâmica Racing': { cutMult: 0.78, revOffset: 0.05, slipAdd: -0.02, inertiaMult: 0.88 },
     'Duplo Disco Aço': { cutMult: 0.72, revOffset: 0.06, slipAdd: -0.02, inertiaMult: 0.84 },
+    'Dupla Embraiagem': { cutMult: 0.72, revOffset: 0.06, slipAdd: -0.02, inertiaMult: 0.84 },
     'Carbono Multi-Disco': { cutMult: 0.55, revOffset: 0.08, slipAdd: -0.04, inertiaMult: 0.72 },
+    'Multi-Discos': { cutMult: 0.62, revOffset: 0.07, slipAdd: -0.03, inertiaMult: 0.78 },
+    'Multi-Embraiagem': { cutMult: 0.45, revOffset: 0.09, slipAdd: -0.04, inertiaMult: 0.74 },
     'Conversor de Binário': { cutMult: 1.35, revOffset: -0.1, slipAdd: 0.28, inertiaMult: 1.24 },
+    'Sem Embraiagem (E-CVT)': { cutMult: 1.0, revOffset: 0.0, slipAdd: 0.0, inertiaMult: 1.0 },
   };
 
   const gb = baseByType[gearboxType] || baseByType.Manual;
-  const cl = clutchMods[clutchType] || clutchMods['Monodisco Orgânica'];
   const fd = Math.max(2.0, Math.min(5.0, Number(finalDrive) || 3.73));
   const finalDriveLoadFactor = 3.73 / fd;
 
+  if (gb.isContinuous) {
+    return {
+      shiftStyle: gb.shiftStyle,
+      shiftCutMs: 0,
+      revMatchStrength: gb.revMatch,
+      torqueConverterSlip: gb.autoSlip,
+      autoShiftMode: gb.autoMode,
+      inertiaScale: gb.inertiaScale,
+      finalDriveLoadFactor,
+      isContinuous: true,
+    };
+  }
+
+  const effectiveClutchType =
+    gearboxType === 'Automática'
+      ? 'Conversor de Binário'
+      : gearboxType === 'Multi-Embraiagem'
+        ? 'Multi-Embraiagem'
+        : gearboxType === 'DCT' &&
+            (clutchType === 'Conversor de Binário' || clutchType === 'Sem Embraiagem (E-CVT)')
+          ? 'Dupla Embraiagem'
+          : clutchType;
+  const cl = clutchMods[effectiveClutchType] || clutchMods['Monodisco Orgânica'];
+  const isMultiClutch =
+    gearboxType === 'Multi-Embraiagem' || effectiveClutchType === 'Multi-Embraiagem';
+  const clampedClutches = isMultiClutch
+    ? Math.max(3, Math.min(6, Math.round(Number(clutchCount) || 3)))
+    : 1;
+  const multiCutScale = isMultiClutch ? Math.max(0.7, 1 - (clampedClutches - 3) * 0.08) : 1.0;
+
   return {
     shiftStyle: gb.shiftStyle,
-    shiftCutMs: gb.isContinuous ? 0 : Math.round(gb.shiftCutMs * cl.cutMult),
+    shiftCutMs: Math.round(gb.shiftCutMs * cl.cutMult * multiCutScale),
     revMatchStrength: Math.max(0.62, Math.min(1.12, gb.revMatch + cl.revOffset)),
     torqueConverterSlip: Math.max(0, Math.min(0.55, gb.autoSlip + cl.slipAdd)),
     autoShiftMode: gb.autoMode,
     inertiaScale: gb.inertiaScale * cl.inertiaMult,
     finalDriveLoadFactor,
-    isContinuous: gb.isContinuous,
+    isContinuous: false,
   };
 }
 
@@ -365,6 +522,85 @@ export function getOutputDriveScale(
   const cvtSweep = maxGears === 1 && cvtRpmFrac > 0 ? 0.72 + cvtRpmFrac * 0.95 : 1.0;
   const base = (isEv ? 1.0 / gRatio : 0.82 / gRatio) * finalDriveLoadFactor * cvtSweep;
   return Math.max(0.18, Math.min(2.6, base));
+}
+
+/**
+ * Evaluates automatic gear selection (-1 downshift, 0 hold, +1 upshift) with anti-hunt hysteresis.
+ */
+export function evaluateAutoShiftDecision(input: AutoShiftInput): -1 | 0 | 1 {
+  const {
+    currentRpm,
+    idleRpm,
+    maxRpm,
+    currentGear,
+    maxGears,
+    throttleFrac,
+    autoShiftMode,
+    msSinceLastManualShift,
+    msSinceLastAutoShift,
+    customRatios,
+    isEv = false,
+    revMatchStrength = 1.0,
+  } = input;
+
+  if (currentGear < 1 || maxGears <= 1) return 0;
+  if (autoShiftMode !== 'redline' && autoShiftMode !== 'full') return 0;
+  if (msSinceLastManualShift < 1250) return 0;
+  if (msSinceLastAutoShift < 320) return 0;
+
+  const span = Math.max(400, maxRpm - idleRpm);
+
+  if (autoShiftMode === 'redline') {
+    if (throttleFrac >= 0.8 && currentGear < maxGears && currentRpm >= maxRpm * 0.965) {
+      return 1;
+    }
+    if (
+      throttleFrac >= 0.45 &&
+      currentGear > 1 &&
+      msSinceLastAutoShift >= 600 &&
+      currentRpm <= idleRpm + span * 0.2
+    ) {
+      return -1;
+    }
+    return 0;
+  }
+
+  const thrTargetFrac = Math.pow(Math.max(0, Math.min(1, throttleFrac)), 0.85);
+  const downFrac = throttleFrac >= 0.85 ? 0.36 : 0.14;
+  let upFrac =
+    throttleFrac >= 0.92 ? 0.9 : Math.max(0.18, Math.min(0.88, thrTargetFrac * 0.88));
+
+  if (currentGear < maxGears && throttleFrac >= 0.22) {
+    const curRatio = getGearRatio(currentGear, maxGears, isEv, customRatios);
+    const nextRatio = getGearRatio(currentGear + 1, maxGears, isEv, customRatios);
+    if (curRatio > 0 && nextRatio > 0) {
+      const minSafeUpRpm = (idleRpm + span * (downFrac + 0.08)) * (curRatio / nextRatio);
+      const minSafeUpFrac = (minSafeUpRpm - idleRpm) / span;
+      upFrac = Math.min(0.95, Math.max(upFrac, minSafeUpFrac));
+    }
+    if (currentRpm >= idleRpm + span * upFrac) {
+      return 1;
+    }
+  }
+
+  if (currentGear > 1 && msSinceLastAutoShift >= 650 && currentRpm < idleRpm + span * downFrac) {
+    const predictedDown = computeGearShiftRpm({
+      currentRpm,
+      idleRpm,
+      maxRpm,
+      prevGear: currentGear,
+      nextGear: currentGear - 1,
+      maxGears,
+      isEv,
+      revMatchStrength,
+      customRatios,
+    });
+    if (predictedDown < idleRpm + span * Math.max(upFrac - 0.04, 0.2)) {
+      return -1;
+    }
+  }
+
+  return 0;
 }
 
 /**

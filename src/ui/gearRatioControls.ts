@@ -1,5 +1,7 @@
 import {
   clampGearRatio,
+  findInvertedGearRatios,
+  type GearRatioInversion,
   MAX_GEAR_RATIO,
   MIN_GEAR_RATIO,
   resolveGearRatios,
@@ -8,6 +10,8 @@ import {
 export interface GearRatioControlsOptions {
   sectionEl: HTMLElement | null;
   listEl: HTMLElement | null;
+  warningEl?: HTMLElement | null;
+  formatInversionWarning?: (pairs: GearRatioInversion[]) => string;
   isEv?: boolean;
   onChange: (nextRatios: number[]) => void;
 }
@@ -23,9 +27,44 @@ export interface GearRatioControlsHandle {
 export function createGearRatioControls(
   opts: GearRatioControlsOptions
 ): GearRatioControlsHandle {
-  const { sectionEl, listEl, isEv = false, onChange } = opts;
+  const {
+    sectionEl,
+    listEl,
+    warningEl = null,
+    formatInversionWarning,
+    isEv = false,
+    onChange,
+  } = opts;
   let renderedCount = -1;
   let activeRatios: number[] = [];
+
+  function applyInversionFlags(ratios: number[]) {
+    if (!listEl) return;
+    const inversions = findInvertedGearRatios(ratios);
+    const flaggedIndices = new Set<number>();
+    for (const pair of inversions) {
+      flaggedIndices.add(pair.lowerGear - 1);
+      flaggedIndices.add(pair.higherGear - 1);
+    }
+    const rows = listEl.querySelectorAll<HTMLElement>('.gear-ratio-row');
+    rows.forEach((row, idx) => {
+      const inverted = flaggedIndices.has(idx);
+      row.classList.toggle('is-inverted', inverted);
+      const num = row.querySelector<HTMLInputElement>('input[type="number"]');
+      if (num) num.classList.toggle('input-alerta', inverted);
+    });
+    if (warningEl) {
+      if (inversions.length > 0) {
+        warningEl.hidden = false;
+        warningEl.textContent = formatInversionWarning
+          ? formatInversionWarning(inversions)
+          : `Inverted ratio: ${inversions.map((p) => `${p.higherGear} > ${p.lowerGear}`).join(', ')}`;
+      } else {
+        warningEl.hidden = true;
+        warningEl.textContent = '';
+      }
+    }
+  }
 
   const getRowInputs = (idx: number) => {
     if (!listEl) return { range: null, num: null };
@@ -70,6 +109,7 @@ export function createGearRatioControls(
         const val = clampGearRatio(parseFloat(range.value), activeRatios[i] ?? 1.0);
         activeRatios[i] = val;
         num.value = val.toFixed(2);
+        applyInversionFlags(activeRatios);
         onChange([...activeRatios]);
       });
 
@@ -80,6 +120,7 @@ export function createGearRatioControls(
           const clamped = clampGearRatio(raw, activeRatios[i] ?? 1.0);
           activeRatios[i] = clamped;
           range.value = clamped.toFixed(2);
+          applyInversionFlags(activeRatios);
           onChange([...activeRatios]);
         }
       });
@@ -90,6 +131,7 @@ export function createGearRatioControls(
         const formatted = val.toFixed(2);
         num.value = formatted;
         range.value = formatted;
+        applyInversionFlags(activeRatios);
         onChange([...activeRatios]);
       });
 
@@ -129,6 +171,7 @@ export function createGearRatioControls(
         }
       }
 
+      applyInversionFlags(resolved);
       return resolved;
     },
   };

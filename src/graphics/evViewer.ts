@@ -42,6 +42,7 @@ export interface EvViewerSimHooks {
   getThrottlePct: () => number;
   getSlowMo: () => number;
   getOutputDriveScale?: () => number;
+  getCurrentGear?: () => number;
   onTick: (dt: number, now: number) => void;
   stageId?: string;
   dashboardMainId?: string;
@@ -82,6 +83,23 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
   public dynamicRotors: any[] = [];
   public hvPaths: any[] = [];
   public energyPhase = 0;
+  public evGearShiftMetas: Array<{
+    gear1X: number;
+    gear2X: number;
+    yLay: number;
+    zLay: number;
+    zCenter: number;
+    caseR: number;
+    s: number;
+    isTwoSpd: boolean;
+  }> = [];
+  private evShiftTracker = {
+    lastGear: 1,
+    fromGear: 1,
+    toGear: 1,
+    progress: 1.0,
+    active: false,
+  };
 
   private readonly hooks: EvViewerSimHooks;
 
@@ -139,6 +157,22 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
 
     this.hooks.onTick(dt, now);
 
+    const gearNow = this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : 1;
+    if (gearNow !== this.evShiftTracker.lastGear) {
+      this.evShiftTracker.fromGear = this.evShiftTracker.lastGear;
+      this.evShiftTracker.toGear = gearNow;
+      this.evShiftTracker.lastGear = gearNow;
+      this.evShiftTracker.progress = 0.0;
+      this.evShiftTracker.active = true;
+      this._needsRender = true;
+    }
+    if (this.evShiftTracker.active) {
+      this.evShiftTracker.progress = Math.min(1.0, this.evShiftTracker.progress + dt / 0.24);
+      if (this.evShiftTracker.progress >= 1.0) {
+        this.evShiftTracker.active = false;
+      }
+    }
+
     const curRpm = this.hooks.getCurrentRpm();
     const maxR = Math.max(3000, this.hooks.getMaxRpm() || 16000);
     const slowDiv = Math.max(1, this.hooks.getSlowMo() || 1);
@@ -188,6 +222,7 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     const shouldRender =
       this._needsRender ||
       animActive ||
+      this.evShiftTracker.active ||
       camMoving ||
       exploding ||
       this.hooks.isOn() ||
@@ -689,6 +724,7 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMid, yLay, zLay, 0, 0, Math.PI * 0.5, 0.036 * s, 0.42 * s, 0.036 * s), C_GEAR, [0.76, 60]);
         this.dynamicRotors.push({
             type: 'evGear',
+            gearIndex: 1,
             cx: xPin,
             cy: yLay,
             cz: zLay,
@@ -700,6 +736,7 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
         });
         this.dynamicRotors.push({
             type: 'evGear',
+            gearIndex: isTwoSpd ? 2 : 1,
             cx: xMid + d * 0.08 * s,
             cy: yLay,
             cz: zLay,
@@ -709,10 +746,21 @@ addEvGearboxModel(xOrigin: number, zCenter: number, scale = 1.0, showHalfShafts 
             symmetry: 14,
             colorRim: isTwoSpd ? C_BRONZE : C_GEAR
         });
+        this.evGearShiftMetas.push({
+            gear1X: xPin,
+            gear2X: xMid + d * 0.08 * s,
+            yLay,
+            zLay,
+            zCenter,
+            caseR,
+            s,
+            isTwoSpd,
+        });
         if (isTwoSpd) {
             // Tambor de embraiagem multidisco e atuador de troca da 2ª velocidade alojados na carcaça
             this.dynamicRotors.push({
                 type: 'evGear',
+                isEvClutchDrum: true,
                 cx: xMid - d * 0.04 * s,
                 cy: 0,
                 cz: zCenter,
@@ -958,6 +1006,7 @@ rebuildScene() {
     this.dynamicRotors = [];
     this.dynamicEvRotors = [];
     this.hvPaths = [];
+    this.evGearShiftMetas = [];
     this.crankAngle = 0;
 
     const viewMode = this.config.viewMode || 'engine';
@@ -1309,7 +1358,10 @@ renderGL() {
     for (const r of this.dynamicRotors) {
         const ang = r.angle !== undefined ? r.angle : this.crankAngle * (r.speedMult || 1);
         if (r.type === 'evGear') {
-            const gearM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
+            const st = this.evShiftTracker;
+            const pulse = st.active ? Math.sin(Math.PI * st.progress) : 0;
+            const xShift = r.isEvClutchDrum ? pulse * 0.042 : 0;
+            const gearM = this.matSpinX(r.cx + xShift, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r, r.thick, r.r);
             this.drawDynamicItem(this.meshes.gear, 'gear', gearM, r.colorRim, [0.78, 60], evGearMeta);
         } else if (r.type === 'coolingFan') {
             const hubM = this.matSpinX(r.cx, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.26, 0.045, r.r * 0.26);
@@ -1335,6 +1387,27 @@ renderGL() {
                     this.drawDynamicItem(this.meshes.gear, 'gear', outerFlange, r.C_GEAR, [0.80, 64], evGearMeta);
                 }
             }
+        }
+    }
+
+    // Mecanismo interno deslizante (forquilha + anel sincronizador) da caixa EV ao mudar de velocidade
+    if (this.evGearShiftMetas.length > 0) {
+        const st = this.evShiftTracker;
+        const p = st.active ? st.progress : 1.0;
+        const ease = p * p * (3 - 2 * p);
+        const shiftPulse = st.active ? Math.sin(Math.PI * p) : 0;
+        for (const em of this.evGearShiftMetas) {
+            const midX = 0.5 * (em.gear1X + em.gear2X);
+            const targetX = (g: number) => {
+                if (g <= 0) return midX;
+                return g >= 2 && em.isTwoSpd ? em.gear2X : em.gear1X;
+            };
+            const fx = targetX(st.fromGear) + (targetX(st.toGear) - targetX(st.fromGear)) * ease;
+            const collarCol = st.active ? [0.22, 0.90, 0.96, 1.0] : [0.88, 0.66, 0.24, 1.0];
+            const dogM = this.matSpinX(fx, em.yLay, em.zLay, this.crankAngle * 0.6, 0, 0, Math.PI * 0.5, 0.088 * em.s, 0.042 * em.s, 0.088 * em.s);
+            this.drawDynamicItem(this.meshes.gear, 'gear', dogM, collarCol, [0.82, 64], evGearMeta);
+            const forkM = this.matTRS(fx, em.yLay + 0.14 * em.s + shiftPulse * 0.03 * em.s, em.zLay, 0, 0, 0, 0.032 * em.s, 0.22 * em.s, 0.048 * em.s);
+            this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', forkM, [0.20, 0.72, 0.88, 1.0], [0.76, 58], evGearMeta);
         }
     }
 

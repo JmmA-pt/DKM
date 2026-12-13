@@ -356,16 +356,22 @@ export function computeIceDyno(
     'Sequencial 6V': { tq: 1.01, hp: 1.025, in: 0.78 },
     DCT: { tq: 0.995, hp: 1.015, in: 0.88 },
     'DCT 7V': { tq: 0.995, hp: 1.015, in: 0.88 },
+    'Multi-Embraiagem': { tq: 1.012, hp: 1.028, in: 0.82 },
     Automática: { tq: 1.015, hp: 0.975, in: 1.15 },
     'Automática 8V': { tq: 1.015, hp: 0.975, in: 1.15 },
+    AMT: { tq: 1.01, hp: 1.018, in: 0.88 },
     'E-CVT': { tq: 1.045, hp: 1.035, in: 0.72 },
   };
   const clutchMap: Record<string, { tq: number; hp: number; in: number }> = {
     'Monodisco Orgânica': { tq: 1.0, hp: 1.0, in: 1.0 },
     'Cerâmica Racing': { tq: 1.012, hp: 1.012, in: 0.84 },
     'Duplo Disco Aço': { tq: 1.01, hp: 1.018, in: 0.76 },
+    'Dupla Embraiagem': { tq: 1.01, hp: 1.018, in: 0.76 },
     'Carbono Multi-Disco': { tq: 1.0, hp: 1.028, in: 0.56 },
+    'Multi-Discos': { tq: 1.008, hp: 1.022, in: 0.68 },
+    'Multi-Embraiagem': { tq: 1.01, hp: 1.026, in: 0.64 },
     'Conversor de Binário': { tq: 1.02, hp: 0.978, in: 1.3 },
+    'Sem Embraiagem (E-CVT)': { tq: 1.0, hp: 1.0, in: 1.0 },
   };
   const exhMap: Record<string, { tq: number; hp: number }> = {
     'OEM Catalisador': { tq: 1.0, hp: 1.0 },

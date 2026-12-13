@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  areGearRatiosDefault,
   clampGearRatio,
   computeGearShiftRpm,
+  evaluateAutoShiftDecision,
+  findInvertedGearRatios,
   formatGearLabel,
   getDefaultGearRatios,
   getEvGearboxBehavior,
@@ -11,6 +14,7 @@ import {
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
+  resolveClutchForGearbox,
   resolveGearRatios,
 } from '../src/physics/gearboxSim';
 
@@ -139,5 +143,124 @@ describe('gearboxSim', () => {
     expect(formatGearLabel(0, 6)).toBe('N');
     expect(formatGearLabel(3, 6)).toBe('3 / 6');
     expect(formatGearLabel(1, 1, true)).toBe('D');
+  });
+
+  it('supports Multi-Embraiagem gearbox and Multi-Discos / Multi-Embraiagem clutches (3-6)', () => {
+    const manual = getIceGearboxBehavior('Manual', 'Monodisco Orgânica', 3.73);
+    const multiDisc = getIceGearboxBehavior('Manual', 'Multi-Discos', 3.73);
+    const multiClutch3 = getIceGearboxBehavior('Multi-Embraiagem', 'Multi-Embraiagem', 3.73, 3);
+    const multiClutch6 = getIceGearboxBehavior('Multi-Embraiagem', 'Multi-Embraiagem', 3.73, 6);
+
+    expect(multiDisc.shiftCutMs).toBeLessThan(manual.shiftCutMs);
+    expect(multiDisc.inertiaScale).toBeLessThan(manual.inertiaScale);
+    expect(multiClutch3.shiftCutMs).toBeLessThan(multiDisc.shiftCutMs);
+    expect(multiClutch6.shiftCutMs).toBeLessThan(multiClutch3.shiftCutMs);
+    expect(multiClutch3.autoShiftMode).toBe('redline');
+    expect(multiClutch3.revMatchStrength).toBeGreaterThan(manual.revMatchStrength);
+  });
+
+  it('locks clutch pairing for E-CVT/DCT/Automatic and ignores friction clutch mods in E-CVT', () => {
+    const ecvtBase = getIceGearboxBehavior('E-CVT', 'Monodisco Orgânica', 3.73);
+    const ecvtCarbon = getIceGearboxBehavior('E-CVT', 'Carbono Multi-Disco', 3.73);
+    const ecvtMulti = getIceGearboxBehavior('E-CVT', 'Multi-Embraiagem', 3.73, 6);
+    expect(ecvtCarbon).toEqual(ecvtBase);
+    expect(ecvtMulti).toEqual(ecvtBase);
+    expect(ecvtBase.shiftCutMs).toBe(0);
+    expect(ecvtBase.isContinuous).toBe(true);
+
+    expect(resolveClutchForGearbox('E-CVT', 'Cerâmica Racing').locked).toBe(true);
+    expect(resolveClutchForGearbox('E-CVT', 'Cerâmica Racing').clutchType).toBe(
+      'Sem Embraiagem (E-CVT)'
+    );
+    expect(resolveClutchForGearbox('DCT', 'Monodisco Orgânica')).toMatchObject({
+      clutchType: 'Dupla Embraiagem',
+      locked: true,
+    });
+    expect(resolveClutchForGearbox('Automática', 'Cerâmica Racing')).toMatchObject({
+      clutchType: 'Conversor de Binário',
+      locked: true,
+    });
+    expect(resolveClutchForGearbox('Multi-Embraiagem', 'Monodisco Orgânica')).toMatchObject({
+      clutchType: 'Multi-Embraiagem',
+      locked: true,
+    });
+    expect(resolveClutchForGearbox('Manual', 'Cerâmica Racing')).toMatchObject({
+      clutchType: 'Cerâmica Racing',
+      locked: false,
+    });
+    expect(resolveClutchForGearbox('Manual', 'Conversor de Binário')).toMatchObject({
+      clutchType: 'Monodisco Orgânica',
+      locked: false,
+    });
+  });
+
+  it('detects inverted gear ratios and default ratio state', () => {
+    const def6 = getDefaultGearRatios(6, false);
+    expect(areGearRatiosDefault(def6, 6, false)).toBe(true);
+    expect(findInvertedGearRatios(def6)).toEqual([]);
+
+    const inverted = [3.8, 2.05, 2.45, 1.4, 1.0];
+    expect(areGearRatiosDefault(inverted, 5, false)).toBe(false);
+    expect(findInvertedGearRatios(inverted)).toEqual([{ lowerGear: 2, higherGear: 3 }]);
+  });
+
+  it('supports AMT as an advanced automated transmission with friction clutches', () => {
+    const autoConv = getIceGearboxBehavior('Automática', 'Conversor de Binário', 3.73);
+    const amt = getIceGearboxBehavior('AMT', 'Cerâmica Racing', 3.73);
+
+    expect(amt.shiftStyle).toBe('amt');
+    expect(amt.autoShiftMode).toBe('full');
+    expect(amt.shiftCutMs).toBeLessThan(autoConv.shiftCutMs);
+    expect(amt.torqueConverterSlip).toBeLessThan(autoConv.torqueConverterSlip);
+    expect(amt.revMatchStrength).toBeGreaterThan(autoConv.revMatchStrength);
+    expect(amt.inertiaScale).toBeLessThan(autoConv.inertiaScale);
+
+    expect(resolveClutchForGearbox('AMT', 'Cerâmica Racing')).toMatchObject({
+      clutchType: 'Cerâmica Racing',
+      locked: false,
+    });
+    expect(resolveClutchForGearbox('AMT', 'Conversor de Binário')).toMatchObject({
+      clutchType: 'Monodisco Orgânica',
+      locked: false,
+    });
+
+    // AMT should upshift smoothly at partial throttle (50%), not get stuck in 1st gear
+    expect(
+      evaluateAutoShiftDecision({
+        currentRpm: 4300,
+        idleRpm: 950,
+        maxRpm: 7500,
+        currentGear: 1,
+        maxGears: 6,
+        throttleFrac: 0.5,
+        autoShiftMode: amt.autoShiftMode,
+        msSinceLastManualShift: 2000,
+        msSinceLastAutoShift: 1000,
+      })
+    ).toBe(1);
+
+    // After upshifting at 85% throttle, RPM stays above downshift threshold (no ping-pong)
+    const shifted = computeGearShiftRpm({
+      currentRpm: 6000,
+      idleRpm: 950,
+      maxRpm: 7500,
+      prevGear: 1,
+      nextGear: 2,
+      maxGears: 6,
+      revMatchStrength: amt.revMatchStrength,
+    });
+    expect(
+      evaluateAutoShiftDecision({
+        currentRpm: shifted,
+        idleRpm: 950,
+        maxRpm: 7500,
+        currentGear: 2,
+        maxGears: 6,
+        throttleFrac: 0.85,
+        autoShiftMode: amt.autoShiftMode,
+        msSinceLastManualShift: 2000,
+        msSinceLastAutoShift: 800,
+      })
+    ).toBe(0);
   });
 });

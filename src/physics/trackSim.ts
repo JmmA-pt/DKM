@@ -606,7 +606,8 @@ function resolveVehicleParams(input: TrackVehicleInput) {
     : getIceGearboxBehavior(
         input.iceConfig?.gearbox_type || 'Manual',
         input.iceConfig?.clutch_type || 'Monodisco Orgânica',
-        finalDrive
+        finalDrive,
+        input.iceConfig?.clutch_count
       );
 
   const drivetrainEff = isEv

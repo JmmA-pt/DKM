@@ -122,7 +122,7 @@ const GUIDE_DATA: Record<
           },
           {
             name: 'Caixa de Velocidades & Escape',
-            desc: 'Manual, Gated, Sequencial, DCT, Automática ou E-CVT planetária; escape OEM, Cat-Back, Inconel 4-1, Titânio ou Straight Pipe com X/H/Y-Pipe.',
+            desc: 'Manual, Gated, Sequencial, DCT, Multi-Embraiagem, Automática, AMT ou E-CVT planetária; escape OEM, Cat-Back, Inconel 4-1, Titânio ou Straight Pipe com X/H/Y-Pipe.',
           },
           {
             name: 'Parte Elétrica & Ver Tudo Junto',
@@ -276,7 +276,7 @@ const GUIDE_DATA: Record<
           },
           {
             name: 'Gearbox & Exhaust',
-            desc: 'Manual, Gated, Sequential, DCT, Automatic or E-CVT; OEM, Cat-Back, Inconel 4-1, Titanium or Straight Pipe exhaust with X/H/Y-Pipe.',
+            desc: 'Manual, Gated, Sequential, DCT, Multi-Clutch, Automatic, AMT or E-CVT; OEM, Cat-Back, Inconel 4-1, Titanium or Straight Pipe exhaust with X/H/Y-Pipe.',
           },
           {
             name: 'Electric Subsystem & View All',

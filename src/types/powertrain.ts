@@ -38,6 +38,7 @@ export interface IceConfig {
   gearbox_speeds: number;
   gear_ratios?: number[];
   clutch_type: string;
+  clutch_count?: number;
   final_drive: number;
   exhaust_type: string;
   exhaust_tips: string;

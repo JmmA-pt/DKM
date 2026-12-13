@@ -504,6 +504,7 @@ export function createEvController(
             customGearRatios
           );
         },
+        getCurrentGear: () => engineSim.currentGear,
         onTick: tickSimulation,
       })
     : null;

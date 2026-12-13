@@ -644,7 +644,9 @@ export function computeIcePhysicalDimensionsAndWeight(cfg: IceConfig): {
     (Number(cfg.damper_weight) || 2.5);
 
   const gearboxKg =
-    28 + (Number(cfg.gearbox_speeds) || 6) * 2.8 + (cfg.gearbox_type === 'Automática' ? 18 : 0);
+    28 +
+    (Number(cfg.gearbox_speeds) || 6) * 2.8 +
+    (cfg.gearbox_type === 'Automática' ? 18 : cfg.gearbox_type === 'AMT' ? 6 : 0);
 
   let hybridKg = 0;
   if (cfg.hybrid_enabled) {
@@ -1321,7 +1323,16 @@ export function enforceIcePhysicsLimits(
   }
 
   // 5. Valid gearbox, speeds & final drive enums
-  const validGearboxes = ['Manual', 'Gated Manual', 'Sequencial', 'DCT', 'Automática', 'E-CVT'];
+  const validGearboxes = [
+    'Manual',
+    'Gated Manual',
+    'Sequencial',
+    'DCT',
+    'Multi-Embraiagem',
+    'Automática',
+    'AMT',
+    'E-CVT',
+  ];
   if (!validGearboxes.includes(cfg.gearbox_type)) {
     cfg.gearbox_type = 'Manual';
   }

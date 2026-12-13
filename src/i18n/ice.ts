@@ -75,6 +75,7 @@ export const ICE_I18N = {
         lblGbType: 'TIPO DE CAIXA',
         lblGbSpeeds: 'N.º DE MUDANÇAS',
         lblClutchType: 'TIPO DE EMBRAIAGEM',
+        lblClutchCount: 'N.º DE EMBRAIAGENS (3 – 6)',
         lblGbFinal: 'RELAÇÃO FINAL (2 – 5)',
         lblGearRatios: 'TAMANHO DAS MUDANÇAS (1 – 5)',
         btnGearReset: 'Repor',
@@ -90,7 +91,9 @@ export const ICE_I18N = {
             'Gated Manual': 'Manual Gated (Grelha H)',
             'Sequencial': 'Sequencial (Dog-Box)',
             'DCT': 'Dupla Embraiagem (DCT)',
+            'Multi-Embraiagem': 'Multi-Embraiagem (3–6)',
             'Automática': 'Automática (Epicíclica)',
+            'AMT': 'AMT (Automática Avançada)',
             'E-CVT': 'E-CVT (Híbrido Planetário)'
         },
         gbSteplessLabel: 'Contínua',
@@ -109,14 +112,33 @@ export const ICE_I18N = {
             'Cerâmica Racing': 'Cerâmica (Racing)',
             'Duplo Disco Aço': 'Duplo Disco Aço',
             'Carbono Multi-Disco': 'Carbono Multi-Disco',
-            'Conversor de Binário': 'Conversor de Binário'
+            'Multi-Discos': 'Multi-Discos (5 Discos)',
+            'Multi-Embraiagem': 'Multi-Embraiagem (3–6)',
+            'Dupla Embraiagem': 'Dupla Embraiagem (K1+K2)',
+            'Conversor de Binário': 'Conversor de Binário',
+            'Sem Embraiagem (E-CVT)': 'Planetário Direto (E-CVT)'
         },
+        clutchCountOpts: {
+            '3': '3 Embraiagens',
+            '4': '4 Embraiagens',
+            '5': '5 Embraiagens',
+            '6': '6 Embraiagens'
+        },
+        clutchCountShort: (n: number) => `${n} Embr.`,
+        clutchEcvtLockedTitle: 'E-CVT planetária não usa embraiagem de fricção',
+        clutchLockedByGbTitle: 'Tipo de embraiagem bloqueado pela arquitetura da caixa selecionada',
+        gearRatioInvertedMsg: (pairs: Array<{ lowerGear: number; higherGear: number }>) =>
+            `Relação invertida: ${pairs.map((p) => `${p.higherGear}ª > ${p.lowerGear}ª`).join(', ')}`,
         clutchShort: {
             'Monodisco Orgânica': 'Monodisco',
             'Cerâmica Racing': 'Cerâmica',
             'Duplo Disco Aço': 'Duplo Disco',
             'Carbono Multi-Disco': 'Carbono',
-            'Conversor de Binário': 'Conversor'
+            'Multi-Discos': 'Multi-Discos',
+            'Multi-Embraiagem': 'Multi-Embr.',
+            'Dupla Embraiagem': '2 Embr.',
+            'Conversor de Binário': 'Conv. Binário',
+            'Sem Embraiagem (E-CVT)': 'Planetário'
         },
         finalDriveOpts: {
             '2.92': '2.92:1 (Longa GT)',
@@ -500,6 +522,7 @@ export const ICE_I18N = {
         lblGbType: 'GEARBOX TYPE',
         lblGbSpeeds: 'NUMBER OF GEARS',
         lblClutchType: 'CLUTCH TYPE',
+        lblClutchCount: 'NUMBER OF CLUTCHES (3 – 6)',
         lblGbFinal: 'FINAL DRIVE (2 – 5)',
         lblGearRatios: 'GEAR RATIOS / SIZE (1 – 5)',
         btnGearReset: 'Reset',
@@ -515,7 +538,9 @@ export const ICE_I18N = {
             'Gated Manual': 'Gated Manual (Open-Gate H)',
             'Sequencial': 'Sequential (Dog-Box)',
             'DCT': 'Dual-Clutch (DCT)',
+            'Multi-Embraiagem': 'Multi-Clutch (3–6)',
             'Automática': 'Automatic (Planetary)',
+            'AMT': 'AMT (Advanced Automated)',
             'E-CVT': 'E-CVT (Planetary Hybrid)'
         },
         gbSteplessLabel: 'Stepless',
@@ -534,14 +559,33 @@ export const ICE_I18N = {
             'Cerâmica Racing': 'Sintered Ceramic Paddle',
             'Duplo Disco Aço': 'Twin-Plate Steel',
             'Carbono Multi-Disco': 'Carbon Multi-Plate',
-            'Conversor de Binário': 'Torque Converter'
+            'Multi-Discos': 'Multi-Disc Pack (5-Plate)',
+            'Multi-Embraiagem': 'Multi-Clutch (3–6)',
+            'Dupla Embraiagem': 'Dual-Clutch (K1+K2)',
+            'Conversor de Binário': 'Torque Converter',
+            'Sem Embraiagem (E-CVT)': 'Direct Planetary (E-CVT)'
         },
+        clutchCountOpts: {
+            '3': '3 Clutches',
+            '4': '4 Clutches',
+            '5': '5 Clutches',
+            '6': '6 Clutches'
+        },
+        clutchCountShort: (n: number) => `${n} Cl.`,
+        clutchEcvtLockedTitle: 'Planetary E-CVT has no discrete friction clutch',
+        clutchLockedByGbTitle: 'Clutch type is locked by the selected gearbox architecture',
+        gearRatioInvertedMsg: (pairs: Array<{ lowerGear: number; higherGear: number }>) =>
+            `Inverted ratio: ${pairs.map((p) => `${p.higherGear}th > ${p.lowerGear}th`).join(', ')}`,
         clutchShort: {
             'Monodisco Orgânica': 'Single-Disc',
             'Cerâmica Racing': 'Ceramic',
             'Duplo Disco Aço': 'Twin-Plate',
             'Carbono Multi-Disco': 'Carbon Multi',
-            'Conversor de Binário': 'Torque Conv.'
+            'Multi-Discos': 'Multi-Disc',
+            'Multi-Embraiagem': 'Multi-Clutch',
+            'Dupla Embraiagem': '2 Cl.',
+            'Conversor de Binário': 'Torque Conv.',
+            'Sem Embraiagem (E-CVT)': 'Planetary'
         },
         finalDriveOpts: {
             '2.92': '2.92:1 (Long GT)',
