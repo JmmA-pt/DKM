@@ -51,6 +51,7 @@ export interface JetTranslations {
   lblThrottle: string;
   btnSlowMo: string;
   btnAfterburner: string;
+  abDisabledTitle: string;
 
   telRpm: string;
   telEgt: string;
@@ -136,6 +137,7 @@ export const JET_I18N: Record<AppLang, JetTranslations> = {
     lblThrottle: 'MANETE DE POTÊNCIA',
     btnSlowMo: 'Slow Mo',
     btnAfterburner: 'Afterburner',
+    abDisabledTitle: 'Pós-combustor indisponível neste motor ou ciclo',
 
     telRpm: 'ROTAÇÃO N1',
     telEgt: 'EGT',
@@ -163,6 +165,7 @@ export const JET_I18N: Record<AppLang, JetTranslations> = {
       warn_blade_overtemp: 'Aviso: TIT excede o limite térmico do material das pás.',
       warn_compressor_surge: 'Aviso: OPR elevado para este número de estágios (risco de surge).',
       warn_turboprop_ab: 'Aviso: Pós-combustor não é suportado em turbopropulsores.',
+      warn_ab_unsupported: 'Aviso: Pós-combustor indisponível nesta arquitetura de motor.',
     },
 
     types: {
@@ -332,6 +335,7 @@ export const JET_I18N: Record<AppLang, JetTranslations> = {
     lblThrottle: 'THROTTLE LEVER',
     btnSlowMo: 'Slow Mo',
     btnAfterburner: 'Afterburner',
+    abDisabledTitle: 'Afterburner is unavailable on this engine or cycle',
 
     telRpm: 'N1 SPEED',
     telEgt: 'EGT',
@@ -359,6 +363,7 @@ export const JET_I18N: Record<AppLang, JetTranslations> = {
       warn_blade_overtemp: 'Warning: TIT exceeds thermal limit of selected blade material.',
       warn_compressor_surge: 'Warning: OPR is too high for stage count (compressor surge risk).',
       warn_turboprop_ab: 'Warning: Afterburner is not supported on turboprop engines.',
+      warn_ab_unsupported: 'Warning: Afterburner is unavailable on this engine architecture.',
     },
 
     types: {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JET_I18N } from '../src/i18n/jet';
 import {
+  canJetEngineUseAfterburner,
   clampJetConfig,
   computeJetDyno,
   getDefaultJetConfig,
@@ -33,6 +34,7 @@ describe('jetPhysics', () => {
       expect(cfg.fuel_flow_pct).toBeLessThanOrEqual(150);
 
       const res = computeJetDyno(cfg);
+      expect(res.warningKeys).toEqual([]);
       expect(res.dynoPoints.length).toBeGreaterThan(10);
       expect(res.peakPowerKw).toBeGreaterThan(0);
       expect(res.peakTorqueNm).toBeGreaterThan(0);
@@ -98,6 +100,23 @@ describe('jetPhysics', () => {
     expect(res.warningKeys).toContain('warn_blade_overtemp');
     expect(res.warningKeys).toContain('warn_compressor_surge');
     expect(res.warningKeys).toContain('warn_turboprop_ab');
+  });
+
+  it('allows afterburner only on supported engines and blocks wet thrust on others', () => {
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turbofan_low'))).toBe(true);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turbojet_axial'))).toBe(true);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turboramjet'))).toBe(true);
+
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turbojet_centrifugal'))).toBe(false);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turboprop'))).toBe(false);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turbofan_high'))).toBe(false);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('propfan'))).toBe(false);
+    expect(canJetEngineUseAfterburner(getDefaultJetConfig('turbofan_geared'))).toBe(false);
+
+    const highBypass = getDefaultJetConfig('turbofan_high');
+    const forcedAb = computeJetDyno({ ...highBypass, afterburner: 'Pós-Combustor Máx.' });
+    expect(forcedAb.wetThrustKn).toBe(forcedAb.dryThrustKn);
+    expect(forcedAb.warningKeys).toContain('warn_ab_unsupported');
   });
 
   it('clamps physical limits to max 2000mm diam, 1000 OPR, 150% fuel flow, 6 stages', () => {

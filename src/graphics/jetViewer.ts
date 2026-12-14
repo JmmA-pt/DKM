@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { getDefaultJetConfig } from '../physics/jetPhysics';
+import { canJetEngineUseAfterburner, getDefaultJetConfig } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type { JetConfig, JetEngineTypeId } from '../types/powertrain';
 import { buildStudioEnvironment } from './studioEnvironment';
@@ -36,6 +36,7 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
   public config: JetConfig = getDefaultJetConfig('turbofan_low');
   private readonly hooks: JetViewerSimHooks;
   private exhaustPhase = 0;
+  private nozExitX = 2.25;
 
   constructor(canvas: HTMLCanvasElement, hooks: JetViewerSimHooks) {
     super(
@@ -345,8 +346,9 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
     const isRamjet = c.cycle_mode === 'Ramjet' || g.type === 'ramjet' || g.type === 'turboramjet';
     const isScramjet = c.cycle_mode === 'Scramjet' || g.type === 'scramjet';
     const isTurbofanShroud = c.cycle_mode === 'Turbofan' || (!isAnyProp && !isRamjet && !isScramjet && c.bpr > 0.2);
+    const abSupported = canJetEngineUseAfterburner(c);
 
-    // 1. Test-Cell Mounting Stand
+    // 1. Test-Cell Mounting Stand + Structural Trunnion Clamps
     this.addPart(
       this.staticOpaque,
       'bevelBox',
@@ -355,13 +357,29 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       S_SATIN,
       M.stand
     );
-    for (const px of [-0.95, 1.15]) {
+    const frontMountX = -0.82;
+    const rearMountX = 1.06;
+    for (const [px, rClamp] of [
+      [frontMountX, g.coreR * 1.08],
+      [rearMountX, g.coreR * 1.12],
+    ] as const) {
+      const topY = -rClamp;
+      const botY = -1.18;
+      const pylonH = Math.max(0.24, topY - botY);
       this.addPart(
         this.staticOpaque,
-        'box',
-        this.matTRS(px, -0.78, 0, 0, 0, 0, 0.18, 0.85, 0.38),
+        'bevelBox',
+        this.matTRS(px, (topY + botY) * 0.5, 0, 0, 0, 0, 0.19, pylonH, 0.34),
         C_NACELLE,
         S_SATIN,
+        M.stand
+      );
+      this.addPart(
+        this.staticOpaque,
+        'torus',
+        this.matTRS(px, 0, 0, 0, Math.PI * 0.5, 0, rClamp, rClamp, 0.055),
+        C_DARK_TI,
+        S_TI,
         M.stand
       );
     }
@@ -414,19 +432,27 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
         );
       }
     } else {
-      // Turboprop / Propfan chin scoop + planetary reduction gearbox fairing
+      // Turboprop / Propfan planetary nose reduction gearbox + chin oil cooler scoop
       this.addPart(
         this.staticOpaque,
         'bevelBox',
-        this.matTRS(intakeX + 0.18, -0.32, 0, 0, 0, 0, 0.52, 0.24, 0.34),
+        this.matTRS(intakeX + 0.18, -g.coreR * 1.12, 0, 0, 0, 0, 0.60, 0.22, 0.34),
         C_NACELLE,
         S_SATIN,
         M.intake
       );
       this.addPart(
+        this.staticOpaque,
+        'cone',
+        this.matTRS(intakeX - 0.12, 0, 0, 0, 0, -Math.PI * 0.5, g.coreR * 0.72, 0.44, g.coreR * 0.72),
+        C_TITANIUM,
+        S_TI,
+        M.shafts
+      );
+      this.addPart(
         this.staticTrans,
         'cone',
-        this.matTRS(intakeX + 0.12, 0, 0, 0, 0, Math.PI * 0.5, g.coreR * 0.92, 0.55, g.coreR * 0.92),
+        this.matTRS(intakeX + 0.16, 0, 0, 0, 0, Math.PI * 0.5, g.coreR * 0.94, 0.56, g.coreR * 0.94),
         C_NACELLE,
         S_SATIN,
         M.intake
@@ -445,29 +471,48 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       );
     }
 
-    // Bypass Shroud for Turbofan
+    // Bypass Shroud, Core Splitter Nose & Fan Outlet Guide Vanes (OGVs) for Turbofan
     if (isTurbofanShroud && c.bpr > 0.2) {
-      const bypassLen = g.type === 'turbofan_high' || g.type === 'turbofan_geared' ? 1.55 : 1.10;
+      const bypassLen = g.type === 'turbofan_high' || g.type === 'turbofan_geared' ? 1.55 : 1.12;
+      const bypassCx = -1.05;
       this.addPart(
         this.staticTrans,
         'cyl',
-        this.matTRS(-1.05, 0, 0, 0, 0, Math.PI * 0.5, g.fanR * 1.02, bypassLen, g.fanR * 1.02),
+        this.matTRS(bypassCx, 0, 0, 0, 0, Math.PI * 0.5, g.fanR * 1.02, bypassLen, g.fanR * 1.02),
         C_NACELLE,
         S_SATIN,
         M.bypassDuct
       );
-    }
-
-    // Turboramjet / Ramjet external bypass bleed tubes
-    if (isRamjet && !isScramjet) {
-      const tubes = g.type === 'turboramjet' ? 6 : 3;
-      for (let t = 0; t < tubes; t++) {
-        const ta = (t * Math.PI * 2) / tubes;
-        const tr = g.coreR * 1.24;
+      // Rear bypass nozzle cowl collar
+      this.addPart(
+        this.staticOpaque,
+        'torus',
+        this.matTRS(bypassCx + bypassLen * 0.49, 0, 0, 0, Math.PI * 0.5, 0, g.fanR * 1.00, g.fanR * 1.00, 0.048),
+        C_DARK_TI,
+        S_TI,
+        M.bypassDuct
+      );
+      // Core airflow splitter lip separating bypass stream from core compressor
+      this.addPart(
+        this.staticOpaque,
+        'torus',
+        this.matTRS(-1.32, 0, 0, 0, Math.PI * 0.5, 0, g.coreR * 1.03, g.coreR * 1.03, 0.045),
+        C_STEEL,
+        S_MIRROR,
+        M.bypassDuct
+      );
+      // Radial Fan Outlet Guide Vanes (OGVs) bridging core casing to bypass nacelle
+      const ogvCount = 12;
+      const rIn = g.coreR * 1.02;
+      const rOut = g.fanR * 0.99;
+      const ogvLen = Math.max(0.06, rOut - rIn);
+      const rMid = (rIn + rOut) * 0.5;
+      for (let v = 0; v < ogvCount; v++) {
+        const va = (v * Math.PI * 2) / ogvCount;
         this.addPart(
           this.staticOpaque,
-          'cyl',
-          this.matTRS(0.15, Math.cos(ta) * tr, Math.sin(ta) * tr, 0, 0, Math.PI * 0.5, 0.048, 2.35, 0.048),
+          'box',
+          this.matTRS(-1.26, Math.cos(va) * rMid, Math.sin(va) * rMid, va + 0.14, 0, 0, 0.11, ogvLen, 0.022),
           C_TITANIUM,
           S_TI,
           M.bypassDuct
@@ -475,28 +520,136 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       }
     }
 
-    // 3. Compressor / Ram Diffuser Casing (stepped ribs with OPR)
+    // Turboramjet / Ramjet external bypass bleed tubes + collector rings
+    if (isRamjet && !isScramjet) {
+      const tubes = g.type === 'turboramjet' ? 6 : 3;
+      const tr = g.coreR * 1.24;
+      for (const rxRing of [-0.95, 1.32]) {
+        this.addPart(
+          this.staticOpaque,
+          'torus',
+          this.matTRS(rxRing, 0, 0, 0, Math.PI * 0.5, 0, tr, tr, 0.045),
+          C_DARK_TI,
+          S_TI,
+          M.bypassDuct
+        );
+      }
+      for (let t = 0; t < tubes; t++) {
+        const ta = (t * Math.PI * 2) / tubes;
+        this.addPart(
+          this.staticOpaque,
+          'cyl',
+          this.matTRS(0.18, Math.cos(ta) * tr, Math.sin(ta) * tr, 0, 0, Math.PI * 0.5, 0.048, 2.35, 0.048),
+          C_TITANIUM,
+          S_TI,
+          M.bypassDuct
+        );
+      }
+    }
+
+    // 3. Compressor / Ram Diffuser Casing + Inter-Stage Stator Vane Rings + Underbelly AGB/FADEC
     const compStartX = -1.15;
     const compLen = isCentrifugal ? 0.55 : 1.05;
+    const compShellR = isCentrifugal ? g.coreR * 1.48 : g.coreR;
     this.addPart(
       this.staticTrans,
       'cyl',
-      this.matTRS(compStartX + compLen * 0.5, 0, 0, 0, 0, Math.PI * 0.5, isCentrifugal ? g.coreR * 1.48 : g.coreR, compLen, isCentrifugal ? g.coreR * 1.48 : g.coreR),
+      this.matTRS(compStartX + compLen * 0.5, 0, 0, 0, 0, Math.PI * 0.5, compShellR, compLen, compShellR),
       C_DARK_TI,
       S_TI,
       M.compCasing
     );
+    // Bolted upper/lower casing split flanges
+    for (const sgn of [-1, 1]) {
+      this.addPart(
+        this.staticOpaque,
+        'box',
+        this.matTRS(compStartX + compLen * 0.5, 0, sgn * compShellR * 1.02, 0, 0, 0, compLen * 0.94, 0.048, 0.045),
+        C_STEEL,
+        S_TI,
+        M.compCasing
+      );
+    }
     const ribCnt = Math.min(6, Math.max(2, Math.round(Math.min(100, c.opr) / 8)));
     for (let r = 0; r < ribCnt; r++) {
       const rx = compStartX + (r / Math.max(1, ribCnt - 1)) * compLen * 0.85;
       this.addPart(
         this.staticOpaque,
         'torus',
-        this.matTRS(rx, 0, 0, 0, Math.PI * 0.5, 0, g.coreR * 1.03, g.coreR * 1.03, 0.045),
+        this.matTRS(rx, 0, 0, 0, Math.PI * 0.5, 0, compShellR * 1.03, compShellR * 1.03, 0.042),
         C_STEEL,
         S_TI,
         M.compCasing
       );
+    }
+    if (!isCentrifugal && g.compStages > 1) {
+      for (let s = 0; s < g.compStages - 1; s++) {
+        const sx = compStartX + ((s + 0.5) / Math.max(1, g.compStages - 1)) * compLen * 0.88;
+        const sr = g.coreR * (0.94 - ((s + 0.5) / Math.max(1, g.compStages)) * 0.22);
+        this.addPart(
+          this.staticOpaque,
+          'torus',
+          this.matTRS(sx, 0, 0, 0, Math.PI * 0.5, 0, sr * 0.96, sr * 0.96, 0.032),
+          C_NACELLE,
+          S_TI,
+          M.compCasing
+        );
+      }
+    }
+
+    // Underbelly Accessory Gearbox (AGB), FADEC & Oil Reservoir + Braided Fuel/Oil Piping
+    if (!isRamjet && !isScramjet) {
+      const agbY = -g.coreR - 0.16;
+      this.addPart(
+        this.staticOpaque,
+        'bevelBox',
+        this.matTRS(-0.56, agbY, 0, 0, 0, 0, 0.52, 0.16, 0.34),
+        C_NACELLE,
+        S_SATIN,
+        M.fuelManifold
+      );
+      this.addPart(
+        this.staticOpaque,
+        'cyl',
+        this.matTRS(-0.24, agbY + 0.02, 0.22, 0, 0, Math.PI * 0.5, 0.08, 0.30, 0.08),
+        C_TITANIUM,
+        S_TI,
+        M.fuelManifold
+      );
+      this.addPart(
+        this.staticOpaque,
+        'bevelBox',
+        this.matTRS(-0.84, agbY + 0.04, -0.20, 0, 0, 0, 0.28, 0.10, 0.16),
+        C_DARK_TI,
+        S_TI,
+        M.fuelManifold
+      );
+      this.setInspectMeta(M.fuelManifold);
+      this.addPipe(
+        this.staticOpaque,
+        [
+          [-0.42, agbY + 0.05, 0.18],
+          [-0.18, -g.coreR * 1.15, 0.26],
+          [-0.05, 0, g.coreR * 1.18],
+        ],
+        0.022,
+        C_BRASS,
+        S_BRASS,
+        [1]
+      );
+      this.addPipe(
+        this.staticOpaque,
+        [
+          [-0.42, agbY + 0.05, -0.18],
+          [-0.18, -g.coreR * 1.15, -0.26],
+          [-0.05, 0, -g.coreR * 1.18],
+        ],
+        0.020,
+        C_STEEL,
+        S_TI,
+        [1]
+      );
+      this.setInspectMeta(null);
     }
 
     // 4. Combustor Section (Canular cans vs Annular ring vs Can-Annular)
@@ -554,7 +707,7 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       M.fuelManifold
     );
 
-    // 5. Turbine Casing
+    // 5. Turbine Casing + Inter-stage Stator Rings + Rear Frame & Exhaust Tailcone Plug
     const turbX = 0.98;
     const turbLen = 0.68;
     this.addPart(
@@ -565,10 +718,69 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       S_TI,
       M.turbCasing
     );
+    if (g.turbStages > 1) {
+      for (let s = 0; s < g.turbStages - 1; s++) {
+        const sx = turbX - turbLen * 0.38 + ((s + 0.5) / Math.max(1, g.turbStages - 1)) * turbLen * 0.76;
+        const sr = g.coreR * (0.76 + ((s + 0.5) / Math.max(1, g.turbStages)) * 0.22);
+        this.addPart(
+          this.staticOpaque,
+          'torus',
+          this.matTRS(sx, 0, 0, 0, Math.PI * 0.5, 0, sr * 0.98, sr * 0.98, 0.032),
+          C_INCONEL,
+          S_TI,
+          M.turbCasing
+        );
+      }
+    }
+    if (!isRamjet && !isScramjet) {
+      // Aerodynamic exhaust centerbody tailcone & 6 rear frame radial struts
+      const plugX = turbX + turbLen * 0.52;
+      for (let st = 0; st < 6; st++) {
+        const sa = (st * Math.PI * 2) / 6;
+        const rMid = g.coreR * 0.70;
+        this.addPart(
+          this.staticOpaque,
+          'box',
+          this.matTRS(plugX - 0.04, Math.cos(sa) * rMid, Math.sin(sa) * rMid, sa, 0, 0, 0.09, g.coreR * 0.62, 0.024),
+          C_INCONEL,
+          S_TI,
+          M.turbCasing
+        );
+      }
+      this.addPart(
+        this.staticOpaque,
+        'cone',
+        this.matTRS(plugX + 0.22, 0, 0, 0, 0, -Math.PI * 0.5, g.coreR * 0.44, 0.58, g.coreR * 0.44),
+        C_INCONEL,
+        S_TI,
+        M.turbCasing
+      );
+    }
 
-    // 6. Afterburner Duct & Flameholder Ring
+    // Turboprop / Propfan twin lateral exhaust stacks
+    if (isAnyProp) {
+      this.setInspectMeta(M.nozzle);
+      for (const sgn of [-1, 1]) {
+        this.addPipe(
+          this.staticOpaque,
+          [
+            [turbX + turbLen * 0.35, 0, sgn * g.coreR * 0.85],
+            [turbX + turbLen * 0.65, -0.08, sgn * (g.coreR * 1.32)],
+            [turbX + turbLen * 0.95, -0.14, sgn * (g.coreR * 1.56)],
+          ],
+          0.068,
+          C_INCONEL,
+          S_TI,
+          [1]
+        );
+      }
+      this.setInspectMeta(null);
+    }
+
+    // 6. Afterburner Duct & Twin Flameholder Rings (only when engine/cycle supports AB or Ram/Scramjet)
     const abX = 1.72;
-    const abLen = c.afterburner === 'Desligado' && !isRamjet && !isScramjet ? 0.55 : 0.88;
+    const hasAbHardware = abSupported || isRamjet || isScramjet;
+    const abLen = hasAbHardware && (c.afterburner !== 'Desligado' || isRamjet || isScramjet) ? 0.88 : 0.55;
     this.addPart(
       this.staticTrans,
       'cyl',
@@ -577,15 +789,29 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       S_TI,
       M.afterburner
     );
-    if (c.afterburner !== 'Desligado' || isRamjet || isScramjet) {
-      this.addPart(
-        this.staticOpaque,
-        'torus',
-        this.matTRS(abX - 0.22, 0, 0, 0, Math.PI * 0.5, 0, g.coreR * 0.66, g.coreR * 0.66, 0.045),
-        C_BRASS,
-        S_BRASS,
-        M.afterburner
-      );
+    if (hasAbHardware) {
+      for (const rFrac of [0.46, 0.74]) {
+        this.addPart(
+          this.staticOpaque,
+          'torus',
+          this.matTRS(abX - 0.16, 0, 0, 0, Math.PI * 0.5, 0, g.coreR * rFrac, g.coreR * rFrac, 0.036),
+          C_BRASS,
+          S_BRASS,
+          M.afterburner
+        );
+      }
+      for (let sb = 0; sb < 6; sb++) {
+        const sba = (sb * Math.PI * 2) / 6;
+        const sbr = g.coreR * 0.62;
+        this.addPart(
+          this.staticOpaque,
+          'box',
+          this.matTRS(abX - 0.22, Math.cos(sba) * sbr, Math.sin(sba) * sbr, sba, 0, 0, 0.04, g.coreR * 0.62, 0.022),
+          C_STEEL,
+          S_TI,
+          M.afterburner
+        );
+      }
     }
 
     // 7. Thrust Reverser Doors (clamshell / cascade blockers)
@@ -604,8 +830,9 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       );
     }
 
-    // 8. Exhaust Nozzle (Fixed / C-D Petals / Acoustic Chevron — no vectoring)
+    // 8. Exhaust Nozzle (Fixed / C-D Variable Petals with Unison Ring / Acoustic Chevron)
     const nozX = abX + abLen * 0.5 + 0.16;
+    this.nozExitX = nozX;
     const petalCount = c.nozzle_type === 'Chevron Silenciador' ? 10 : c.nozzle_type === 'Convergente Fixo' ? 1 : 12;
 
     if (petalCount === 1) {
@@ -618,15 +845,40 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
         M.nozzle
       );
     } else {
+      const isCdNozzle = c.nozzle_type === 'Convergente-Divergente';
+      const abOpen = abSupported && c.afterburner !== 'Desligado';
+      if (isCdNozzle) {
+        // Outer hydraulic unison ring & actuator cylinders
+        this.addPart(
+          this.staticOpaque,
+          'torus',
+          this.matTRS(nozX - 0.14, 0, 0, 0, Math.PI * 0.5, 0, g.coreR * 1.05, g.coreR * 1.05, 0.038),
+          C_TITANIUM,
+          S_TI,
+          M.nozzle
+        );
+        for (let a = 0; a < 6; a++) {
+          const aa = (a * Math.PI * 2) / 6;
+          this.addPart(
+            this.staticOpaque,
+            'cyl',
+            this.matTRS(nozX - 0.24, Math.cos(aa) * g.coreR * 1.06, Math.sin(aa) * g.coreR * 1.06, aa, 0, Math.PI * 0.5, 0.024, 0.24, 0.024),
+            C_STEEL,
+            S_MIRROR,
+            M.nozzle
+          );
+        }
+      }
       for (let p = 0; p < petalCount; p++) {
         const pa = (p * Math.PI * 2) / petalCount;
-        const pr = g.coreR * (c.nozzle_type === 'Chevron Silenciador' ? 0.96 : 0.86);
+        const pr = g.coreR * (c.nozzle_type === 'Chevron Silenciador' ? 0.96 : abOpen ? 0.96 : 0.84);
         const py = Math.cos(pa) * pr;
         const pz = Math.sin(pa) * pr;
+        const tilt = isCdNozzle ? (abOpen ? 0.10 : -0.22) : 0;
         this.addPart(
           this.staticOpaque,
           c.nozzle_type === 'Chevron Silenciador' ? 'cone' : 'bevelBox',
-          this.matTRS(nozX, py, pz, pa, 0, 0, 0.36, 0.05, 0.12),
+          this.matTRS(nozX, py, pz, pa, 0, tilt, 0.36, 0.05, 0.12),
           C_DARK_TI,
           S_TI,
           M.nozzle
@@ -768,7 +1020,9 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
           const sx = compStartX + (s / Math.max(1, g.compStages - 1)) * compLen * 0.88;
           const sr = g.coreR * (0.94 - (s / Math.max(1, g.compStages)) * 0.24);
           const rotAng = s < g.compStages * 0.4 ? n1Ang : n2Ang;
-          const cM = this.matSpinX(sx, 0, 0, rotAng + s * 0.35, 0, 0, Math.PI * 0.5, sr, 0.055, sr);
+          const hubM = this.matSpinX(sx, 0, 0, rotAng + s * 0.35, 0, 0, Math.PI * 0.5, sr * 0.42, 0.075, sr * 0.42);
+          this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, C_TITANIUM, S_TI, M.compRotors);
+          const cM = this.matSpinX(sx, 0, 0, rotAng + s * 0.35, 0, 0, Math.PI * 0.5, sr, 0.062, sr);
           this.drawDynamicItem(this.meshes.impeller, 'impeller', cM, blade.col, blade.spec, M.compRotors);
         }
       }
@@ -782,53 +1036,72 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
         const sx = turbX - turbLen * 0.38 + (s / Math.max(1, g.turbStages - 1)) * turbLen * 0.76;
         const sr = g.coreR * (0.76 + (s / Math.max(1, g.turbStages)) * 0.22);
         const rotAng = s === 0 ? n3Ang : n1Ang;
-        const tM = this.matSpinX(sx, 0, 0, rotAng + s * 0.4, 0, 0, Math.PI * 0.5, sr, 0.065, sr);
+        const tHubM = this.matSpinX(sx, 0, 0, rotAng + s * 0.4, 0, 0, Math.PI * 0.5, sr * 0.46, 0.082, sr * 0.46);
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', tHubM, C_INCONEL, S_TI, M.turbRotors);
+        const tM = this.matSpinX(sx, 0, 0, rotAng + s * 0.4, 0, 0, Math.PI * 0.5, sr, 0.072, sr);
         this.drawDynamicItem(this.meshes.impeller, 'impeller', tM, C_INCONEL, S_TI, M.turbRotors);
       }
     }
 
     // 5. Afterburner Flame & Mach Shock Diamonds!
     const isRunning = this.hooks.isOn() && this.hooks.getCurrentRpm() > 80;
-    const abLit = isRunning && this.hooks.isAfterburnerActive() && !isAnyProp && c.reverser !== 'deployed';
+    const abLit =
+      isRunning &&
+      canJetEngineUseAfterburner(c) &&
+      this.hooks.isAfterburnerActive() &&
+      !isAnyProp &&
+      c.reverser !== 'deployed';
     if (isRunning && !isAnyProp) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.depthMask(false);
 
-      const nozX = 2.25;
+      const nozX = this.nozExitX;
       const flameCol = this.getFlameColor();
       const thrNorm = Math.max(0.15, this.hooks.getThrottlePct() / 100);
-      const plumeLen = (abLit ? 1.85 : 0.72) * (0.45 + 0.55 * thrNorm);
+      const plumeLen = (abLit ? 1.95 : 0.72) * (0.45 + 0.55 * thrNorm);
 
       // Core exhaust plume cone
       const plumeM = this.matTRS(
-        nozX + plumeLen * 0.46,
+        nozX + plumeLen * 0.44,
         0,
         0,
         0,
         0,
         -Math.PI * 0.5,
-        g.coreR * (abLit ? 0.85 : 0.55),
+        g.coreR * (abLit ? 0.82 : 0.52),
         plumeLen,
-        g.coreR * (abLit ? 0.85 : 0.55)
+        g.coreR * (abLit ? 0.82 : 0.52)
       );
       this.drawItem(
         this.meshes.cone,
         plumeM,
-        [flameCol[0], flameCol[1], flameCol[2], abLit ? 0.55 : 0.25],
+        [flameCol[0], flameCol[1], flameCol[2], abLit ? 0.52 : 0.24],
         [0.0, -1],
         viewProj
       );
 
-      // Shock diamonds when afterburner is lit!
+      // Bright inner core plume + Mach shock diamonds when afterburner is lit!
       if (abLit) {
+        const innerPlumeM = this.matTRS(
+          nozX + plumeLen * 0.34,
+          0,
+          0,
+          0,
+          0,
+          -Math.PI * 0.5,
+          g.coreR * 0.48,
+          plumeLen * 0.72,
+          g.coreR * 0.48
+        );
+        this.drawItem(this.meshes.cone, innerPlumeM, [0.92, 0.96, 1.0, 0.44], [0.0, -1], viewProj);
         const diamonds = lowPerf > 0.5 ? 2 : 4;
         for (let d = 0; d < diamonds; d++) {
           const offset = ((this.exhaustPhase * 0.9 + d * 0.25) % 1) * plumeLen;
-          const dx = nozX + 0.15 + offset;
-          const dr = g.coreR * 0.46 * (1 - offset / (plumeLen * 1.2));
-          const dm = this.matTRS(dx, 0, 0, 0, 0, 0, dr * 1.5, dr, dr);
-          this.drawItem(this.meshes.sphere, dm, [0.96, 0.92, 1.0, 0.78 * (1 - offset / plumeLen)], [0.0, -1], viewProj);
+          const dx = nozX + 0.12 + offset;
+          const dr = g.coreR * 0.42 * (1 - offset / (plumeLen * 1.15));
+          const dm = this.matTRS(dx, 0, 0, 0, 0, 0, dr * 1.55, dr, dr);
+          this.drawItem(this.meshes.sphere, dm, [0.96, 0.94, 1.0, 0.80 * (1 - offset / plumeLen)], [0.0, -1], viewProj);
         }
       }
 

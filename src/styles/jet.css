@@ -192,11 +192,17 @@
 }
 
 .jet-ab-btn.ativo,
-.jet-ab-btn:hover {
+.jet-ab-btn:hover:not(:disabled) {
     background: rgba(249, 115, 22, 0.24);
     border-color: #f97316;
     color: #ffffff;
     box-shadow: 0 0 14px rgba(249, 115, 22, 0.35);
+}
+
+.jet-ab-btn:disabled {
+    opacity: 0.36;
+    cursor: not-allowed;
+    box-shadow: none;
 }
 
 .ft-prompt-go.is-jet-ready {

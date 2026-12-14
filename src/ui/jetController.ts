@@ -3,6 +3,7 @@ import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
 import { JetMotor3DViewer } from '../graphics/jetViewer';
 import { JET_I18N } from '../i18n/jet';
 import {
+  canJetEngineUseAfterburner,
   clampJetConfig,
   computeJetDyno,
   getDefaultJetConfig,
@@ -321,17 +322,30 @@ export function createJetController(onShowLauncher: () => void): JetController {
     if (selectSpools) selectSpools.value = currentCfg.spools;
     if (inputFuelFlow) inputFuelFlow.value = String(currentCfg.fuel_flow_pct);
 
-    if (selectAfterburner) selectAfterburner.value = currentCfg.afterburner;
+    const abSupported = canJetEngineUseAfterburner(currentCfg);
+    if (!abSupported) {
+      currentCfg.afterburner = 'Desligado';
+    }
+    if (selectAfterburner) {
+      selectAfterburner.value = abSupported ? currentCfg.afterburner : 'Desligado';
+      selectAfterburner.disabled = !abSupported;
+    }
     if (selectNozzle) selectNozzle.value = currentCfg.nozzle_type;
     if (selectCycle) selectCycle.value = currentCfg.cycle_mode;
     if (inputMaxRpm) inputMaxRpm.value = String(currentCfg.max_rpm);
     if (selectReverser) selectReverser.value = currentCfg.reverser;
 
-    const abOn = currentCfg.afterburner !== 'Desligado';
+    const abOn = abSupported && currentCfg.afterburner !== 'Desligado';
+    const t = JET_I18N[currentLang] || JET_I18N.pt;
     sim.afterburnerActive = abOn;
     if (btnAfterburner) {
+      btnAfterburner.disabled = !abSupported;
+      btnAfterburner.title = abSupported ? '' : t.abDisabledTitle;
       btnAfterburner.classList.toggle('ativo', abOn);
       btnAfterburner.setAttribute('aria-pressed', String(abOn));
+    }
+    if (selectAfterburner) {
+      selectAfterburner.title = abSupported ? '' : t.abDisabledTitle;
     }
   }
 
@@ -403,7 +417,18 @@ export function createJetController(onShowLauncher: () => void): JetController {
   }
 
   function updateSimulationAndRender() {
-    currentCfg = readConfigFromForm();
+    const rawCfg = readConfigFromForm();
+    const abSupported = canJetEngineUseAfterburner(rawCfg);
+    if (!abSupported) {
+      rawCfg.afterburner = 'Desligado';
+    }
+    currentCfg = rawCfg;
+    const t = JET_I18N[currentLang] || JET_I18N.pt;
+    if (selectAfterburner) {
+      if (!abSupported) selectAfterburner.value = 'Desligado';
+      selectAfterburner.disabled = !abSupported;
+      selectAfterburner.title = abSupported ? '' : t.abDisabledTitle;
+    }
     if (inputCompStages && document.activeElement !== inputCompStages) {
       inputCompStages.value = String(currentCfg.compressor_stages);
     }
@@ -427,7 +452,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
     const spec = JET_ENGINE_TYPE_SPECS[currentCfg.engine_type];
     sim.maxRpm = currentCfg.max_rpm;
     sim.idleRpm = Math.round(spec.minRpm);
-    sim.afterburnerActive = currentCfg.afterburner !== 'Desligado';
+    sim.afterburnerActive = abSupported && currentCfg.afterburner !== 'Desligado';
     sim.dynoPoints = lastDyno.dynoPoints;
     sim.peakPowerKw = lastDyno.peakPowerKw;
     sim.peakPowerRpm = lastDyno.peakPowerRpm;
@@ -435,6 +460,8 @@ export function createJetController(onShowLauncher: () => void): JetController {
     sim.peakTorqueRpm = lastDyno.peakTorqueRpm;
 
     if (btnAfterburner) {
+      btnAfterburner.disabled = !abSupported;
+      btnAfterburner.title = abSupported ? '' : t.abDisabledTitle;
       btnAfterburner.classList.toggle('ativo', sim.afterburnerActive);
       btnAfterburner.setAttribute('aria-pressed', String(sim.afterburnerActive));
     }
@@ -452,7 +479,6 @@ export function createJetController(onShowLauncher: () => void): JetController {
     if (statJetVel) statJetVel.textContent = `${lastDyno.exhaustVelMs} m/s (M${lastDyno.exhaustMach.toFixed(2)})`;
     if (statTwr) statTwr.textContent = `${lastDyno.thrustToWeight.toFixed(2)}:1`;
 
-    const t = JET_I18N[currentLang] || JET_I18N.pt;
     if (cfgWarning) {
       if (lastDyno.warningKeys.length > 0) {
         cfgWarning.textContent = lastDyno.warningKeys.map((k) => t.warnings[k] || k).join(' · ');
@@ -461,6 +487,8 @@ export function createJetController(onShowLauncher: () => void): JetController {
         cfgWarning.hidden = true;
       }
     }
+    const titOver = lastDyno.warningKeys.includes('warn_blade_overtemp');
+    if (inputTit) inputTit.classList.toggle('input-alerta', titOver);
 
     viewer?.setConfig(currentCfg);
     updateTelemetryUI();
@@ -511,8 +539,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
       sim.on &&
       sim.afterburnerActive &&
       sim.throttlePct > 65 &&
-      currentCfg.cycle_mode !== 'Turboprop' &&
-      currentCfg.cycle_mode !== 'Propfan';
+      canJetEngineUseAfterburner(currentCfg);
     const targetThrust = sim.on ? (abLit ? lastDyno.wetThrustKn : lastDyno.dryThrustKn) * (0.04 + 0.96 * Math.pow(u, 1.85)) : 0;
     const targetEgt = sim.on ? 320 + (lastDyno.egtC - 320) * Math.pow(u, 1.15) : 22;
 
@@ -530,7 +557,8 @@ export function createJetController(onShowLauncher: () => void): JetController {
     viewer = new JetMotor3DViewer(canvas, {
       isActiveMode: () => appState.activePowertrainMode === 'jet',
       isOn: () => sim.on,
-      isAfterburnerActive: () => sim.afterburnerActive && sim.throttlePct > 65,
+      isAfterburnerActive: () =>
+        canJetEngineUseAfterburner(currentCfg) && sim.afterburnerActive && sim.throttlePct > 65,
       getCurrentRpm: () => sim.currentRpm,
       getMaxRpm: () => sim.maxRpm,
       getThrottlePct: () => sim.throttlePct,
@@ -704,6 +732,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
   });
 
   btnAfterburner?.addEventListener('click', () => {
+    if (!canJetEngineUseAfterburner(currentCfg)) return;
     const nextMode: JetAfterburnerMode =
       currentCfg.afterburner === 'Desligado' ? 'Pós-Combustor Máx.' : 'Desligado';
     if (selectAfterburner) selectAfterburner.value = nextMode;
@@ -774,6 +803,8 @@ export function createJetController(onShowLauncher: () => void): JetController {
   bindDynoCanvasHover(dynoCanvas, sim, { zeroStartsAtZero: true });
   dynoCanvas?.addEventListener('pointermove', () => updateTelemetryUI());
   dynoCanvas?.addEventListener('pointerleave', () => updateTelemetryUI());
+
+  syncFormFromConfig();
 
   window.addEventListener('resize', () => {
     if (appState.activePowertrainMode === 'jet') {

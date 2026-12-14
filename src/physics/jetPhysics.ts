@@ -22,6 +22,7 @@ export interface JetEngineTypeSpec {
   minRpm: number;
   maxRpmLimit: number;
   propulsiveEffBonus: number;
+  supportsAfterburner: boolean;
   defaultConfig: JetConfig;
 }
 
@@ -34,6 +35,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 3000,
     maxRpmLimit: 18000,
     propulsiveEffBonus: 0.78,
+    supportsAfterburner: false,
     defaultConfig: {
       engine_type: 'turbojet_centrifugal',
       cycle_mode: 'Turbojato',
@@ -63,6 +65,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2800,
     maxRpmLimit: 14000,
     propulsiveEffBonus: 0.90,
+    supportsAfterburner: true,
     defaultConfig: {
       engine_type: 'turbojet_axial',
       cycle_mode: 'Turbojato',
@@ -92,6 +95,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 3500,
     maxRpmLimit: 20000,
     propulsiveEffBonus: 1.24,
+    supportsAfterburner: false,
     defaultConfig: {
       engine_type: 'turboprop',
       cycle_mode: 'Turboprop',
@@ -121,6 +125,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2500,
     maxRpmLimit: 15000,
     propulsiveEffBonus: 1.12,
+    supportsAfterburner: true,
     defaultConfig: {
       engine_type: 'ramjet',
       cycle_mode: 'Ramjet',
@@ -150,6 +155,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 3000,
     maxRpmLimit: 18000,
     propulsiveEffBonus: 1.04,
+    supportsAfterburner: true,
     defaultConfig: {
       engine_type: 'turbofan_low',
       cycle_mode: 'Turbofan',
@@ -179,6 +185,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2600,
     maxRpmLimit: 13000,
     propulsiveEffBonus: 1.18,
+    supportsAfterburner: true,
     defaultConfig: {
       engine_type: 'turboramjet',
       cycle_mode: 'Ramjet',
@@ -208,6 +215,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2200,
     maxRpmLimit: 14000,
     propulsiveEffBonus: 1.38,
+    supportsAfterburner: false,
     defaultConfig: {
       engine_type: 'turbofan_high',
       cycle_mode: 'Turbofan',
@@ -219,7 +227,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
       blade_material: 'Compósito Carbono',
       combustor_type: 'Anular',
       fuel_type: 'SAF Biocombustível',
-      tit_c: 1560,
+      tit_c: 1500,
       turbine_stages: 5,
       spools: '3 Eixos',
       fuel_flow_pct: 100,
@@ -237,6 +245,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2400,
     maxRpmLimit: 16000,
     propulsiveEffBonus: 1.34,
+    supportsAfterburner: false,
     defaultConfig: {
       engine_type: 'propfan',
       cycle_mode: 'Propfan',
@@ -266,6 +275,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 2200,
     maxRpmLimit: 18500,
     propulsiveEffBonus: 1.46,
+    supportsAfterburner: false,
     defaultConfig: {
       engine_type: 'turbofan_geared',
       cycle_mode: 'Turbofan',
@@ -277,7 +287,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
       blade_material: 'Compósito Carbono',
       combustor_type: 'Anular',
       fuel_type: 'SAF Biocombustível',
-      tit_c: 1620,
+      tit_c: 1520,
       turbine_stages: 6,
       spools: '3 Eixos',
       fuel_flow_pct: 105,
@@ -295,6 +305,7 @@ export const JET_ENGINE_TYPE_SPECS: Record<JetEngineTypeId, JetEngineTypeSpec> =
     minRpm: 4000,
     maxRpmLimit: 24000,
     propulsiveEffBonus: 1.32,
+    supportsAfterburner: true,
     defaultConfig: {
       engine_type: 'scramjet',
       cycle_mode: 'Scramjet',
@@ -384,6 +395,14 @@ export function getJetSpoolInertia(spools: JetSpoolConfig): number {
   return spools === '1 Eixo' ? 1.35 : spools === '2 Eixos' ? 1.0 : 0.82;
 }
 
+export function canJetEngineUseAfterburner(
+  cfg: Pick<JetConfig, 'engine_type' | 'cycle_mode'>
+): boolean {
+  if (cfg.cycle_mode === 'Turboprop' || cfg.cycle_mode === 'Propfan') return false;
+  const spec = JET_ENGINE_TYPE_SPECS[cfg.engine_type];
+  return Boolean(spec?.supportsAfterburner);
+}
+
 export function getDefaultJetConfig(typeId: JetEngineTypeId = 'turbofan_low'): JetConfig {
   const spec = JET_ENGINE_TYPE_SPECS[typeId] ?? JET_ENGINE_TYPE_SPECS.turbofan_low;
   return { ...spec.defaultConfig };
@@ -433,6 +452,8 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
   const cycleMult = CYCLE_PROP_MULT[cfg.cycle_mode] ?? 1.0;
 
   const isPropCycle = cfg.cycle_mode === 'Turboprop' || cfg.cycle_mode === 'Propfan';
+  const abSupported = canJetEngineUseAfterburner(cfg);
+  const abActive = abSupported && cfg.afterburner !== 'Desligado';
   const isHypersonic = cfg.cycle_mode === 'Scramjet' || cfg.engine_type === 'scramjet';
   const isRamCycle = cfg.cycle_mode === 'Ramjet' || isHypersonic;
 
@@ -476,7 +497,7 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
     Math.pow(fuelInjectScale, 0.65);
 
   const dryThrustKn = Math.max(2.5, Math.round((dryThrustN / 1000) * 10) / 10);
-  const abEffective = isPropCycle ? 1.0 : abMeta.thrustBoost;
+  const abEffective = abActive ? abMeta.thrustBoost : 1.0;
   const wetThrustKn = Math.round(dryThrustKn * abEffective * 10) / 10;
 
   // Equivalent shaft power & torque curve vs N1 RPM
@@ -527,7 +548,7 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
     (cfg.cycle_mode === 'Propfan' || cfg.engine_type === 'turbofan_geared' ? 1.12 : 1.0);
   const tsfcGkns =
     Math.round(
-      Math.max(5.5, baseTsfc * fuelMeta.tsfc * (cfg.afterburner === 'Desligado' ? 1.0 : abMeta.fuelMult / abEffective) * fuelInjectScale) *
+      Math.max(5.5, baseTsfc * fuelMeta.tsfc * (!abActive ? 1.0 : abMeta.fuelMult / abEffective) * fuelInjectScale) *
         10
     ) / 10;
 
@@ -536,11 +557,11 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
     Math.max(
       380,
       cfg.tit_c * (1 - 0.11 * Math.min(4, cfg.turbine_stages) * 0.72) +
-        (cfg.afterburner === 'Desligado' ? 0 : abMeta.egtAddC) * 0.85 +
+        (!abActive ? 0 : abMeta.egtAddC) * 0.85 +
         fuelMeta.tempDelta
     )
   );
-  const exhaustVelMs = Math.round(effectiveVelMs * (cfg.afterburner === 'Desligado' ? 1.0 : Math.sqrt(abEffective)));
+  const exhaustVelMs = Math.round(effectiveVelMs * (!abActive ? 1.0 : Math.sqrt(abEffective)));
   const exhaustMach = Math.round((exhaustVelMs / 540) * 100) / 100;
 
   const engineWeightKg = Math.round(
@@ -574,8 +595,8 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
   if (!isRamCycle && cfg.compressor_stages > 0 && cfg.opr > cfg.compressor_stages * 120) {
     warningKeys.push('warn_compressor_surge');
   }
-  if (isPropCycle && cfg.afterburner !== 'Desligado') {
-    warningKeys.push('warn_turboprop_ab');
+  if (!abSupported && cfg.afterburner !== 'Desligado') {
+    warningKeys.push(isPropCycle ? 'warn_turboprop_ab' : 'warn_ab_unsupported');
   }
 
   return {
