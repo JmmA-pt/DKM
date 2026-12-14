@@ -3,6 +3,8 @@ import './styles/dashboard.css';
 import './styles/launcher.css';
 import './styles/modals.css';
 import './styles/ev.css';
+import './styles/steam.css';
+import './styles/jet.css';
 
 import { appState } from './state/appState';
 import type { EngineSnapshot, SavedEngine } from './types/powertrain';
@@ -10,7 +12,9 @@ import { createEvController, type EvController } from './ui/evController';
 import { createFineTunerPanel, type FineTunerController } from './ui/fineTunerPanel';
 import { createGarageModal, type GarageModalController } from './ui/garageModal';
 import { createIceController, type IceController } from './ui/iceController';
+import { createJetController, type JetController } from './ui/jetController';
 import { createLauncherController, type LauncherController } from './ui/launcher';
+import { createSteamController, type SteamController } from './ui/steamController';
 import { createTrackModeController, type TrackModeController } from './ui/trackModeController';
 
 let iceCtrl!: IceController;
@@ -19,6 +23,8 @@ let garageCtrl!: GarageModalController;
 let launcherCtrl!: LauncherController;
 let fineTunerCtrl!: FineTunerController;
 let trackCtrl!: TrackModeController;
+let steamCtrl!: SteamController;
+let jetCtrl!: JetController;
 
 launcherCtrl = createLauncherController({
   onEnterIce: (isHybrid, lang) => {
@@ -33,15 +39,27 @@ launcherCtrl = createLauncherController({
     trackCtrl.activate(lang);
     fineTunerCtrl?.onModeVisibilityChange();
   },
+  onEnterSteam: (lang) => {
+    steamCtrl.activate(lang);
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
+  onEnterJet: (lang) => {
+    jetCtrl.activate(lang);
+    fineTunerCtrl?.onModeVisibilityChange();
+  },
   onDeactivateAll: () => {
     iceCtrl.deactivate();
     evCtrl.deactivate();
     trackCtrl.deactivate();
+    steamCtrl.deactivate();
+    jetCtrl.deactivate();
   },
   onLangChanged: (lang) => {
     iceCtrl.setLang(lang);
     evCtrl.setLang(lang);
     trackCtrl.setLang(lang);
+    steamCtrl.setLang(lang);
+    jetCtrl.setLang(lang);
     garageCtrl.syncLang();
     fineTunerCtrl?.syncLang(lang);
   },
@@ -91,6 +109,14 @@ trackCtrl = createTrackModeController({
     launcherCtrl.showLauncher();
     fineTunerCtrl?.onModeVisibilityChange();
   },
+});
+steamCtrl = createSteamController(() => {
+  launcherCtrl.showLauncher();
+  fineTunerCtrl?.onModeVisibilityChange();
+});
+jetCtrl = createJetController(() => {
+  launcherCtrl.showLauncher();
+  fineTunerCtrl?.onModeVisibilityChange();
 });
 
 fineTunerCtrl = createFineTunerPanel({
@@ -160,6 +186,12 @@ fineTunerCtrl = createFineTunerPanel({
     iceCtrl.refreshStudioBg();
     evCtrl.refreshStudioBg();
   },
+  onTriggerSteamMode: () => {
+    launcherCtrl.launchSteamMode();
+  },
+  onTriggerJetMode: () => {
+    launcherCtrl.launchJetMode();
+  },
 });
 
 garageCtrl = createGarageModal({
@@ -189,24 +221,32 @@ appState.onStudioBgChange(() => {
   iceCtrl.refreshStudioBg();
   evCtrl.refreshStudioBg();
   trackCtrl.refreshStudioBg();
+  steamCtrl.refreshStudioBg();
+  jetCtrl.refreshStudioBg();
 });
 
 appState.onGarageRgbChange(() => {
   iceCtrl.refreshStudioBg();
   evCtrl.refreshStudioBg();
   trackCtrl.refreshStudioBg();
+  steamCtrl.refreshStudioBg();
+  jetCtrl.refreshStudioBg();
 });
 
 appState.onPerfChange(() => {
   iceCtrl.refreshPerfMode();
   evCtrl.refreshPerfMode();
   trackCtrl.refreshPerfMode();
+  steamCtrl.refreshPerfMode();
+  jetCtrl.refreshPerfMode();
 });
 
 appState.onCadRealismChange(() => {
   iceCtrl.refreshPerfMode();
   evCtrl.refreshPerfMode();
   trackCtrl.refreshPerfMode();
+  steamCtrl.refreshPerfMode();
+  jetCtrl.refreshPerfMode();
 });
 
 appState.onFineTunerChange(() => {
@@ -226,5 +266,12 @@ appState.onFineTunerChange(() => {
 });
 
 launcherCtrl.setAppLang('pt');
-launcherCtrl.showLauncher();
+const initialModeParam = new URLSearchParams(window.location.search).get('mode');
+if (initialModeParam === 'steam') {
+  launcherCtrl.enterPowertrainMode('steam');
+} else if (initialModeParam === 'jet') {
+  launcherCtrl.enterPowertrainMode('jet');
+} else {
+  launcherCtrl.showLauncher();
+}
 fineTunerCtrl.onModeVisibilityChange();

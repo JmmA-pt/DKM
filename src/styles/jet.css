@@ -1,0 +1,233 @@
+/* Jet Engine Mode ("After the burn") + 4-Page Bottom Bar (Page 4 = Type + Thrust/Stations) */
+.jet-mode-shell {
+    --jet-cyan: #38bdf8;
+    --jet-cyan-soft: rgba(56, 189, 248, 0.16);
+    --jet-cyan-border: rgba(56, 189, 248, 0.44);
+    --jet-ab: #f97316;
+    position: relative;
+}
+
+.jet-mode-pill {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.20) 0%, rgba(168, 85, 247, 0.24) 100%);
+    border: 1px solid var(--jet-cyan-border);
+    color: #bae6fd;
+    letter-spacing: 0.08em;
+}
+
+/* Bottom 4-Page Customization Bar Accent */
+.jet-config-bar {
+    border-top-color: var(--jet-cyan);
+}
+
+.jet-config-bar .btn-page-num.ativo {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #e0f2fe;
+}
+
+/* Page 4: Jet Engine Type Grid inside Bottom Bar (10 chronological eras, 1939–2020) */
+.jet-types-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.jet-type-card {
+    text-align: left;
+    background: rgba(16, 21, 30, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-top: 2px solid rgba(56, 189, 248, 0.35);
+    border-radius: 9px;
+    padding: 6px 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+    color: var(--text-primary);
+}
+
+.jet-type-card:hover {
+    background: rgba(24, 34, 48, 0.90);
+    border-color: rgba(56, 189, 248, 0.55);
+    transform: translateY(-2px);
+}
+
+.jet-type-card.is-selected {
+    background: linear-gradient(160deg, rgba(56, 189, 248, 0.20) 0%, rgba(20, 26, 40, 0.94) 100%);
+    border-color: rgba(56, 189, 248, 0.85);
+    border-top: 3px solid #38bdf8;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.26);
+}
+
+.jet-type-card-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+}
+
+.jet-type-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #e0f2fe;
+    line-height: 1.2;
+}
+
+.jet-type-badge {
+    font-family: var(--font-mono);
+    font-size: 0.52rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #7dd3fc;
+    white-space: nowrap;
+}
+
+.jet-type-desc {
+    font-size: 0.67rem;
+    line-height: 1.32;
+    color: #cbd5e1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.jet-type-specs {
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    color: #38bdf8;
+    margin-top: 2px;
+}
+
+/* Right-Col Dyno & Station Profile Panel (Page 4) */
+.jet-widget-dyno {
+    border-top: 3px solid var(--jet-cyan);
+}
+
+.jet-charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.jet-chart-card {
+    background: rgba(9, 13, 20, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.jet-chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.jet-chart-title {
+    font-family: var(--font-mono);
+    font-size: 0.60rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #bae6fd;
+}
+
+.jet-chart-canvas-wrap {
+    position: relative;
+    height: 165px;
+    width: 100%;
+}
+
+.jet-chart-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.jet-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.jet-stat-pill {
+    background: rgba(16, 22, 32, 0.65);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 7px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.jet-stat-pill span {
+    font-family: var(--font-mono);
+    font-size: 0.54rem;
+    letter-spacing: 0.06em;
+    color: #7dd3fc;
+}
+
+.jet-stat-pill strong {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: #e0f2fe;
+}
+
+.jet-ab-btn {
+    border-color: rgba(249, 115, 22, 0.45);
+    color: #fed7aa;
+}
+
+.jet-ab-btn.ativo,
+.jet-ab-btn:hover {
+    background: rgba(249, 115, 22, 0.24);
+    border-color: #f97316;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(249, 115, 22, 0.35);
+}
+
+.ft-prompt-go.is-jet-ready {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.30) 0%, rgba(249, 115, 22, 0.36) 100%);
+    border-color: rgba(56, 189, 248, 0.85);
+    color: #e0f2fe;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.48);
+}
+
+@media (max-width: 1260px) {
+    .jet-types-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .jet-types-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .jet-charts-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .jet-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .jet-types-grid {
+        grid-template-columns: 1fr;
+    }
+}

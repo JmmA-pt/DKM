@@ -637,8 +637,9 @@
                 </button>
             </div>
         </div>
+    </section>
 
-        <div id="launch-transition-overlay" class="launch-transition-overlay" hidden aria-hidden="true">
+    <div id="launch-transition-overlay" class="launch-transition-overlay" hidden aria-hidden="true">
             <div class="launch-overlay-stage">
                 <div class="launch-emblem-wrap">
                     <span class="launch-emblem-aura"></span>
@@ -776,6 +777,56 @@
                         </svg>
                     </div>
 
+                    <!-- STEAM: Manómetro de Latão & Jatos de Vapor Laterais -->
+                    <div class="launch-fx-layer launch-fx-steam" aria-hidden="true">
+                        <svg class="steam-gauge-svg" viewBox="0 0 210 210" fill="none">
+                            <defs>
+                                <linearGradient id="steam-gauge-grad" x1="25" y1="160" x2="185" y2="60" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0%" stop-color="#92400e"/>
+                                    <stop offset="55%" stop-color="#d49b4b"/>
+                                    <stop offset="100%" stop-color="#fde68a"/>
+                                </linearGradient>
+                            </defs>
+                            <path d="M41 158 A82 82 0 1 1 169 158" stroke="rgba(212,155,75,0.22)" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M158 52 A82 82 0 0 1 169 158" stroke="rgba(245,158,11,0.72)" stroke-width="7" stroke-linecap="round"/>
+                            <path class="steam-gauge-sweep" d="M41 158 A82 82 0 1 1 169 158" stroke="url(#steam-gauge-grad)" stroke-width="6" stroke-linecap="round"/>
+                            <g class="steam-gauge-needle-wrap">
+                                <line x1="105" y1="105" x2="105" y2="26" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
+                                <circle cx="105" cy="28" r="3.2" fill="#f59e0b"/>
+                            </g>
+                        </svg>
+                        <svg class="steam-plume steam-plume-left" viewBox="0 0 210 110" fill="none">
+                            <circle cx="165" cy="55" r="22" fill="rgba(254,243,199,0.45)"/>
+                            <circle cx="122" cy="48" r="28" fill="rgba(226,232,240,0.38)"/>
+                            <circle cx="76" cy="56" r="34" fill="rgba(203,213,225,0.28)"/>
+                            <circle cx="34" cy="44" r="26" fill="rgba(148,163,184,0.16)"/>
+                        </svg>
+                        <svg class="steam-plume steam-plume-right" viewBox="0 0 210 110" fill="none">
+                            <circle cx="45" cy="55" r="22" fill="rgba(254,243,199,0.45)"/>
+                            <circle cx="88" cy="48" r="28" fill="rgba(226,232,240,0.38)"/>
+                            <circle cx="134" cy="56" r="34" fill="rgba(203,213,225,0.28)"/>
+                            <circle cx="176" cy="44" r="26" fill="rgba(148,163,184,0.16)"/>
+                        </svg>
+                    </div>
+
+                    <!-- JET: Pós-Combustão com Diamantes de Choque Mach -->
+                    <div class="launch-fx-layer launch-fx-jet" aria-hidden="true">
+                        <svg class="jet-afterburner-svg" viewBox="0 0 460 160" fill="none">
+                            <defs>
+                                <linearGradient id="jet-ab-grad" x1="220" y1="80" x2="455" y2="80" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0%" stop-color="#38bdf8"/>
+                                    <stop offset="32%" stop-color="#a855f7"/>
+                                    <stop offset="68%" stop-color="#f97316"/>
+                                    <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+                                </linearGradient>
+                            </defs>
+                            <path class="jet-ab-cone" d="M235 80 L452 38 L420 80 L452 122 Z" fill="url(#jet-ab-grad)"/>
+                            <polygon class="jet-shock-diamond d1" points="278,80 298,64 318,80 298,96" fill="#e0f2fe"/>
+                            <polygon class="jet-shock-diamond d2" points="326,80 344,67 362,80 344,93" fill="#bae6fd"/>
+                            <polygon class="jet-shock-diamond d3" points="370,80 385,70 400,80 385,90" fill="#fed7aa"/>
+                        </svg>
+                    </div>
+
                     <span class="launch-ring launch-ring-outer"></span>
                     <span class="launch-ring launch-ring-inner"></span>
                     <span class="launch-emblem-core">
@@ -797,6 +848,17 @@
                             <rect x="33" y="17" width="6" height="7" fill="#064e3b"/>
                             <rect x="27" y="24" width="6" height="7" fill="#064e3b"/>
                         </svg>
+                        <svg class="launch-mode-svg" data-icon="steam" width="38" height="38" viewBox="0 0 64 64" fill="none">
+                            <circle cx="32" cy="34" r="18" stroke="#fde68a" stroke-width="3.2" fill="rgba(212,155,75,0.16)"/>
+                            <circle cx="32" cy="34" r="5" fill="#d49b4b" stroke="#fef3c7" stroke-width="1.6"/>
+                            <path d="M32 16v36M14 34h36M19 21l26 26M45 21L19 47" stroke="#d49b4b" stroke-width="2.2" stroke-linecap="round"/>
+                            <path d="M24 12c2-4 7-5 9-1 2-3 7-2 8 2" stroke="#fef3c7" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        <svg class="launch-mode-svg" data-icon="jet" width="38" height="38" viewBox="0 0 64 64" fill="none">
+                            <circle cx="32" cy="32" r="20" stroke="#38bdf8" stroke-width="2.6" fill="rgba(56,189,248,0.14)"/>
+                            <circle cx="32" cy="32" r="5.5" fill="#f97316" stroke="#e0f2fe" stroke-width="1.6"/>
+                            <path d="M32 12c4 7 4 13 0 20c4-4 10-4 20 0c-7 4-13 4-20 0c4 4 4 10 0 20c-4-7-4-13 0-20c-4 4-10 4-20 0c7-4 13-4 20 0z" fill="#7dd3fc" stroke="#e0f2fe" stroke-width="1.2"/>
+                        </svg>
                     </span>
                 </div>
                 <div class="launch-overlay-title" id="launch-overlay-title">ICE</div>
@@ -806,7 +868,6 @@
                 </div>
             </div>
         </div>
-    </section>
 
     <div id="app-ice" class="app-mode-shell" hidden>
     <!-- Motor 3D no background sobre a grelha -->
@@ -2311,6 +2372,612 @@
                             <small class="ft-m-sub" id="trk-sub-energy">Stint ~24.0 voltas/depósito</small>
                         </div>
                     </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Modo Motor a Vapor Clássico ("Like the old days") com Barra Inferior de 4 Páginas -->
+    <div id="app-steam" class="app-mode-shell steam-mode-shell" hidden>
+        <div id="steam-motor-bg-stage" class="motor-bg-stage">
+            <canvas id="steam-3d-canvas" class="motor-3d-canvas" aria-label="Modelo 3D interativo do motor a vapor"></canvas>
+        </div>
+
+        <div class="ui-layer">
+            <div class="topbar-row">
+                <div class="topbar-subsystems-wrap">
+                    <nav class="dashboard-topbar topbar-subsystems" aria-label="Navegação do Motor a Vapor">
+                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="steam-btn-back-launcher">← Início</button>
+                        <span class="widget-badge steam-mode-pill" id="steam-mode-pill">VAPOR · ERA CLÁSSICA</span>
+                    </nav>
+                </div>
+
+                <header class="dashboard-topbar">
+                    <div class="topbar-right">
+                        <button type="button" class="btn-3d-ctrl ativo" id="steam-btn-3d-cutaway" aria-pressed="true">Vista Corte</button>
+                        <button type="button" class="btn-3d-ctrl" id="steam-btn-3d-exploded" aria-pressed="false">Vista Explosiva</button>
+                        <button type="button" class="btn-3d-ctrl" id="steam-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>
+                        <button type="button" class="btn-3d-ctrl" id="steam-btn-3d-reset">Repor Vista</button>
+                        <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-steam-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            <span id="steam-settings-lbl">Definições</span>
+                        </button>
+                    </div>
+                </header>
+            </div>
+
+            <main class="dashboard-container dyno-hidden" id="steam-dashboard-main">
+                <div class="engine-foreground-col">
+                    <div class="engine-viewport-space"></div>
+
+                    <!-- Controlo Live Vapor (Regulador, Apito & Telemetria) -->
+                    <div class="engine-action-dock" id="steam-engine-dock">
+                        <div class="engine-dock-buttons">
+                            <button type="button" class="btn-engine-ctrl" id="steam-btn-power" aria-pressed="false">
+                                <span class="dot-ind" aria-hidden="true"></span>
+                                <span id="steam-btn-power-label">Abrir Regulador</span>
+                            </button>
+                            <div class="throttle-bar-control disabled" id="steam-throttle-wrap">
+                                <div class="throttle-bar-header">
+                                    <label for="steam-range-throttle" id="steam-lbl-throttle">REGULADOR DE VAPOR</label>
+                                    <strong id="steam-throttle-pct-value">0%</strong>
+                                </div>
+                                <input type="range" id="steam-range-throttle" min="0" max="100" step="1" value="0" disabled>
+                            </div>
+                            <button type="button" class="btn-engine-ctrl" id="steam-btn-slow-mo" aria-pressed="false">
+                                <span id="steam-btn-slow-mo-label">Slow Mo</span>
+                            </button>
+                            <button type="button" class="btn-engine-ctrl steam-whistle-btn" id="steam-btn-whistle">
+                                <span id="steam-btn-whistle-lbl">Apito</span>
+                            </button>
+                        </div>
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill">
+                                <span id="steam-lbl-tel-rpm">ROTAÇÃO</span>
+                                <strong id="steam-live-rpm-value">0 RPM</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="steam-lbl-tel-pressure">CALDEIRA</span>
+                                <strong id="steam-live-pressure-value">15.5 bar</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="steam-lbl-tel-cutoff">CUT-OFF</span>
+                                <strong id="steam-live-cutoff-value">45%</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="steam-lbl-tel-power">POTÊNCIA</span>
+                                <strong id="steam-live-power-value">0 kW</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="steam-lbl-tel-torque">BINÁRIO</span>
+                                <strong id="steam-live-torque-value">0 Nm</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lado Direito: Dyno Curves & Diagrama P-V (visível na Página 4) -->
+                <div class="panels-right-col" id="steam-panels-right-col">
+                    <section class="widget-card widget-dyno steam-widget-dyno" id="steam-widget-dyno" hidden aria-labelledby="steam-win-dyno-title">
+                        <div class="widget-header">
+                            <span class="ficha-titulo" id="steam-win-dyno-title">TELEMETRIA · DYNO &amp; DIAGRAMA P-V</span>
+                            <div class="dyno-header-actions">
+                                <span class="widget-badge" id="steam-dyno-peak-badge">0 kW · 0 Nm</span>
+                                <button type="button" class="btn-3d-ctrl btn-unit-toggle" id="steam-btn-unit-toggle">kW / Nm</button>
+                            </div>
+                        </div>
+                        <div class="dyno-legend-row">
+                            <div class="dyno-legend">
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#ef4444;"></span><span id="steam-legend-power">Potência</span></span>
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#d49b4b;"></span><span id="steam-legend-torque">Binário</span></span>
+                            </div>
+                            <span class="dyno-readout" id="steam-dyno-live-readout">Regulador fechado</span>
+                        </div>
+                        <div class="steam-charts-grid">
+                            <div class="steam-chart-card">
+                                <div class="steam-chart-head">
+                                    <span class="steam-chart-title" id="steam-dyno-section-title">CURVAS DYNO</span>
+                                </div>
+                                <div class="steam-chart-canvas-wrap">
+                                    <canvas id="steam-dyno-canvas" class="steam-chart-canvas"></canvas>
+                                </div>
+                            </div>
+                            <div class="steam-chart-card">
+                                <div class="steam-chart-head">
+                                    <span class="steam-chart-title" id="steam-pv-section-title">DIAGRAMA INDICADOR P-V</span>
+                                </div>
+                                <div class="steam-chart-canvas-wrap">
+                                    <canvas id="steam-pv-canvas" class="steam-chart-canvas"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="steam-stats-grid">
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-mep">PME (MEP)</span>
+                                <strong id="steam-stat-mep">0 bar</strong>
+                            </div>
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-indicated">POT. INDICADA</span>
+                                <strong id="steam-stat-indicated">0 kW</strong>
+                            </div>
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-eff">EFIC. TÉRMICA</span>
+                                <strong id="steam-stat-eff">0%</strong>
+                            </div>
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-flow">CAUDAL VAPOR</span>
+                                <strong id="steam-stat-flow">0 kg/h</strong>
+                            </div>
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-fuel">CONSUMO COMB.</span>
+                                <strong id="steam-stat-fuel">0 kg/h</strong>
+                            </div>
+                            <div class="steam-stat-pill">
+                                <span id="steam-lbl-stat-piston">VEL. PISTÃO</span>
+                                <strong id="steam-stat-piston">0 m/s</strong>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </main>
+
+            <!-- Barra Inferior Compacta de Customizações em 4 Páginas (4ª = Tipo de Motor + Dyno) -->
+            <section class="widget-card widget-configs config-bar-inferior steam-config-bar" id="steam-widget-3">
+                <div class="widget-header config-bar-header">
+                    <span class="ficha-titulo" id="steam-cfg-page-title">1 · CALDEIRA &amp; VAPOR</span>
+                    <div class="config-header-right">
+                        <div id="steam-cfg-warning" class="rpm-alerta-msg" hidden></div>
+                        <div class="page-nav" role="navigation" aria-label="Páginas do configurador a vapor">
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="steam-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
+                            <div class="page-dots" id="steam-page-dots">
+                                <button type="button" class="btn-page-num ativo" id="steam-page-dot-0" data-steam-page="0" aria-current="page">1</button>
+                                <button type="button" class="btn-page-num" id="steam-page-dot-1" data-steam-page="1">2</button>
+                                <button type="button" class="btn-page-num" id="steam-page-dot-2" data-steam-page="2">3</button>
+                                <button type="button" class="btn-page-num" id="steam-page-dot-3" data-steam-page="3">4</button>
+                            </div>
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="steam-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
+                        </div>
+                        <span class="widget-badge badge-live" id="steam-cfg-live-badge">TEMPO REAL</span>
+                    </div>
+                </div>
+
+                <!-- Página 1: Caldeira & Vapor -->
+                <div class="config-page ativo" id="steam-cfg-page-0" data-steam-page-pane="0">
+                    <div class="config-page-grid grid-cols-6">
+                        <div class="campo-grupo">
+                            <label for="steam-select-boiler" id="steam-lbl-boiler">TIPO DE CALDEIRA</label>
+                            <select id="steam-select-boiler" class="input-cyber">
+                                <option value="Fire-Tube">Fire-Tube</option>
+                                <option value="Water-Tube">Water-Tube</option>
+                                <option value="Cornish">Cornish</option>
+                                <option value="Flash Steam">Flash Steam</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-fuel" id="steam-lbl-fuel">COMBUSTÍVEL</label>
+                            <select id="steam-select-fuel" class="input-cyber">
+                                <option value="Carvão Antracite">Carvão Antracite</option>
+                                <option value="Lenha / Biomassa">Lenha / Biomassa</option>
+                                <option value="Fuelóleo Pesado">Fuelóleo Pesado</option>
+                                <option value="Coque / Turfa">Coque / Turfa</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo campo-span-2">
+                            <label for="steam-input-pressure" id="steam-lbl-pressure">PRESSÃO CALDEIRA (BAR)</label>
+                            <div class="diam-control-row">
+                                <input type="range" id="steam-range-pressure" min="0.5" max="60" step="0.5" value="15.5">
+                                <input type="number" id="steam-input-pressure" class="input-cyber" min="0.5" max="60" step="0.5" value="15.5">
+                            </div>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-superheat" id="steam-lbl-superheat">SOBREAQUECIMENTO</label>
+                            <select id="steam-select-superheat" class="input-cyber">
+                                <option value="Saturado">Saturado</option>
+                                <option value="Moderado (+60°C)">Moderado (+60°C)</option>
+                                <option value="Alto (+150°C)">Alto (+150°C)</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-condenser" id="steam-lbl-condenser">CONDENSADOR</label>
+                            <select id="steam-select-condenser" class="input-cyber">
+                                <option value="Atmosférico">Atmosférico</option>
+                                <option value="Jato de Água">Jato de Água</option>
+                                <option value="Superfície (Vácuo)">Superfície (Vácuo)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 2: Cilindros & Válvulas -->
+                <div class="config-page" id="steam-cfg-page-1" data-steam-page-pane="1">
+                    <div class="config-page-grid grid-cols-6">
+                        <div class="campo-grupo">
+                            <label for="steam-select-cylinders" id="steam-lbl-cylinders">CILINDROS / ESTÁGIOS</label>
+                            <select id="steam-select-cylinders" class="input-cyber">
+                                <option value="1">1</option>
+                                <option value="2" selected>2</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                                <option value="6">6</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-acting" id="steam-lbl-acting">AÇÃO DO PISTÃO</label>
+                            <select id="steam-select-acting" class="input-cyber">
+                                <option value="Simples Efeito">Simples Efeito</option>
+                                <option value="Duplo Efeito" selected>Duplo Efeito</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-input-bore" id="steam-lbl-bore">DIÂMETRO / BORE (mm)</label>
+                            <input type="number" id="steam-input-bore" class="input-cyber" min="60" max="1000" step="10" value="480">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-input-stroke" id="steam-lbl-stroke">CURSO / STROKE (mm)</label>
+                            <input type="number" id="steam-input-stroke" class="input-cyber" min="80" max="1000" step="10" value="660">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-valve-gear" id="steam-lbl-valve-gear">DISTRIBUIÇÃO</label>
+                            <select id="steam-select-valve-gear" class="input-cyber">
+                                <option value="Corrediça D">Corrediça D</option>
+                                <option value="Stephenson">Stephenson</option>
+                                <option value="Walschaerts" selected>Walschaerts</option>
+                                <option value="Corliss Rotativa">Corliss Rotativa</option>
+                                <option value="Poppet Uniflow">Poppet Uniflow</option>
+                                <option value="Bocal Fixo">Bocal Fixo</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-input-cutoff" id="steam-lbl-cutoff">ADMISSÃO / CUT-OFF (%)</label>
+                            <div class="diam-control-row">
+                                <input type="range" id="steam-range-cutoff" min="12" max="85" step="1" value="45">
+                                <input type="number" id="steam-input-cutoff" class="input-cyber" min="12" max="85" step="1" value="45">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 3: Volante & Regulador -->
+                <div class="config-page" id="steam-cfg-page-2" data-steam-page-pane="2">
+                    <div class="config-page-grid grid-cols-4">
+                        <div class="campo-grupo">
+                            <label for="steam-select-flywheel" id="steam-lbl-flywheel">VOLANTE DE INÉRCIA</label>
+                            <select id="steam-select-flywheel" class="input-cyber">
+                                <option value="Leve">Leve</option>
+                                <option value="Padrão">Padrão</option>
+                                <option value="Volante Industrial">Volante Industrial</option>
+                                <option value="Colossal Beam">Colossal Beam</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-governor" id="steam-lbl-governor">REGULADOR CENTRÍFUGO</label>
+                            <select id="steam-select-governor" class="input-cyber">
+                                <option value="Manual">Manual</option>
+                                <option value="Watt Centrífugo">Watt Centrífugo</option>
+                                <option value="Porter Alta Vel.">Porter Alta Vel.</option>
+                                <option value="Hartnell Mola">Hartnell Mola</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-input-max-rpm" id="steam-lbl-max-rpm">ROTAÇÃO MÁX. (RPM)</label>
+                            <input type="number" id="steam-input-max-rpm" class="input-cyber" min="12" max="5000" step="10" value="320">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="steam-select-reverser" id="steam-lbl-reverser">INVERSOR DE MARCHA</label>
+                            <select id="steam-select-reverser" class="input-cyber">
+                                <option value="forward" selected>Avante (Forward)</option>
+                                <option value="reverse">Retaguarda (Reverse)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 4: Tipo de Motor a Vapor (+ Dyno à direita) -->
+                <div class="config-page" id="steam-cfg-page-3" data-steam-page-pane="3">
+                    <div class="steam-types-list steam-types-grid" id="steam-types-list"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Modo Motor a Jato ("After the burn") com Barra Inferior de 4 Páginas -->
+    <div id="app-jet" class="app-mode-shell jet-mode-shell" hidden>
+        <div id="jet-motor-bg-stage" class="motor-bg-stage">
+            <canvas id="jet-3d-canvas" class="motor-3d-canvas" aria-label="Modelo 3D interativo do motor a jato"></canvas>
+        </div>
+
+        <div class="ui-layer">
+            <div class="topbar-row">
+                <div class="topbar-subsystems-wrap">
+                    <nav class="dashboard-topbar topbar-subsystems" aria-label="Navegação do Motor a Jato">
+                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="jet-btn-back-launcher">← Início</button>
+                        <span class="widget-badge jet-mode-pill" id="jet-mode-pill">JATO · TURBINA A GÁS</span>
+                    </nav>
+                </div>
+
+                <header class="dashboard-topbar">
+                    <div class="topbar-right">
+                        <button type="button" class="btn-3d-ctrl ativo" id="jet-btn-3d-cutaway" aria-pressed="true">Vista Corte</button>
+                        <button type="button" class="btn-3d-ctrl" id="jet-btn-3d-exploded" aria-pressed="false">Vista Explosiva</button>
+                        <button type="button" class="btn-3d-ctrl" id="jet-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>
+                        <button type="button" class="btn-3d-ctrl" id="jet-btn-3d-reset">Repor Vista</button>
+                        <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-jet-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            <span id="jet-settings-lbl">Definições</span>
+                        </button>
+                    </div>
+                </header>
+            </div>
+
+            <main class="dashboard-container dyno-hidden" id="jet-dashboard-main">
+                <div class="engine-foreground-col">
+                    <div class="engine-viewport-space"></div>
+
+                    <div class="engine-action-dock" id="jet-engine-dock">
+                        <div class="engine-dock-buttons">
+                            <button type="button" class="btn-engine-ctrl" id="jet-btn-power" aria-pressed="false">
+                                <span class="dot-ind" aria-hidden="true"></span>
+                                <span id="jet-btn-power-label">Ligar Turbina</span>
+                            </button>
+                            <div class="throttle-bar-control disabled" id="jet-throttle-wrap">
+                                <div class="throttle-bar-header">
+                                    <label for="jet-range-throttle" id="jet-lbl-throttle">MANETE DE POTÊNCIA</label>
+                                    <strong id="jet-throttle-pct-value">0%</strong>
+                                </div>
+                                <input type="range" id="jet-range-throttle" min="0" max="100" step="1" value="0" disabled>
+                            </div>
+                            <button type="button" class="btn-engine-ctrl" id="jet-btn-slow-mo" aria-pressed="false">
+                                <span id="jet-btn-slow-mo-label">Slow Mo</span>
+                            </button>
+                            <button type="button" class="btn-engine-ctrl jet-ab-btn" id="jet-btn-afterburner" aria-pressed="false">
+                                <span id="jet-btn-afterburner-lbl">Afterburner</span>
+                            </button>
+                        </div>
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill">
+                                <span id="jet-lbl-tel-rpm">ROTAÇÃO N1</span>
+                                <strong id="jet-live-rpm-value">0 RPM</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="jet-lbl-tel-egt">EGT</span>
+                                <strong id="jet-live-egt-value">22 °C</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="jet-lbl-tel-thrust">EMPUXO</span>
+                                <strong id="jet-live-thrust-value">0.0 kN</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="jet-lbl-tel-opr">OPR</span>
+                                <strong id="jet-live-opr-value">28.0:1</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="jet-lbl-tel-tsfc">TSFC</span>
+                                <strong id="jet-live-tsfc-value">0.0 g/kN·s</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lado Direito: Curvas Empuxo/Potência & Perfil Estações (visível na Página 4) -->
+                <div class="panels-right-col" id="jet-panels-right-col">
+                    <section class="widget-card widget-dyno jet-widget-dyno" id="jet-widget-dyno" hidden aria-labelledby="jet-win-dyno-title">
+                        <div class="widget-header">
+                            <span class="ficha-titulo" id="jet-win-dyno-title">TELEMETRIA · EMPUXO &amp; ESTAÇÕES</span>
+                            <div class="dyno-header-actions">
+                                <span class="widget-badge" id="jet-dyno-peak-badge">0 kN · 0 kW</span>
+                                <button type="button" class="btn-3d-ctrl btn-unit-toggle" id="jet-btn-unit-toggle">kN / kW</button>
+                            </div>
+                        </div>
+                        <div class="dyno-legend-row">
+                            <div class="dyno-legend">
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#ef4444;"></span><span id="jet-legend-power">Potência Eq.</span></span>
+                                <span class="dyno-key"><span class="dyno-swatch" style="background:#d49b4b;"></span><span id="jet-legend-torque">Binário Eq.</span></span>
+                            </div>
+                            <span class="dyno-readout" id="jet-dyno-live-readout">Turbina parada</span>
+                        </div>
+                        <div class="jet-charts-grid">
+                            <div class="jet-chart-card">
+                                <div class="jet-chart-head">
+                                    <span class="jet-chart-title" id="jet-dyno-section-title">CURVA POTÊNCIA / EMPUXO</span>
+                                </div>
+                                <div class="jet-chart-canvas-wrap">
+                                    <canvas id="jet-dyno-canvas" class="jet-chart-canvas"></canvas>
+                                </div>
+                            </div>
+                            <div class="jet-chart-card">
+                                <div class="jet-chart-head">
+                                    <span class="jet-chart-title" id="jet-station-section-title">PERFIL DE ESTAÇÕES (S0→S9)</span>
+                                </div>
+                                <div class="jet-chart-canvas-wrap">
+                                    <canvas id="jet-station-canvas" class="jet-chart-canvas"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="jet-stats-grid">
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-dry">EMPUXO SECO</span>
+                                <strong id="jet-stat-dry">0 kN</strong>
+                            </div>
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-wet">PÓS-COMBUSTÃO</span>
+                                <strong id="jet-stat-wet">0 kN</strong>
+                            </div>
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-tsfc">CONSUMO TSFC</span>
+                                <strong id="jet-stat-tsfc">0 g/kN·s</strong>
+                            </div>
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-egt">EGT MÁX.</span>
+                                <strong id="jet-stat-egt">0 °C</strong>
+                            </div>
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-vel">VEL. EXAUSTÃO</span>
+                                <strong id="jet-stat-vel">0 m/s</strong>
+                            </div>
+                            <div class="jet-stat-pill">
+                                <span id="jet-lbl-stat-twr">EMPUXO / PESO</span>
+                                <strong id="jet-stat-twr">0:1</strong>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </main>
+
+            <!-- Barra Inferior Compacta de Customizações em 4 Páginas (4ª = Tipo de Motor + Telemetria) -->
+            <section class="widget-card widget-configs config-bar-inferior jet-config-bar" id="jet-widget-3">
+                <div class="widget-header config-bar-header">
+                    <span class="ficha-titulo" id="jet-cfg-page-title">1 · ADMISSÃO &amp; COMPRESSOR</span>
+                    <div class="config-header-right">
+                        <div id="jet-cfg-warning" class="rpm-alerta-msg" hidden></div>
+                        <div class="page-nav" role="navigation" aria-label="Páginas do configurador a jato">
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="jet-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
+                            <div class="page-dots" id="jet-page-dots">
+                                <button type="button" class="btn-page-num ativo" id="jet-page-dot-0" data-jet-page="0" aria-current="page">1</button>
+                                <button type="button" class="btn-page-num" id="jet-page-dot-1" data-jet-page="1">2</button>
+                                <button type="button" class="btn-page-num" id="jet-page-dot-2" data-jet-page="2">3</button>
+                                <button type="button" class="btn-page-num" id="jet-page-dot-3" data-jet-page="3">4</button>
+                            </div>
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="jet-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
+                        </div>
+                        <span class="widget-badge badge-live" id="jet-cfg-live-badge">TEMPO REAL</span>
+                    </div>
+                </div>
+
+                <!-- Página 1: Admissão & Compressor -->
+                <div class="config-page ativo" id="jet-cfg-page-0" data-jet-page-pane="0">
+                    <div class="config-page-grid grid-cols-6">
+                        <div class="campo-grupo">
+                            <label for="jet-select-intake" id="jet-lbl-intake">TIPO DE ADMISSÃO</label>
+                            <select id="jet-select-intake" class="input-cyber">
+                                <option value="Subsonic Pitot">Subsonic Pitot</option>
+                                <option value="Supersonic Cone">Supersonic Cone</option>
+                                <option value="Diverterless DSI">Diverterless DSI</option>
+                                <option value="Scramjet Wedge">Rampa Hipersónica Scramjet</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-bpr" id="jet-lbl-bpr">BYPASS RATIO (BPR)</label>
+                            <div class="diam-control-row">
+                                <input type="range" id="jet-range-bpr" min="0" max="12" step="0.1" value="0.6">
+                                <input type="number" id="jet-input-bpr" class="input-cyber" min="0" max="12" step="0.1" value="0.6">
+                            </div>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-comp-stages" id="jet-lbl-comp-stages">ESTÁGIOS COMPRESSOR</label>
+                            <input type="number" id="jet-input-comp-stages" class="input-cyber" min="0" max="6" step="1" value="6">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-opr" id="jet-lbl-opr">RAZÃO DE PRESSÃO (OPR)</label>
+                            <input type="number" id="jet-input-opr" class="input-cyber" min="3" max="1000" step="1" value="28.0">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-fan-diam" id="jet-lbl-fan-diam">DIÂMETRO ENTRADA (mm)</label>
+                            <input type="number" id="jet-input-fan-diam" class="input-cyber" min="250" max="2000" step="20" value="1120">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-blade-mat" id="jet-lbl-blade-mat">MATERIAL DAS PÁS</label>
+                            <select id="jet-select-blade-mat" class="input-cyber">
+                                <option value="Liga de Titânio">Liga de Titânio</option>
+                                <option value="Inconel 718">Inconel 718</option>
+                                <option value="Compósito Carbono">Compósito Carbono</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 2: Câmara & Combustível -->
+                <div class="config-page" id="jet-cfg-page-1" data-jet-page-pane="1">
+                    <div class="config-page-grid grid-cols-6">
+                        <div class="campo-grupo">
+                            <label for="jet-select-combustor" id="jet-lbl-combustor">CÂMARA DE COMBUSTÃO</label>
+                            <select id="jet-select-combustor" class="input-cyber">
+                                <option value="Canular">Canular</option>
+                                <option value="Anular">Anular</option>
+                                <option value="Can-Anular">Can-Anular</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-fuel" id="jet-lbl-fuel">COMBUSTÍVEL</label>
+                            <select id="jet-select-fuel" class="input-cyber">
+                                <option value="Jet-A1 (Querosene)">Jet-A1 (Querosene)</option>
+                                <option value="JP-8 Militar">JP-8 Militar</option>
+                                <option value="SAF Biocombustível">SAF Biocombustível</option>
+                                <option value="Hidrogénio Líquido">Hidrogénio Líquido</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-tit" id="jet-lbl-tit">TEMP. TURBINA TIT (°C)</label>
+                            <div class="diam-control-row">
+                                <input type="range" id="jet-range-tit" min="750" max="1800" step="10" value="1480">
+                                <input type="number" id="jet-input-tit" class="input-cyber" min="750" max="1800" step="10" value="1480">
+                            </div>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-turb-stages" id="jet-lbl-turb-stages">ESTÁGIOS DE TURBINA</label>
+                            <input type="number" id="jet-input-turb-stages" class="input-cyber" min="0" max="6" step="1" value="3">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-spools" id="jet-lbl-spools">ARQUITETURA EIXOS</label>
+                            <select id="jet-select-spools" class="input-cyber">
+                                <option value="1 Eixo">1 Eixo</option>
+                                <option value="2 Eixos">2 Eixos</option>
+                                <option value="3 Eixos">3 Eixos</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-fuel-flow" id="jet-lbl-fuel-flow">TAXA INJEÇÃO (%)</label>
+                            <input type="number" id="jet-input-fuel-flow" class="input-cyber" min="50" max="150" step="5" value="105">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 3: Pós-Combustor & Bocal -->
+                <div class="config-page" id="jet-cfg-page-2" data-jet-page-pane="2">
+                    <div class="config-page-grid grid-cols-5-intake">
+                        <div class="campo-grupo">
+                            <label for="jet-select-afterburner" id="jet-lbl-afterburner">PÓS-COMBUSTOR (AB)</label>
+                            <select id="jet-select-afterburner" class="input-cyber">
+                                <option value="Desligado">Desligado</option>
+                                <option value="Pós-Combustor Padrão">Pós-Combustor Padrão</option>
+                                <option value="Pós-Combustor Máx.">Pós-Combustor Máx.</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-nozzle" id="jet-lbl-nozzle">TIPO DE BOCAL</label>
+                            <select id="jet-select-nozzle" class="input-cyber">
+                                <option value="Convergente Fixo">Convergente Fixo</option>
+                                <option value="Convergente-Divergente">Convergente-Divergente</option>
+                                <option value="Chevron Silenciador">Chevron Silenciador</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-cycle" id="jet-lbl-cycle">CICLO / PROPULSOR</label>
+                            <select id="jet-select-cycle" class="input-cyber">
+                                <option value="Turbojato">Turbojato Puro</option>
+                                <option value="Turbofan">Turbofan (Fan + Bypass)</option>
+                                <option value="Turboprop">Turbopropulsor (Hélice)</option>
+                                <option value="Propfan">Propfan (Contra-Rotativo)</option>
+                                <option value="Ramjet">Ramjet (Estatorreator)</option>
+                                <option value="Scramjet">Scramjet (Hipersónico)</option>
+                            </select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-input-max-rpm" id="jet-lbl-max-rpm">ROTAÇÃO MÁX. N1 (RPM)</label>
+                            <input type="number" id="jet-input-max-rpm" class="input-cyber" min="1200" max="25000" step="100" value="14200">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="jet-select-reverser" id="jet-lbl-reverser">INVERSOR DE EMPUXO</label>
+                            <select id="jet-select-reverser" class="input-cyber">
+                                <option value="closed" selected>Fechado</option>
+                                <option value="deployed">Ativo</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 4: Tipo de Motor a Jato (+ Telemetria à direita) -->
+                <div class="config-page" id="jet-cfg-page-3" data-jet-page-pane="3">
+                    <div class="jet-types-list jet-types-grid" id="jet-types-list"></div>
                 </div>
             </section>
         </div>

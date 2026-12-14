@@ -533,6 +533,18 @@
     --launch-glow: rgba(16, 185, 129, 0.50);
 }
 
+.launch-transition-overlay[data-mode="steam"] {
+    --launch-accent: #d49b4b;
+    --launch-accent-2: #fde68a;
+    --launch-glow: rgba(212, 155, 75, 0.56);
+}
+
+.launch-transition-overlay[data-mode="jet"] {
+    --launch-accent: #38bdf8;
+    --launch-accent-2: #f97316;
+    --launch-glow: rgba(56, 189, 248, 0.58);
+}
+
 .launch-overlay-stage {
     display: flex;
     flex-direction: column;
@@ -571,8 +583,108 @@
 .launch-transition-overlay[data-mode="ice"] .launch-fx-ice,
 .launch-transition-overlay[data-mode="electric"] .launch-fx-electric,
 .launch-transition-overlay[data-mode="hybrid"] .launch-fx-hybrid,
-.launch-transition-overlay[data-mode="track"] .launch-fx-track {
+.launch-transition-overlay[data-mode="track"] .launch-fx-track,
+.launch-transition-overlay[data-mode="steam"] .launch-fx-steam,
+.launch-transition-overlay[data-mode="jet"] .launch-fx-jet {
     display: block;
+}
+
+/* --- JET: Pós-Combustão com Diamantes de Choque Mach --- */
+.jet-afterburner-svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 460px;
+    height: 160px;
+    transform: translate(-50%, -50%);
+    overflow: visible;
+}
+
+.jet-ab-cone {
+    opacity: 0;
+    transform-origin: 235px 80px;
+    filter: drop-shadow(0 0 18px rgba(249, 115, 22, 0.85));
+}
+
+.jet-shock-diamond {
+    opacity: 0;
+    transform-origin: center;
+    filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.95));
+}
+
+.launch-transition-overlay.is-active[data-mode="jet"] .jet-ab-cone {
+    animation: jetAbFlare 0.88s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.launch-transition-overlay.is-active[data-mode="jet"] .jet-shock-diamond {
+    animation: jetDiamondPulse 0.72s ease-out 0.14s forwards;
+}
+
+.launch-transition-overlay.is-active[data-mode="jet"] .jet-shock-diamond.d2 {
+    animation-delay: 0.22s;
+}
+
+.launch-transition-overlay.is-active[data-mode="jet"] .jet-shock-diamond.d3 {
+    animation-delay: 0.30s;
+}
+
+/* --- STEAM: Manómetro de Latão & Plumas de Vapor --- */
+.steam-gauge-svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 210px;
+    height: 210px;
+    transform: translate(-50%, -50%);
+    overflow: visible;
+}
+
+.steam-gauge-sweep {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    filter: drop-shadow(0 0 12px rgba(212, 155, 75, 0.85));
+}
+
+.launch-transition-overlay.is-active[data-mode="steam"] .steam-gauge-sweep {
+    animation: iceRedlineSweep 0.86s cubic-bezier(0.18, 0.88, 0.32, 1) forwards;
+}
+
+.steam-gauge-needle-wrap {
+    transform-origin: 105px 105px;
+    transform: rotate(-130deg);
+}
+
+.launch-transition-overlay.is-active[data-mode="steam"] .steam-gauge-needle-wrap {
+    animation: iceNeedleRedline 0.92s cubic-bezier(0.18, 0.88, 0.32, 1) forwards;
+}
+
+.steam-plume {
+    position: absolute;
+    top: 50%;
+    width: 210px;
+    height: 110px;
+    opacity: 0;
+    filter: blur(2px);
+}
+
+.steam-plume-left {
+    right: calc(50% + 52px);
+    transform-origin: 100% 50%;
+    transform: translateY(-50%) scale(0.4);
+}
+
+.steam-plume-right {
+    left: calc(50% + 52px);
+    transform-origin: 0% 50%;
+    transform: translateY(-50%) scale(0.4);
+}
+
+.launch-transition-overlay.is-active[data-mode="steam"] .steam-plume-left {
+    animation: steamPlumeBurstLeft 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+.launch-transition-overlay.is-active[data-mode="steam"] .steam-plume-right {
+    animation: steamPlumeBurstRight 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
 }
 
 .track-launch-svg {
@@ -806,7 +918,9 @@
 .launch-transition-overlay[data-mode="ice"] .launch-mode-svg[data-icon="ice"],
 .launch-transition-overlay[data-mode="hybrid"] .launch-mode-svg[data-icon="hybrid"],
 .launch-transition-overlay[data-mode="electric"] .launch-mode-svg[data-icon="electric"],
-.launch-transition-overlay[data-mode="track"] .launch-mode-svg[data-icon="track"] {
+.launch-transition-overlay[data-mode="track"] .launch-mode-svg[data-icon="track"],
+.launch-transition-overlay[data-mode="steam"] .launch-mode-svg[data-icon="steam"],
+.launch-transition-overlay[data-mode="jet"] .launch-mode-svg[data-icon="jet"] {
     display: block;
     animation: launchCorePop 0.55s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
 }
@@ -970,6 +1084,31 @@
     100% { stroke-dashoffset: 0; opacity: 1; }
 }
 
+@keyframes steamPlumeBurstLeft {
+    0% { opacity: 0; transform: translateY(-50%) translateX(22px) scale(0.35); }
+    30% { opacity: 0.92; transform: translateY(-54%) translateX(-8px) scale(1.05); }
+    100% { opacity: 0; transform: translateY(-68%) translateX(-54px) scale(1.45); }
+}
+
+@keyframes steamPlumeBurstRight {
+    0% { opacity: 0; transform: translateY(-50%) translateX(-22px) scale(0.35); }
+    30% { opacity: 0.92; transform: translateY(-54%) translateX(8px) scale(1.05); }
+    100% { opacity: 0; transform: translateY(-68%) translateX(54px) scale(1.45); }
+}
+
+@keyframes jetAbFlare {
+    0% { opacity: 0; transform: scaleX(0.2) scaleY(0.5); }
+    35% { opacity: 1; transform: scaleX(1.08) scaleY(1.08); }
+    70% { opacity: 0.95; transform: scaleX(0.96) scaleY(0.95); }
+    100% { opacity: 0.82; transform: scaleX(1.12) scaleY(1.0); }
+}
+
+@keyframes jetDiamondPulse {
+    0% { opacity: 0; transform: scale(0.4); }
+    45% { opacity: 1; transform: scale(1.15); }
+    100% { opacity: 0.85; transform: scale(1.0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .launcher-card.is-selected-launch,
     .launcher-card.is-selected-launch .launch-shockwave,
@@ -985,6 +1124,11 @@
     .launch-transition-overlay.is-active .hyb-stream-ice,
     .launch-transition-overlay.is-active .hyb-stream-ev,
     .launch-transition-overlay.is-active .hyb-merge-core,
+    .launch-transition-overlay.is-active .steam-gauge-sweep,
+    .launch-transition-overlay.is-active .steam-gauge-needle-wrap,
+    .launch-transition-overlay.is-active .steam-plume,
+    .launch-transition-overlay.is-active .jet-ab-cone,
+    .launch-transition-overlay.is-active .jet-shock-diamond,
     .app-mode-shell.is-entering {
         animation-duration: 0.01ms !important;
     }

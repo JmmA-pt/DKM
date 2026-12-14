@@ -1,5 +1,7 @@
 import { engineAudio } from '../audio/engineAudio';
 import { LAUNCHER_I18N } from '../i18n/common';
+import { JET_I18N } from '../i18n/jet';
+import { STEAM_I18N } from '../i18n/steam';
 import {
   ENGINE_EASTER_EGGS,
   type EngineEasterEgg,
@@ -10,12 +12,14 @@ import { appState } from '../state/appState';
 import type { AppLang, EngineMode } from '../types/powertrain';
 import { createGuideModal } from './guideModal';
 
-export type LaunchableMode = EngineMode | 'track';
+export type LaunchableMode = EngineMode | 'track' | 'steam' | 'jet';
 
 export interface LauncherHooks {
   onEnterIce: (isHybrid: boolean, lang: AppLang) => void;
   onEnterEv: (lang: AppLang) => void;
   onEnterTrack: (lang: AppLang) => void;
+  onEnterSteam: (lang: AppLang) => void;
+  onEnterJet: (lang: AppLang) => void;
   onDeactivateAll: () => void;
   onLangChanged: (lang: AppLang) => void;
   onFineTunerActivated?: () => void;
@@ -25,6 +29,8 @@ export interface LauncherHooks {
 export interface LauncherController {
   showLauncher(): void;
   enterPowertrainMode(mode: LaunchableMode): void;
+  launchSteamMode(): void;
+  launchJetMode(): void;
   setAppLang(lang: AppLang): void;
   setSettingsOpen(isOpen: boolean): void;
 }
@@ -34,6 +40,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const shellIce = document.getElementById('app-ice') as HTMLElement | null;
   const shellEv = document.getElementById('app-ev') as HTMLElement | null;
   const shellTrack = document.getElementById('app-track') as HTMLElement | null;
+  const shellSteam = document.getElementById('app-steam') as HTMLElement | null;
+  const shellJet = document.getElementById('app-jet') as HTMLElement | null;
   const btnIce = document.getElementById('btn-launch-ice');
   const btnHybrid = document.getElementById('btn-launch-hybrid');
   const btnElectric = document.getElementById('btn-launch-electric');
@@ -50,6 +58,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const btnIceSettings = document.getElementById('btn-ice-settings');
   const btnEvSettings = document.getElementById('ev-btn-settings');
   const btnTrackSettings = document.getElementById('track-btn-settings');
+  const btnSteamSettings = document.getElementById('btn-steam-settings');
+  const btnJetSettings = document.getElementById('btn-jet-settings');
   const btnSettingsClose = document.getElementById('btn-settings-close');
   const btnSettingsLang = document.getElementById('settings-btn-lang-toggle');
   const btnSettingsSound = document.getElementById('settings-btn-sound-toggle');
@@ -64,7 +74,14 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const settingsCadWarning = document.getElementById('settings-cad-warning') as HTMLElement | null;
   const btnSettingsCadConfirm = document.getElementById('settings-cad-confirm');
   const btnSettingsCadCancel = document.getElementById('settings-cad-cancel');
-  const settingsTriggers = [btnLauncherSettings, btnIceSettings, btnEvSettings, btnTrackSettings];
+  const settingsTriggers = [
+    btnLauncherSettings,
+    btnIceSettings,
+    btnEvSettings,
+    btnTrackSettings,
+    btnSteamSettings,
+    btnJetSettings,
+  ];
   const guideModal = createGuideModal({ closeSettings: () => setSettingsOpen(false) });
 
   let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -193,6 +210,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('ice-settings-lbl', t.settingsLbl);
     setTxt('ev-settings-lbl', t.settingsLbl);
     setTxt('track-settings-lbl', t.settingsLbl);
+    setTxt('steam-settings-lbl', t.settingsLbl);
+    setTxt('jet-settings-lbl', t.settingsLbl);
     setTxt('settings-modal-title', t.settingsHeading);
     setTxt('settings-modal-subtitle', t.settingsSubtitle);
     setTxt('settings-cat-general', t.settingsCatGeneral);
@@ -270,53 +289,83 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   }
 
   function enterPowertrainMode(mode: LaunchableMode) {
-    if (!['ice', 'hybrid', 'electric', 'track'].includes(mode)) return;
+    if (!['ice', 'hybrid', 'electric', 'track', 'steam', 'jet'].includes(mode)) return;
     setSettingsOpen(false);
     engineAudio.silence();
     hooks.onDeactivateAll();
     appState.activePowertrainMode = mode;
     if (screenLauncher) screenLauncher.hidden = true;
-    if (mode === 'track') {
+    if (mode === 'jet') {
       if (shellIce) shellIce.hidden = true;
       if (shellEv) shellEv.hidden = true;
+      if (shellTrack) shellTrack.hidden = true;
+      if (shellSteam) shellSteam.hidden = true;
+      if (shellJet) shellJet.hidden = false;
+      hooks.onEnterJet(appState.appLang);
+    } else if (mode === 'steam') {
+      if (shellIce) shellIce.hidden = true;
+      if (shellEv) shellEv.hidden = true;
+      if (shellTrack) shellTrack.hidden = true;
+      if (shellJet) shellJet.hidden = true;
+      if (shellSteam) shellSteam.hidden = false;
+      hooks.onEnterSteam(appState.appLang);
+    } else if (mode === 'track') {
+      if (shellIce) shellIce.hidden = true;
+      if (shellEv) shellEv.hidden = true;
+      if (shellSteam) shellSteam.hidden = true;
+      if (shellJet) shellJet.hidden = true;
       if (shellTrack) shellTrack.hidden = false;
       hooks.onEnterTrack(appState.appLang);
     } else if (mode === 'electric') {
       if (shellIce) shellIce.hidden = true;
       if (shellTrack) shellTrack.hidden = true;
+      if (shellSteam) shellSteam.hidden = true;
+      if (shellJet) shellJet.hidden = true;
       if (shellEv) shellEv.hidden = false;
       hooks.onEnterEv(appState.appLang);
     } else {
       if (shellEv) shellEv.hidden = true;
       if (shellTrack) shellTrack.hidden = true;
+      if (shellSteam) shellSteam.hidden = true;
+      if (shellJet) shellJet.hidden = true;
       if (shellIce) shellIce.hidden = false;
       hooks.onEnterIce(mode === 'hybrid', appState.appLang);
     }
   }
 
   function launchWithAnimation(mode: LaunchableMode, selectedCard: HTMLElement | null) {
-    if (!['ice', 'hybrid', 'electric', 'track'].includes(mode) || isLaunchingMode) return;
+    if (!['ice', 'hybrid', 'electric', 'track', 'steam', 'jet'].includes(mode) || isLaunchingMode) return;
     isLaunchingMode = true;
     setSettingsOpen(false);
 
     const t = LAUNCHER_I18N[appState.appLang] || LAUNCHER_I18N.pt;
+    const st = STEAM_I18N[appState.appLang] || STEAM_I18N.pt;
+    const jt = JET_I18N[appState.appLang] || JET_I18N.pt;
     const modeMeta = {
       ice: { title: t.iceTitle, status: t.launchStatusIce },
       hybrid: { title: t.hybTitle, status: t.launchStatusHybrid },
       electric: { title: t.evTitle, status: t.launchStatusElectric },
       track: { title: t.trackTitle, status: t.launchStatusTrack },
+      steam: { title: st.launchTitleSteam, status: st.launchStatusSteam },
+      jet: { title: jt.launchTitleJet, status: jt.launchStatusJet },
     }[mode];
 
-    screenLauncher?.classList.add('is-launching');
-    launcherCards.forEach((card) => {
-      if (card === selectedCard) {
-        card.classList.add('is-selected-launch');
-        card.classList.remove('is-dismissed-launch');
-      } else {
-        card.classList.add('is-dismissed-launch');
-        card.classList.remove('is-selected-launch');
-      }
-    });
+    if (mode === 'steam') {
+      engineAudio.playSteamWhistle();
+    } else if (mode === 'jet') {
+      engineAudio.playJetIgnitionCue();
+    } else {
+      screenLauncher?.classList.add('is-launching');
+      launcherCards.forEach((card) => {
+        if (card === selectedCard) {
+          card.classList.add('is-selected-launch');
+          card.classList.remove('is-dismissed-launch');
+        } else {
+          card.classList.add('is-dismissed-launch');
+          card.classList.remove('is-selected-launch');
+        }
+      });
+    }
 
     if (launchOverlay) {
       launchOverlay.setAttribute('data-mode', mode);
@@ -333,14 +382,22 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     const reduceMotion =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const durationMs = reduceMotion ? 120 : 1050;
+    const durationMs = reduceMotion ? 120 : mode === 'steam' || mode === 'jet' ? 1150 : 1050;
 
     launchTransitionTimer = setTimeout(() => {
       launchTransitionTimer = null;
       enterPowertrainMode(mode);
       resetLauncherTransition();
       const activeShell =
-        mode === 'track' ? shellTrack : mode === 'electric' ? shellEv : shellIce;
+        mode === 'jet'
+          ? shellJet
+          : mode === 'steam'
+            ? shellSteam
+            : mode === 'track'
+              ? shellTrack
+              : mode === 'electric'
+                ? shellEv
+                : shellIce;
       if (activeShell) {
         if (shellEnterTimer) clearTimeout(shellEnterTimer);
         activeShell.classList.remove('is-entering');
@@ -371,6 +428,14 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     if (shellTrack) {
       shellTrack.classList.remove('is-entering');
       shellTrack.hidden = true;
+    }
+    if (shellSteam) {
+      shellSteam.classList.remove('is-entering');
+      shellSteam.hidden = true;
+    }
+    if (shellJet) {
+      shellJet.classList.remove('is-entering');
+      shellJet.hidden = true;
     }
     if (screenLauncher) screenLauncher.hidden = false;
   }
@@ -447,6 +512,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   return {
     showLauncher,
     enterPowertrainMode,
+    launchSteamMode: () => launchWithAnimation('steam', null),
+    launchJetMode: () => launchWithAnimation('jet', null),
     setAppLang,
     setSettingsOpen,
   };

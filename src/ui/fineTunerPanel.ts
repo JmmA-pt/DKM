@@ -6,6 +6,8 @@ import {
   markEasterEggDiscovered,
   matchEngineEasterEgg,
 } from '../physics/easterEggs';
+import { matchesAfterBurnPhrase } from '../physics/jetPhysics';
+import { matchesOldDaysPhrase } from '../physics/steamPhysics';
 import {
   clampVehicleWeightTonnes,
   computeFineTunerMetrics,
@@ -52,6 +54,8 @@ export interface FineTunerHooks {
   applyIceEasterEgg?: (patch: Partial<IceConfig>) => void;
   onEasterEggDiscovered?: () => void;
   onCloseFineTunerPage?: () => void;
+  onTriggerSteamMode?: () => void;
+  onTriggerJetMode?: () => void;
 }
 
 export interface FineTunerController {
@@ -182,6 +186,8 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   let isIntroPlaying = false;
   let activeIntroViewer: FineTunerAssemblyViewer | null = null;
   let activeEasterEgg: EngineEasterEgg | null = null;
+  let pendingSteamMode = false;
+  let pendingJetMode = false;
   let promptHintIdx = 0;
 
   function syncWeightInputs(nextT: number) {
@@ -304,18 +310,40 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       hasRedlineAlert: ctx.hasRedlineAlert,
       lang,
     });
-    if (aiScore) aiScore.textContent = `${ai.score} / 100`;
+    if (aiScore) {
+      aiScore.textContent = pendingJetMode
+        ? 'MACH 3 · JET'
+        : pendingSteamMode
+          ? '1885 · STEAM'
+          : `${ai.score} / 100`;
+    }
     if (aiHeadline) {
-      aiHeadline.textContent = activeEasterEgg
-        ? `🏆 SECRET · ${activeEasterEgg.carName}`
-        : ai.headline;
+      aiHeadline.textContent = pendingJetMode
+        ? lang === 'en'
+          ? '🔥 After the Burn · Jet Turbine Lab'
+          : '🔥 After the Burn · Laboratório a Jato'
+        : pendingSteamMode
+          ? lang === 'en'
+            ? '🕰️ Like the Old Days · Steam Era'
+            : '🕰️ Like the Old Days · Era do Vapor'
+          : activeEasterEgg
+            ? `🏆 SECRET · ${activeEasterEgg.carName}`
+            : ai.headline;
     }
     if (aiRecText) {
-      aiRecText.textContent = activeEasterEgg
-        ? `${activeEasterEgg.triggerLabel} · ${activeEasterEgg.engineCode} — ${
-            lang === 'en' ? activeEasterEgg.storyEn : activeEasterEgg.storyPt
-          }`
-        : ai.recommendedSummary;
+      aiRecText.textContent = pendingJetMode
+        ? lang === 'en'
+          ? 'Jet Turbine workspace ready — click "Analyze" to ignite the afterburner and enter.'
+          : 'Motor a Jato pronto — clica em "Analisar" para acender o pós-combustor e entrar.'
+        : pendingSteamMode
+          ? lang === 'en'
+            ? 'Steam Engine workspace ready — click "Analyze" to fire up the boilers and enter.'
+            : 'Motor a Vapor pronto — clica em "Analisar" para acender a caldeira e entrar.'
+          : activeEasterEgg
+            ? `${activeEasterEgg.triggerLabel} · ${activeEasterEgg.engineCode} — ${
+                lang === 'en' ? activeEasterEgg.storyEn : activeEasterEgg.storyPt
+              }`
+            : ai.recommendedSummary;
     }
     if (whisperNote) {
       if (activeEasterEgg) {
@@ -467,8 +495,44 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     syncRotatingPromptPlaceholder();
   }
 
-  function applyPromptIntent(forceEasterEgg = false) {
+  function applyPromptIntent(forceEasterEgg = false, fromAnalyzeClick = false) {
     const rawPrompt = inputPrompt?.value || '';
+    if (matchesAfterBurnPhrase(rawPrompt)) {
+      pendingSteamMode = false;
+      btnPromptGo?.classList.remove('is-steam-ready');
+      if (fromAnalyzeClick) {
+        pendingJetMode = false;
+        btnPromptGo?.classList.remove('is-jet-ready');
+        if (inputPrompt) inputPrompt.value = '';
+        render();
+        hooks.onTriggerJetMode?.();
+      } else {
+        pendingJetMode = true;
+        activeEasterEgg = null;
+        btnPromptGo?.classList.add('is-jet-ready');
+        render();
+      }
+      return;
+    }
+    pendingJetMode = false;
+    btnPromptGo?.classList.remove('is-jet-ready');
+    if (matchesOldDaysPhrase(rawPrompt)) {
+      if (fromAnalyzeClick) {
+        pendingSteamMode = false;
+        btnPromptGo?.classList.remove('is-steam-ready');
+        if (inputPrompt) inputPrompt.value = '';
+        render();
+        hooks.onTriggerSteamMode?.();
+      } else {
+        pendingSteamMode = true;
+        activeEasterEgg = null;
+        btnPromptGo?.classList.add('is-steam-ready');
+        render();
+      }
+      return;
+    }
+    pendingSteamMode = false;
+    btnPromptGo?.classList.remove('is-steam-ready');
     const egg = matchEngineEasterEgg(rawPrompt);
     if (egg) {
       const shouldApply = forceEasterEgg || activeEasterEgg?.id !== egg.id;
@@ -522,15 +586,15 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     render();
   });
 
-  inputPrompt?.addEventListener('input', () => applyPromptIntent(false));
-  inputPrompt?.addEventListener('change', () => applyPromptIntent(false));
+  inputPrompt?.addEventListener('input', () => applyPromptIntent(false, false));
+  inputPrompt?.addEventListener('change', () => applyPromptIntent(false, false));
   inputPrompt?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      applyPromptIntent(true);
+      applyPromptIntent(true, false);
     }
   });
-  btnPromptGo?.addEventListener('click', () => applyPromptIntent(true));
+  btnPromptGo?.addEventListener('click', () => applyPromptIntent(true, true));
 
   const onWeightChange = (raw: string) => {
     const parsed = parseFloat(raw);

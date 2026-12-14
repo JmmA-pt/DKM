@@ -122,6 +122,7 @@ export function drawDynoChart(
     ctx.fillText(String(tVal), padL + pw + 5, gy + 3);
   }
 
+  const useRawRpmScale = maxRpm < 1000;
   let stepRpm =
     maxRpm > 60000
       ? 20000
@@ -133,7 +134,15 @@ export function drawDynoChart(
             ? 4000
             : maxRpm > 7000
               ? 2000
-              : 1000;
+              : maxRpm >= 1000
+                ? 1000
+                : maxRpm > 400
+                  ? 100
+                  : maxRpm > 180
+                    ? 50
+                    : maxRpm > 70
+                      ? 25
+                      : 10;
   if (compact && pw < 215 && stepRpm < 20000) {
     stepRpm *= 2;
   }
@@ -147,13 +156,15 @@ export function drawDynoChart(
     ctx.moveTo(gx, padT);
     ctx.lineTo(gx, padT + ph);
     ctx.stroke();
-    ctx.fillText(String(Math.round(rVal / 1000)), gx, padT + ph + (compact ? 11 : 13));
+    const tickTxt = useRawRpmScale ? String(Math.round(rVal)) : String(Math.round(rVal / 1000));
+    ctx.fillText(tickTxt, gx, padT + ph + (compact ? 11 : 13));
   }
   ctx.font = compact
     ? '600 8px "JetBrains Mono", monospace'
     : '600 9px "JetBrains Mono", monospace';
   ctx.fillStyle = '#6b7280';
-  ctx.fillText(compact ? 'RPM ×1k' : 'RPM (×1000)', padL + pw * 0.5, ch - (compact ? 3 : 4));
+  const axisLabel = useRawRpmScale ? 'RPM' : compact ? 'RPM ×1k' : 'RPM (×1000)';
+  ctx.fillText(axisLabel, padL + pw * 0.5, ch - (compact ? 3 : 4));
 
   const showHybrid = Boolean(opts.showHybridBand && opts.showHybridBand());
   if (showHybrid && pts[0].icePowerKw !== undefined) {

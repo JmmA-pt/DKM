@@ -1,6 +1,6 @@
 export type AppLang = 'pt' | 'en';
 
-export type PowertrainMode = 'launcher' | 'ice' | 'hybrid' | 'electric' | 'track';
+export type PowertrainMode = 'launcher' | 'ice' | 'hybrid' | 'electric' | 'track' | 'steam' | 'jet';
 
 export type EngineMode = 'ice' | 'hybrid' | 'electric';
 
@@ -270,4 +270,192 @@ export interface ActiveModeController {
   refreshPerfMode(): void;
   getSnapshot(): EngineSnapshot;
   loadConfig(cfg: Record<string, unknown>): void;
+}
+
+export type SteamEngineTypeId =
+  | 'watt_beam'
+  | 'locomotive'
+  | 'corliss'
+  | 'compound_marine'
+  | 'uniflow'
+  | 'turbine';
+
+export type SteamBoilerType = 'Fire-Tube' | 'Water-Tube' | 'Cornish' | 'Flash Steam';
+
+export type SteamFuelType =
+  | 'Carvão Antracite'
+  | 'Lenha / Biomassa'
+  | 'Fuelóleo Pesado'
+  | 'Coque / Turfa';
+
+export type SteamCondenserType = 'Atmosférico' | 'Jato de Água' | 'Superfície (Vácuo)';
+
+export type SteamSuperheatLevel = 'Saturado' | 'Moderado (+60°C)' | 'Alto (+150°C)';
+
+export type SteamActingType = 'Simples Efeito' | 'Duplo Efeito';
+
+export type SteamValveGearType =
+  | 'Corrediça D'
+  | 'Stephenson'
+  | 'Walschaerts'
+  | 'Corliss Rotativa'
+  | 'Poppet Uniflow'
+  | 'Bocal Fixo';
+
+export type SteamFlywheelType = 'Leve' | 'Padrão' | 'Volante Industrial' | 'Colossal Beam';
+
+export type SteamGovernorType =
+  | 'Manual'
+  | 'Watt Centrífugo'
+  | 'Porter Alta Vel.'
+  | 'Hartnell Mola';
+
+export interface SteamConfig {
+  engine_type: SteamEngineTypeId;
+  boiler_type: SteamBoilerType;
+  fuel_type: SteamFuelType;
+  boiler_pressure_bar: number;
+  superheat: SteamSuperheatLevel;
+  condenser: SteamCondenserType;
+  cylinders: number;
+  acting: SteamActingType;
+  bore_mm: number;
+  stroke_mm: number;
+  valve_gear: SteamValveGearType;
+  cutoff_pct: number;
+  flywheel: SteamFlywheelType;
+  governor: SteamGovernorType;
+  max_rpm: number;
+  reverser: 'forward' | 'reverse';
+}
+
+export interface SteamIndicatorPoint {
+  vNorm: number;
+  pBar: number;
+}
+
+export interface SteamDynoResult {
+  dynoPoints: DynoPoint[];
+  peakPowerKw: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
+  mepBar: number;
+  indicatedPowerKw: number;
+  thermalEffPct: number;
+  steamFlowKgH: number;
+  waterLPerH: number;
+  fuelKgH: number;
+  specificSteamKgKwh: number;
+  pistonSpeedMs: number;
+  displacementL: number;
+  indicatorLoop: SteamIndicatorPoint[];
+  warningKeys: string[];
+}
+
+export interface SteamEngineSim {
+  on: boolean;
+  throttlePct: number;
+  spaceHeld: boolean;
+  preSpaceThrottlePct: number;
+  currentRpm: number;
+  idleRpm: number;
+  maxRpm: number;
+  liveBoilerBar: number;
+  slowMo: number;
+  unitMode: UnitMode;
+  dynoPoints: DynoPoint[];
+  peakPowerKw: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
+  hoverRpm: number | null;
+}
+
+export type JetEngineTypeId =
+  | 'turbojet_centrifugal'
+  | 'turbojet_axial'
+  | 'turboprop'
+  | 'ramjet'
+  | 'turbofan_low'
+  | 'turboramjet'
+  | 'turbofan_high'
+  | 'propfan'
+  | 'turbofan_geared'
+  | 'scramjet';
+
+export type JetIntakeType = 'Subsonic Pitot' | 'Supersonic Cone' | 'Diverterless DSI' | 'Scramjet Wedge';
+export type JetBladeMaterial = 'Liga de Titânio' | 'Inconel 718' | 'Compósito Carbono';
+export type JetCombustorType = 'Canular' | 'Anular' | 'Can-Anular';
+export type JetFuelType = 'Jet-A1 (Querosene)' | 'JP-8 Militar' | 'SAF Biocombustível' | 'Hidrogénio Líquido';
+export type JetSpoolConfig = '1 Eixo' | '2 Eixos' | '3 Eixos';
+export type JetAfterburnerMode = 'Desligado' | 'Pós-Combustor Padrão' | 'Pós-Combustor Máx.';
+export type JetNozzleType = 'Convergente Fixo' | 'Convergente-Divergente' | 'Chevron Silenciador';
+export type JetCycleMode = 'Turbojato' | 'Turbofan' | 'Turboprop' | 'Propfan' | 'Ramjet' | 'Scramjet';
+
+export interface JetConfig {
+  engine_type: JetEngineTypeId;
+  cycle_mode: JetCycleMode;
+  intake_type: JetIntakeType;
+  bpr: number;
+  compressor_stages: number;
+  opr: number;
+  fan_diam_mm: number;
+  blade_material: JetBladeMaterial;
+  combustor_type: JetCombustorType;
+  fuel_type: JetFuelType;
+  tit_c: number;
+  turbine_stages: number;
+  spools: JetSpoolConfig;
+  fuel_flow_pct: number;
+  afterburner: JetAfterburnerMode;
+  nozzle_type: JetNozzleType;
+  max_rpm: number;
+  reverser: 'closed' | 'deployed';
+}
+
+export interface JetStationPoint {
+  station: string;
+  pBar: number;
+  tC: number;
+}
+
+export interface JetDynoResult {
+  dynoPoints: DynoPoint[];
+  peakPowerKw: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
+  dryThrustKn: number;
+  wetThrustKn: number;
+  tsfcGkns: number;
+  egtC: number;
+  exhaustVelMs: number;
+  exhaustMach: number;
+  thrustToWeight: number;
+  massFlowKgS: number;
+  engineWeightKg: number;
+  stations: JetStationPoint[];
+  warningKeys: string[];
+}
+
+export interface JetEngineSim {
+  on: boolean;
+  throttlePct: number;
+  spaceHeld: boolean;
+  preSpaceThrottlePct: number;
+  afterburnerActive: boolean;
+  currentRpm: number;
+  idleRpm: number;
+  maxRpm: number;
+  liveEgtC: number;
+  liveThrustKn: number;
+  slowMo: number;
+  unitMode: UnitMode;
+  dynoPoints: DynoPoint[];
+  peakPowerKw: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
+  hoverRpm: number | null;
 }

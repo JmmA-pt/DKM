@@ -14,6 +14,7 @@ export interface ExplodedInspectOptions {
   shellRootId: string;
   getLang: () => AppLang;
   getLabels: () => { on: string; off: string; title: string };
+  alwaysAllowExploded?: boolean;
 }
 
 function renderPartTooltip(
@@ -75,6 +76,7 @@ function applyReadonlyLock(enabled: boolean, shellRootId: string): void {
   const selector =
     `#${shellRootId} .config-bar-inferior select, #${shellRootId} .config-bar-inferior input, #${shellRootId} .config-bar-inferior textarea, ` +
     `#${shellRootId} .subsystem-popover select, #${shellRootId} .subsystem-popover input, ` +
+    `#${shellRootId} .steam-window select, #${shellRootId} .steam-window input, ` +
     `#fine-tuner-panel .ft-body select, #fine-tuner-panel .ft-body input, #fine-tuner-panel .ft-body textarea`;
   const fields = document.querySelectorAll<
     HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -102,10 +104,11 @@ function applyReadonlyLock(enabled: boolean, shellRootId: string): void {
 export function bindExplodedAndHoverControls(
   opts: ExplodedInspectOptions
 ): ExplodedInspectHandle {
-  const { viewer, btnExploded, shellRootId, getLang, getLabels } = opts;
+  const { viewer, btnExploded, shellRootId, getLang, getLabels, alwaysAllowExploded = false } = opts;
+  const isAllowed = () => alwaysAllowExploded || appState.isFineTunerEnabled();
 
   viewer.setHoverInspectHandler((meta, x, y) => {
-    if (!appState.isFineTunerEnabled()) {
+    if (!isAllowed()) {
       renderPartTooltip(null, x, y, getLang());
       return;
     }
@@ -113,15 +116,15 @@ export function bindExplodedAndHoverControls(
   });
 
   const syncUI = () => {
-    const isFineTuner = appState.isFineTunerEnabled();
-    if (!isFineTuner && viewer.explodedView) {
+    const allowed = isAllowed();
+    if (!allowed && viewer.explodedView) {
       viewer.setExplodedView(false);
       applyReadonlyLock(false, shellRootId);
     }
-    const active = isFineTuner && viewer.explodedView;
+    const active = allowed && viewer.explodedView;
     const labels = getLabels();
     if (btnExploded) {
-      btnExploded.hidden = !isFineTuner;
+      btnExploded.hidden = !allowed;
       btnExploded.classList.toggle('ativo', active);
       btnExploded.setAttribute('aria-pressed', active ? 'true' : 'false');
       btnExploded.textContent = active ? labels.on : labels.off;
@@ -130,20 +133,20 @@ export function bindExplodedAndHoverControls(
   };
 
   const setExploded = (enabled: boolean) => {
-    const next = enabled && appState.isFineTunerEnabled();
+    const next = enabled && isAllowed();
     viewer.setExplodedView(next);
     applyReadonlyLock(next, shellRootId);
     syncUI();
   };
 
   btnExploded?.addEventListener('click', () => {
-    if (!appState.isFineTunerEnabled()) return;
+    if (!isAllowed()) return;
     setExploded(!viewer.explodedView);
   });
 
   appState.onFineTunerChange(() => {
     syncUI();
-    if (!appState.isFineTunerEnabled()) {
+    if (!isAllowed()) {
       renderPartTooltip(null, 0, 0, getLang());
     }
   });

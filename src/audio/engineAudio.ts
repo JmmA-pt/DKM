@@ -1,5 +1,14 @@
 import { appState } from '../state/appState';
-import type { EvConfig, EvEngineSim, IceConfig, IceEngineSim } from '../types/powertrain';
+import type {
+  EvConfig,
+  EvEngineSim,
+  IceConfig,
+  IceEngineSim,
+  JetConfig,
+  JetEngineSim,
+  SteamConfig,
+  SteamEngineSim,
+} from '../types/powertrain';
 
 interface AudioNodesGraph {
   masterGain: GainNode;
@@ -38,6 +47,8 @@ class EngineAudioSynthesizer {
   private prevThr = 0;
   private prevSpool = 0;
   private lastCrackleAt = 0;
+  private lastSteamChuffAt = 0;
+  private steamChuffIdx = 0;
 
   private getAudioCtor(): typeof AudioContext | null {
     const win = window as unknown as {
@@ -633,6 +644,197 @@ class EngineAudioSynthesizer {
         : Math.min(0.48, (0.08 + 0.34 * Math.min(1, u * 1.3)) * regGain),
       0.03
     );
+  }
+
+  public updateSteam(params: Partial<SteamConfig>, sim: SteamEngineSim): void {
+    if (
+      !this.nodes ||
+      !this.ctx ||
+      this.muted ||
+      this.volume <= 0.005 ||
+      !sim ||
+      (!sim.on && sim.currentRpm < 2)
+    ) {
+      if (this.nodes) this.silence();
+      return;
+    }
+    if (this.ctx.state === 'suspended') return;
+    const p = params || {};
+    const rpm = Math.max(0, Number(sim.currentRpm) || 0);
+    const maxR = Math.max(20, Number(sim.maxRpm) || 320);
+    const thr = Math.max(0, Math.min(1, (Number(sim.throttlePct) || 0) / 100.0));
+    const isTurbine = p.engine_type === 'turbine';
+    const cyl = Math.max(1, Number(p.cylinders) || 2);
+    const actingMult = p.acting === 'Duplo Efeito' ? 2 : 1;
+    const pressureBar = Math.max(0.5, Number(p.boiler_pressure_bar) || 12);
+    const cutoff = Math.max(0.12, Math.min(0.85, (Number(p.cutoff_pct) || 45) / 100));
+    const cond = p.condenser || 'Atmosférico';
+    const condMute = cond === 'Atmosférico' ? 1.0 : cond === 'Jato de Água' ? 0.58 : 0.42;
+
+    this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.evGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.scGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.knockGain.gain, 0.0001, 0.025);
+
+    const mGain = Math.min(0.56, this.volume * 0.44);
+    this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
+
+    const u = Math.min(1, rpm / maxR);
+    if (isTurbine) {
+      // Smooth continuous high-pressure steam rush + turbine blade whine
+      this.ramp(this.nodes.bovFilter.frequency, 1100 + u * 2400, 0.04);
+      this.ramp(this.nodes.bovFilter.Q, 0.85, 0.04);
+      this.ramp(this.nodes.bovGain.gain, (0.08 + 0.34 * (0.3 + 0.7 * thr)) * (0.4 + 0.6 * u), 0.04);
+      this.ramp(this.nodes.turboOsc.frequency, 420 + u * 2600, 0.03);
+      this.ramp(this.nodes.turboGain.gain, (0.02 + 0.11 * u) * (0.4 + 0.6 * thr), 0.04);
+      return;
+    }
+
+    this.ramp(this.nodes.turboGain.gain, 0.0001, 0.04);
+    // Steady soft boiler steam hiss
+    const baseHiss = (0.015 + 0.045 * thr) * Math.min(1.4, 0.5 + pressureBar / 24);
+    this.ramp(this.nodes.bovFilter.frequency, 620 + u * 880, 0.04);
+    this.ramp(this.nodes.bovFilter.Q, 1.3, 0.04);
+    this.ramp(this.nodes.bovGain.gain, baseHiss * condMute, 0.04);
+
+    // Rhythmic exhaust chuff bursts synchronized to stroke rate
+    const chuffsPerRev = cyl * actingMult;
+    const chuffHz = Math.max(0.6, (rpm / 60) * chuffsPerRev);
+    const intervalMs = Math.max(38, 1000 / Math.min(28, chuffHz));
+    const nowMs = performance.now();
+    if (sim.on && rpm >= 2 && nowMs - this.lastSteamChuffAt >= intervalMs) {
+      this.lastSteamChuffAt = nowMs;
+      this.steamChuffIdx = (this.steamChuffIdx + 1) % Math.max(1, chuffsPerRev);
+      const t = this.ctx.currentTime;
+      const accent = this.steamChuffIdx === 0 ? 1.15 : 0.92;
+      const chuffDur = Math.max(0.035, Math.min(0.18, (intervalMs / 1000) * (0.35 + cutoff * 0.45)));
+      const peak = Math.min(0.45, (0.12 + 0.28 * thr) * condMute * accent * Math.min(1.3, 0.65 + pressureBar / 24));
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(this.ctx);
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(240 + u * 340 + (this.steamChuffIdx % 2) * 35, t);
+      filt.frequency.exponentialRampToValueAtTime(140 + u * 180, t + chuffDur);
+      filt.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + chuffDur);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(this.nodes.masterGain);
+      src.start(t);
+      src.stop(t + chuffDur + 0.02);
+    }
+  }
+
+  public playSteamWhistle(): void {
+    if (this.muted || this.volume <= 0.01) return;
+    if (!this.unlock() || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.32, this.volume * 0.28);
+
+    // Classic chime brass steam whistle chord (G4 + B4 + D5 + slight steam hiss)
+    const freqs = [392, 493.88, 587.33];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freqs[i] * 0.97, now);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i], now + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.985, now + 0.72);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol * (i === 0 ? 0.55 : 0.36), now + 0.05);
+      g.gain.setValueAtTime(vol * (i === 0 ? 0.52 : 0.34), now + 0.52);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.8);
+    }
+  }
+
+  public updateJet(params: Partial<JetConfig>, sim: JetEngineSim): void {
+    if (
+      !this.nodes ||
+      !this.ctx ||
+      this.muted ||
+      this.volume <= 0.005 ||
+      !sim ||
+      (!sim.on && sim.currentRpm < 120)
+    ) {
+      if (this.nodes) this.silence();
+      return;
+    }
+    if (this.ctx.state === 'suspended') return;
+    const p = params || {};
+    const rpm = Math.max(0, Number(sim.currentRpm) || 0);
+    const maxR = Math.max(3000, Number(sim.maxRpm) || 14000);
+    const thr = Math.max(0, Math.min(1, (Number(sim.throttlePct) || 0) / 100.0));
+    const u = Math.min(1, rpm / maxR);
+    const bpr = Math.max(0, Number(p.bpr) || 0);
+    const abActive = sim.afterburnerActive && p.engine_type !== 'turboprop' && thr > 0.65;
+
+    this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.evGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.scGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.knockGain.gain, 0.0001, 0.025);
+
+    const mGain = Math.min(0.55, this.volume * 0.42);
+    this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
+
+    // Jet broadband exhaust roar (deep roar when BPR is low or afterburner is lit)
+    const roarFreq = abActive ? 540 + u * 680 : 320 + u * (820 - Math.min(400, bpr * 35));
+    const roarGain = (0.05 + 0.32 * Math.pow(u, 1.3)) * (abActive ? 1.55 : 0.75 + 0.45 * thr);
+    this.ramp(this.nodes.bovFilter.frequency, roarFreq, 0.04);
+    this.ramp(this.nodes.bovFilter.Q, abActive ? 0.65 : 0.95, 0.04);
+    this.ramp(this.nodes.bovGain.gain, Math.min(0.55, roarGain), 0.04);
+
+    // High-speed compressor / fan N1 + N2 turbine whine
+    const whineHz = this.compressPitch(420 + u * 3100 - bpr * 90, 2200, 4600);
+    this.ramp(this.nodes.turboOsc.frequency, Math.max(180, whineHz), 0.03);
+    this.ramp(this.nodes.turboGain.gain, (0.02 + 0.14 * u) * (1 / (1 + bpr * 0.12)), 0.04);
+  }
+
+  public playJetIgnitionCue(): void {
+    if (this.muted || this.volume <= 0.01) return;
+    if (!this.unlock() || !this.ctx) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.32, this.volume * 0.28);
+
+    // Spool whine sweep + afterburner light-off thump
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(2150, now + 0.85);
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.linearRampToValueAtTime(vol * 0.45, now + 0.15);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.92);
+    osc.connect(og);
+    og.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.95);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.createNoiseBuffer(ctx);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(220, now + 0.25);
+    filt.frequency.exponentialRampToValueAtTime(1400, now + 0.45);
+    filt.frequency.exponentialRampToValueAtTime(380, now + 0.95);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now + 0.22);
+    ng.gain.linearRampToValueAtTime(vol * 0.9, now + 0.36);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.98);
+    src.connect(filt);
+    filt.connect(ng);
+    ng.connect(ctx.destination);
+    src.start(now + 0.22);
+    src.stop(now + 1.0);
   }
 
   public playGearShift(
