@@ -10,7 +10,7 @@ import {
   STEAM_ENGINE_TYPE_ORDER,
   STEAM_ENGINE_TYPE_SPECS,
 } from '../physics/steamPhysics';
-import { formatPowerStr, formatTorqueStr, sampleDynoAtRpm } from '../physics/units';
+import { formatFormulaVerifyLine, formatPowerStr, formatTorqueStr, sampleDynoAtRpm } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
   ActiveModeController,
@@ -169,6 +169,7 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
   const pvCanvas = byId<HTMLCanvasElement>('steam-pv-canvas');
   const dynoPeakBadge = byId<HTMLElement>('steam-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('steam-dyno-live-readout');
+  const dynoFormulaVerify = byId<HTMLElement>('steam-dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('steam-btn-unit-toggle');
 
   const statMep = byId<HTMLElement>('steam-stat-mep');
@@ -345,27 +346,34 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
       ? sampleDynoAtRpm(sim.dynoPoints, sim.currentRpm, true)
       : { powerKw: 0, torqueNm: 0 };
 
-    if (liveRpmVal) liveRpmVal.textContent = `${Math.round(sim.currentRpm)} RPM`;
-    if (livePressureVal) livePressureVal.textContent = `${sim.liveBoilerBar.toFixed(1)} bar`;
-    if (liveCutoffVal) liveCutoffVal.textContent = `${currentCfg.cutoff_pct}%`;
-    if (livePowerVal) livePowerVal.textContent = formatPowerStr(sample.powerKw, sim.unitMode);
-    if (liveTorqueVal) liveTorqueVal.textContent = formatTorqueStr(sample.torqueNm, sim.unitMode);
+    const setIfChanged = (el: HTMLElement | null, val: string) => {
+      if (el && el.textContent !== val) el.textContent = val;
+    };
+    setIfChanged(liveRpmVal, `${Math.round(sim.currentRpm)} RPM`);
+    setIfChanged(livePressureVal, `${sim.liveBoilerBar.toFixed(1)} bar`);
+    setIfChanged(liveCutoffVal, `${currentCfg.cutoff_pct}%`);
+    setIfChanged(livePowerVal, formatPowerStr(sample.powerKw, sim.unitMode));
+    setIfChanged(liveTorqueVal, formatTorqueStr(sample.torqueNm, sim.unitMode));
 
-    if (dynoLiveReadout) {
+    if (dynoLiveReadout || dynoFormulaVerify) {
+      let nextReadout = t.steamOffReadout;
+      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (sim.hoverRpm !== null) {
         const hs = sampleDynoAtRpm(sim.dynoPoints, sim.hoverRpm, true);
-        dynoLiveReadout.textContent = `${Math.round(sim.hoverRpm)} RPM · ${formatPowerStr(
+        nextReadout = `${Math.round(sim.hoverRpm)} RPM · ${formatPowerStr(
           hs.powerKw,
           sim.unitMode
         )} · ${formatTorqueStr(hs.torqueNm, sim.unitMode)}`;
+        verifyLine = formatFormulaVerifyLine(sim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
       } else if (sim.on) {
-        dynoLiveReadout.textContent = `${Math.round(sim.currentRpm)} RPM · ${formatPowerStr(
+        nextReadout = `${Math.round(sim.currentRpm)} RPM · ${formatPowerStr(
           sample.powerKw,
           sim.unitMode
         )}`;
-      } else {
-        dynoLiveReadout.textContent = t.steamOffReadout;
+        verifyLine = formatFormulaVerifyLine(sim.currentRpm, sample.torqueNm, sample.powerKw, currentLang);
       }
+      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
+      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
     }
   }
 
@@ -740,7 +748,11 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
       viewer?.rebuildEnv();
     },
     refreshPerfMode() {
-      if (viewer) viewer._needsRender = true;
+      if (viewer) {
+        viewer.resize();
+        viewer._needsRender = true;
+      }
+      redrawCharts();
     },
     getSnapshot(): EngineSnapshot {
       const t = STEAM_I18N[currentLang] || STEAM_I18N.pt;

@@ -1,4 +1,31 @@
-import type { DynoPoint, UnitMode } from '../types/powertrain';
+import type { AppLang, DynoPoint, UnitMode } from '../types/powertrain';
+
+export const POWER_TORQUE_CONSTANT = 9550;
+
+/** P = (T × n) / 9550 — Power in kW from Torque (Nm) and speed n (RPM) */
+export function calcPowerKw(torqueNm: number, rpm: number): number {
+  return (torqueNm * rpm) / POWER_TORQUE_CONSTANT;
+}
+
+/** T = (9550 × P) / n — Torque in Nm from Power (kW) and speed n (RPM) */
+export function calcTorqueNm(powerKw: number, rpm: number): number {
+  return rpm > 0 ? (POWER_TORQUE_CONSTANT * powerKw) / rpm : 0;
+}
+
+export function formatFormulaVerifyLine(
+  rpm: number,
+  torqueNm: number,
+  powerKw: number,
+  lang: AppLang = 'pt'
+): string {
+  const verLabel = lang === 'en' ? 'Verify' : 'Verif.';
+  if (rpm <= 0 || powerKw <= 0 || torqueNm <= 0) {
+    return `P = (T × n) / 9550  ·  ${verLabel}: T = (9550 × P) / n`;
+  }
+  const pCheck = calcPowerKw(torqueNm, rpm);
+  const tCheck = calcTorqueNm(pCheck, rpm);
+  return `P = (T×n)/9550 = ${pCheck.toFixed(1)} kW  ·  ${verLabel} T = (9550×P)/n = ${tCheck.toFixed(1)} Nm`;
+}
 
 export function smoothstep(e0: number, e1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - e0) / Math.max(1e-6, e1 - e0)));

@@ -140,6 +140,11 @@ export abstract class BaseMotor3DViewer {
   private hoverPool: Array<{ type: MeshType; model: Float32Array; meta: PartInspectMeta }> = [];
   private hoverCount = 0;
   private lastViewProj: Float32Array | null = null;
+  private _savedViewProj = new Float32Array(16);
+  private _invMatTmp = new Float32Array(16);
+  private _frameMatPool: Float32Array[] = [];
+  private _frameMatCursor = 0;
+  private _useFrameMatPool = false;
   private hoverCallback?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void;
   private _explodeModelTmp = new Float32Array(16);
   private _explodeNormTmp = new Float32Array(9);
@@ -1072,8 +1077,28 @@ export abstract class BaseMotor3DViewer {
     return { pos, norm, idx };
   }
 
+  protected beginFrameMatPool(): void {
+    this._useFrameMatPool = true;
+    this._frameMatCursor = 0;
+  }
+
+  protected endFrameMatPool(): void {
+    this._useFrameMatPool = false;
+  }
+
+  private allocMat4(): Float32Array {
+    if (!this._useFrameMatPool) return new Float32Array(16);
+    let m = this._frameMatPool[this._frameMatCursor];
+    if (!m) {
+      m = new Float32Array(16);
+      this._frameMatPool.push(m);
+    }
+    this._frameMatCursor++;
+    return m;
+  }
+
   public matMul(a: Float32Array, b: Float32Array): Float32Array {
-    const o = new Float32Array(16);
+    const o = this.allocMat4();
     for (let c = 0; c < 4; c++) {
       const b0 = b[c * 4];
       const b1 = b[c * 4 + 1];
@@ -1090,7 +1115,8 @@ export abstract class BaseMotor3DViewer {
   public matPersp(fov: number, aspect: number, near: number, far: number): Float32Array {
     const f = 1.0 / Math.tan(fov * 0.5);
     const nf = 1.0 / (near - far);
-    const m = new Float32Array(16);
+    const m = this.allocMat4();
+    m.fill(0);
     m[0] = f / aspect;
     m[5] = f;
     m[10] = (far + near) * nf;
@@ -1120,7 +1146,10 @@ export abstract class BaseMotor3DViewer {
     const yy = zz * xx - zx * xz;
     const yz = zx * xy - zy * xx;
 
-    const m = new Float32Array(16);
+    const m = this.allocMat4();
+    m[3] = 0;
+    m[7] = 0;
+    m[11] = 0;
     m[0] = xx;
     m[4] = xy;
     m[8] = xz;
@@ -1155,7 +1184,10 @@ export abstract class BaseMotor3DViewer {
     const cz = Math.cos(rz);
     const szr = Math.sin(rz);
 
-    const m = new Float32Array(16);
+    const m = this.allocMat4();
+    m[3] = 0;
+    m[7] = 0;
+    m[11] = 0;
     m[0] = cy * cz * sx;
     m[1] = cy * szr * sx;
     m[2] = -syr * sx;
@@ -1208,7 +1240,10 @@ export abstract class BaseMotor3DViewer {
     const c = Math.cos(ang);
     const s = Math.sin(ang);
     const t = 1 - c;
-    const m = new Float32Array(16);
+    const m = this.allocMat4();
+    m[3] = 0;
+    m[7] = 0;
+    m[11] = 0;
     m[0] = (t * x * x + c) * sx;
     m[1] = (t * x * y + s * z) * sx;
     m[2] = (t * x * z - s * y) * sx;
@@ -1266,7 +1301,8 @@ export abstract class BaseMotor3DViewer {
   }
 
   protected syncRenderFrameHover(viewProj: Float32Array): void {
-    this.lastViewProj = viewProj;
+    this._savedViewProj.set(viewProj);
+    this.lastViewProj = this._savedViewProj;
     this.hoverCount = 0;
   }
 
@@ -1341,7 +1377,7 @@ export abstract class BaseMotor3DViewer {
   }
 
   private matInvert4(m: Float32Array): Float32Array | null {
-    const out = new Float32Array(16);
+    const out = this._invMatTmp;
     const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3];
     const a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
     const a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11];
@@ -1792,7 +1828,7 @@ export abstract class BaseMotor3DViewer {
     if (!rect.width || !rect.height) return;
     const perfOn = appState.isPerfEnabled();
     const cadOn = appState.isCadRealismEnabled();
-    const dpr = Math.min(window.devicePixelRatio || 1, cadOn ? 3 : perfOn ? 1 : 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, cadOn ? 2 : perfOn ? 1 : 1.5);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -1912,7 +1948,8 @@ export abstract class BaseMotor3DViewer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const { eye, viewProj } = this.computeCameraFraming(w, h);
-    this.lastViewProj = viewProj;
+    this._savedViewProj.set(viewProj);
+    this.lastViewProj = this._savedViewProj;
     this.hoverCount = 0;
     const lowPerf = appState.isPerfEnabled() ? 1.0 : 0.0;
 

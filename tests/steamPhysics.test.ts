@@ -27,6 +27,13 @@ describe('steamPhysics', () => {
       expect(res.dynoPoints.length).toBeGreaterThan(10);
       expect(res.peakPowerKw).toBeGreaterThan(0);
       expect(res.peakTorqueNm).toBeGreaterThan(0);
+      for (const pt of res.dynoPoints) {
+        if (pt.rpm > 0 && pt.powerKw > 0.5) {
+          expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9550, 0);
+          const quantTol = (9550 * 0.055) / pt.rpm + 0.15;
+          expect(Math.abs(pt.torqueNm - (9550 * pt.powerKw) / pt.rpm)).toBeLessThanOrEqual(quantTol);
+        }
+      }
       expect(res.mepBar).toBeGreaterThan(0);
       expect(res.thermalEffPct).toBeGreaterThan(2);
       expect(res.indicatorLoop.length).toBeGreaterThan(10);

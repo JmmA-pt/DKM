@@ -123,14 +123,29 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     this.rebuildScene();
   }
 
+  private _lastEnvFloorY = NaN;
+
   public rebuildEnv(): void {
     const viewMode = this.config.viewMode || 'engine';
     const topo = this.config.topology || 'Single';
     const floorY = viewMode === 'all' || viewMode === 'battery' || topo === 'In-Wheel' ? -1.45 : -1.18;
     const accent: Color4 = [0.22, 0.74, 0.96, 1.0];
+    this._lastEnvFloorY = floorY;
     this.envOpaque = buildStudioEnvironment(this, { floorY, accent });
     this._staticSorted = false;
     this._needsRender = true;
+  }
+
+  private ensureSceneEnv(): void {
+    const viewMode = this.config.viewMode || 'engine';
+    const topo = this.config.topology || 'Single';
+    const floorY = viewMode === 'all' || viewMode === 'battery' || topo === 'In-Wheel' ? -1.45 : -1.18;
+    if (this.envOpaque.length === 0 || this._lastEnvFloorY !== floorY) {
+      this.rebuildEnv();
+    } else {
+      this._staticSorted = false;
+      this._needsRender = true;
+    }
   }
 
   public loop(now: number): void {
@@ -232,7 +247,12 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
       this.pointers.size > 0;
     if (shouldRender) {
       if (this.gl) {
-        this.renderGL();
+        this.beginFrameMatPool();
+        try {
+          this.renderGL();
+        } finally {
+          this.endFrameMatPool();
+        }
       } else {
         this.renderFallback2D();
       }
@@ -1012,12 +1032,12 @@ rebuildScene() {
     const viewMode = this.config.viewMode || 'engine';
     if (viewMode === 'gearbox') {
         this.buildStandaloneGearboxScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
     if (viewMode === 'battery') {
         this.buildStandaloneBatteryScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
 
@@ -1041,7 +1061,7 @@ rebuildScene() {
         } else {
             this.sceneCenterX = 0.0;
             this.baseDist = 3.15;
-            this.rebuildEnv();
+            this.ensureSceneEnv();
             return;
         }
     } else if (topo === 'Dual') {
@@ -1147,7 +1167,7 @@ rebuildScene() {
 
     this.sceneCenterX = (xMinAll + xMaxAll) * 0.5;
     this.baseDist = Math.max(4.6, (xMaxAll - xMinAll) * 1.18 + maxSpanZ * 1.05);
-    this.rebuildEnv();
+    this.ensureSceneEnv();
 }
 
 renderGL() {

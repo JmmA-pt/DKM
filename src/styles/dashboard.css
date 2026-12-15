@@ -31,8 +31,8 @@
     gap: 8px;
     padding: 7px 12px;
     background: var(--bg-elevated);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
@@ -58,8 +58,8 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.32) rgba(9, 11, 16, 0.55);
     background: linear-gradient(180deg, rgba(16, 19, 27, 0.94) 0%, rgba(10, 12, 18, 0.96) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border: 1px solid var(--border-strong);
     border-top: 3px solid var(--accent-primary);
     border-radius: var(--radius-lg);
@@ -360,8 +360,8 @@ body.fine-tuner-page-open .config-bar-inferior {
 
 .motor-3d-hint {
     background: rgba(13, 15, 20, 0.72);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
     border: 1px solid var(--border-subtle);
     border-radius: 6px;
     padding: 5px 10px;
@@ -375,8 +375,8 @@ body.fine-tuner-page-open .config-bar-inferior {
 .engine-action-dock {
     align-self: flex-start;
     background: var(--bg-elevated);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
     border: 1px solid var(--border-subtle);
     border-left: 4px solid var(--accent-primary);
     border-radius: var(--radius-lg);
@@ -392,8 +392,8 @@ body.fine-tuner-page-open .config-bar-inferior {
 .cyl-phase-hud {
     align-self: flex-start;
     background: rgba(13, 15, 20, 0.78);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     padding: 6px 10px;
@@ -868,8 +868,8 @@ body.fine-tuner-page-open .config-bar-inferior {
 .widget-card {
     position: relative;
     background: linear-gradient(180deg, rgba(18, 21, 29, 0.86) 0%, rgba(11, 13, 18, 0.88) 100%);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     padding: 14px 16px;
@@ -1102,6 +1102,20 @@ select.input-cyber option {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.dyno-formula-bar {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.25;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 6px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .dyno-legend {

@@ -12,7 +12,7 @@ import type {
   JetSpoolConfig,
   JetStationPoint,
 } from '../types/powertrain';
-import { smoothstep } from './units';
+import { calcTorqueNm, smoothstep } from './units';
 
 export interface JetEngineTypeSpec {
   id: JetEngineTypeId;
@@ -524,7 +524,7 @@ export function computeJetDyno(rawCfg: JetConfig): JetDynoResult {
     const revFactor = cfg.reverser === 'deployed' ? 0.55 : 1.0;
     const thrustAtRpmKn = wetThrustKn * spoolCurve * revFactor;
     const powerKw = thrustAtRpmKn * refAirspeedMs * (0.65 + 0.35 * u);
-    const torqueNm = rpm > 80 ? (powerKw * 9549.3) / rpm : powerKw * 12;
+    const torqueNm = rpm > 80 ? calcTorqueNm(powerKw, rpm) : powerKw * 12;
 
     const pRound = Math.round(powerKw);
     const tRound = Math.round(torqueNm);

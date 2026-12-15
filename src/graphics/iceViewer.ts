@@ -144,6 +144,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     isEcvt: boolean;
     gbType: string;
     clutchType: string;
+    speeds: number;
     xStartG: number;
     xEndG: number;
     xCase: number;
@@ -178,12 +179,25 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     this.rebuildScene();
   }
 
+  private _lastEnvKey = '';
+
   public rebuildEnv(): void {
     const hybOn = this.config.hybridEnabled !== false;
     const accent: Color4 = hybOn ? [0.18, 0.85, 0.72, 1.0] : [0.95, 0.42, 0.16, 1.0];
+    this._lastEnvKey = hybOn ? 'hyb' : 'ice';
     this.envOpaque = buildStudioEnvironment(this, { floorY: -1.62, accent });
     this._staticSorted = false;
     this._needsRender = true;
+  }
+
+  private ensureSceneEnv(): void {
+    const key = this.config.hybridEnabled !== false ? 'hyb' : 'ice';
+    if (this.envOpaque.length === 0 || this._lastEnvKey !== key) {
+      this.rebuildEnv();
+    } else {
+      this._staticSorted = false;
+      this._needsRender = true;
+    }
   }
 
   private getCylState(c: any): CylinderStrokeState {
@@ -245,9 +259,12 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
       this._needsRender = true;
     }
     if (this.shiftTracker.active) {
-      this.shiftTracker.progress = Math.min(1.0, this.shiftTracker.progress + dt / 0.28);
+      const gb = this.config.gearboxType || 'Manual';
+      const shiftDur = gb === 'Manual' || gb === 'Gated Manual' ? 0.36 : 0.28;
+      this.shiftTracker.progress = Math.min(1.0, this.shiftTracker.progress + dt / shiftDur);
       if (this.shiftTracker.progress >= 1.0) {
         this.shiftTracker.active = false;
+        this._needsRender = true;
       }
     }
 
@@ -328,7 +345,12 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
       this.pointers.size > 0;
     if (shouldRender) {
       if (this.gl) {
-        this.renderGL();
+        this.beginFrameMatPool();
+        try {
+          this.renderGL();
+        } finally {
+          this.endFrameMatPool();
+        }
       } else {
         this.renderFallback2D();
       }
@@ -602,8 +624,10 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         }
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase - 0.04, -0.10, -0.41, 0, 0, 0, 0.62, 0.34, 0.12), st.ribCol, [0.74, 58]);
     } else if (gbType === 'Gated Manual') {
-        // Torre aberta estilo Gated Manual: placa maquinada em H com canais marcados e punho metálico esférico
+        // Torre aberta estilo Gated Manual: placa maquinada em H com canais marcados (alavanca animada no renderGL)
         const gX = xCase + 0.14;
+        const cols = Math.max(2, Math.ceil(speeds / 2));
+        const halfSpan = cols >= 4 ? 0.115 : cols === 3 ? 0.10 : 0.075;
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(gX, 0.31, 0, 0, 0, 0, 0.42, 0.15, 0.34), [0.22, 0.25, 0.31, 1.0], [0.58, 44]);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(gX, 0.44, 0, 0, 0, 0, 0.44, 0.036, 0.38), [0.84, 0.88, 0.94, 1.0], [0.86, 72]);
         for (const sx of [-0.17, 0.17]) {
@@ -611,17 +635,16 @@ addGearboxModel(xFront: number, bellR = 0.68) {
                 this.addPart(this.staticOpaque, 'hex', this.matTRS(gX + sx, 0.415, sz, 0, 0, 0, 0.018, 0.08, 0.018), st.ribCol, [0.78, 60]);
             }
         }
-        for (const gz of [-0.10, 0.0, 0.10]) {
+        for (let ci = 0; ci < cols; ci++) {
+            const gz = cols <= 1 ? 0 : -halfSpan + (ci / (cols - 1)) * (halfSpan * 2);
             this.addPart(this.staticOpaque, 'box', this.matTRS(gX, 0.460, gz, 0, 0, 0, 0.26, 0.014, 0.026), [0.06, 0.07, 0.10, 1.0], [0.15, 10]);
         }
-        this.addPart(this.staticOpaque, 'box', this.matTRS(gX, 0.460, 0, 0, 0, 0, 0.034, 0.014, 0.226), [0.06, 0.07, 0.10, 1.0], [0.15, 10]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(gX + 0.05, 0.55, -0.05, -0.14, 0, -0.18, 0.026, 0.22, 0.026), [0.90, 0.94, 0.98, 1.0], [0.88, 74]);
-        this.addPart(this.staticOpaque, 'sphere', this.matTRS(gX + 0.07, 0.66, -0.07, 0, 0, 0, 0.072, 0.072, 0.072), [0.92, 0.95, 0.99, 1.0], [0.90, 76]);
+        this.addPart(this.staticOpaque, 'box', this.matTRS(gX, 0.460, 0, 0, 0, 0, 0.034, 0.014, halfSpan * 2 + 0.026), [0.06, 0.07, 0.10, 1.0], [0.15, 10]);
         this.addPipe(this.staticOpaque, [[gX - 0.16, 0.34, 0.18], [xCase - 0.20, 0.26, 0.26], [xCase - 0.20, 0.06, 0.32]], 0.020, st.ribCol, [0.76, 60]);
     } else {
+        // Torre Manual sincronizada com fole de base (alavanca + punho animados no renderGL)
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xCase + 0.16, 0.31, 0, 0, 0, 0, 0.36, 0.16, 0.28), st.turretCol, [0.60, 48]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(xCase + 0.16, 0.45, 0, 0.26, 0, 0, 0.036, 0.24, 0.036), [0.84, 0.88, 0.92, 1.0], [0.8, 64]);
-        this.addPart(this.staticOpaque, 'sphere', this.matTRS(xCase + 0.16, 0.56, 0.06, 0, 0, 0, 0.068, 0.068, 0.068), [0.74, 0.22, 0.22, 1.0], [0.65, 52]);
+        this.addPart(this.staticOpaque, 'torus', this.matTRS(xCase + 0.16, 0.40, 0, Math.PI * 0.5, 0, 0, 0.095, 0.095, 0.055), [0.14, 0.16, 0.20, 1.0], [0.22, 14]);
     }
 
     // Veios internos + Power-Split Planetário E-CVT ou N pares de carretos dentados (4 a 9 mudanças)
@@ -700,6 +723,7 @@ addGearboxModel(xFront: number, bellR = 0.68) {
         isEcvt,
         gbType,
         clutchType,
+        speeds,
         xStartG,
         xEndG,
         xCase,
@@ -2242,27 +2266,27 @@ rebuildScene() {
     const viewMode = this.config.viewMode || 'engine';
     if (viewMode === 'gearbox') {
         this.buildStandaloneGearboxScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
     if (viewMode === 'exhaust') {
         this.buildStandaloneExhaustScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
     if (viewMode === 'electric') {
         this.buildStandaloneElectricScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
     if (viewMode === 'emotor') {
         this.buildStandaloneEmotorScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
     if (viewMode === 'battery') {
         this.buildStandaloneBatteryScene();
-        this.rebuildEnv();
+        this.ensureSceneEnv();
         return;
     }
 
@@ -3688,7 +3712,7 @@ rebuildScene() {
         this.sceneCenterX = 0;
         this.baseDist = Math.max(5.5, Math.hypot(halfLenX + 0.90, maxSpanZ) * 2.25 + 1.6);
     }
-    this.rebuildEnv();
+    this.ensureSceneEnv();
 }
 
 renderGL() {
@@ -4232,6 +4256,85 @@ renderGL() {
         const throwAngle = -0.35 + shiftPulse * 0.48;
         const forkClutchM = this.matTRS(gm.clutchX + 0.06 + shiftPulse * 0.04, -0.08, gm.clutchR * 0.74, throwAngle, 0, 0, 0.032, 0.24, 0.042);
         this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', forkClutchM, [0.86, 0.36, 0.24, 1.0], [0.72, 56], dMetas.gearbox);
+
+        // Alavanca / manípulo exterior em movimento para caixas Manual e Gated Manual (trajetória em H)
+        if (gm.gbType === 'Manual' || gm.gbType === 'Gated Manual') {
+            const isGated = gm.gbType === 'Gated Manual';
+            const cols = Math.max(2, Math.ceil(gm.speeds / 2));
+            const halfSpan = cols >= 4 ? 0.115 : cols === 3 ? 0.10 : 0.075;
+            const slotCoords = (g: number): [number, number] => {
+                if (g <= 0) return [0, 0];
+                const gClamped = Math.max(1, Math.min(gm.speeds, g));
+                const ci = Math.floor((gClamped - 1) / 2);
+                const z = cols <= 1 ? 0 : -halfSpan + (ci / (cols - 1)) * (halfSpan * 2);
+                const x = gClamped % 2 === 1 ? -0.092 : 0.092;
+                return [x, z];
+            };
+            const [x0, z0] = slotCoords(st.fromGear);
+            const [x1, z1] = slotCoords(st.toGear);
+            const smoothSeg = (t: number) => {
+                const c = Math.max(0, Math.min(1, t));
+                return c * c * (3 - 2 * c);
+            };
+            let curSlotX = x1;
+            let curSlotZ = z1;
+            if (st.active) {
+                if (Math.abs(z1 - z0) < 1e-4) {
+                    curSlotX = x0 + (x1 - x0) * ease;
+                    curSlotZ = z0;
+                } else if (p < 0.34) {
+                    curSlotX = x0 * (1 - smoothSeg(p / 0.34));
+                    curSlotZ = z0;
+                } else if (p <= 0.66) {
+                    curSlotX = 0;
+                    curSlotZ = z0 + (z1 - z0) * smoothSeg((p - 0.34) / 0.32);
+                } else {
+                    curSlotX = x1 * smoothSeg((p - 0.66) / 0.34);
+                    curSlotZ = z1;
+                }
+            }
+
+            const baseX = isGated ? gm.xCase + 0.14 : gm.xCase + 0.16;
+            const pivotY = 0.28;
+            const dyGate = 0.18;
+            const stalkLen = isGated ? 0.40 : 0.38;
+            const dirLen = Math.hypot(curSlotX, dyGate, curSlotZ) || 1;
+            const ux = curSlotX / dirLen;
+            const uy = dyGate / dirLen;
+            const uz = curSlotZ / dirLen;
+            const rx = Math.asin(Math.max(-0.99, Math.min(0.99, uz)));
+            const rz = Math.atan2(-ux, uy);
+
+            const shaftR = isGated ? 0.025 : 0.032;
+            const shaftCol: Color4 = isGated ? [0.90, 0.94, 0.98, 1.0] : [0.84, 0.88, 0.92, 1.0];
+            const shaftM = this.matTRS(
+                baseX + ux * (stalkLen * 0.5),
+                pivotY + uy * (stalkLen * 0.5),
+                uz * (stalkLen * 0.5),
+                rx,
+                0,
+                rz,
+                shaftR,
+                stalkLen,
+                shaftR
+            );
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', shaftM, shaftCol, isGated ? [0.88, 74] : [0.80, 64], dMetas.gearbox);
+
+            const knobR = isGated ? 0.072 : 0.068;
+            const knobCol: Color4 = isGated ? [0.92, 0.95, 0.99, 1.0] : [0.74, 0.22, 0.22, 1.0];
+            const knobM = this.matTRS(
+                baseX + ux * stalkLen,
+                pivotY + uy * stalkLen,
+                uz * stalkLen,
+                0,
+                0,
+                0,
+                knobR,
+                knobR,
+                knobR
+            );
+            this.drawDynamicItem(this.meshes.sphere, 'sphere', knobM, knobCol, isGated ? [0.90, 76] : [0.65, 52], dMetas.gearbox);
+        }
     }
 
     // Rotores elétricos dinâmicos (PMSM, Fluxo Axial, EESM, Indução, In-Wheel)

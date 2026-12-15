@@ -124,7 +124,12 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
 
     if (shouldRender) {
       if (this.gl) {
-        this.renderGL();
+        this.beginFrameMatPool();
+        try {
+          this.renderGL();
+        } finally {
+          this.endFrameMatPool();
+        }
       } else {
         this.renderFallback2D();
       }
@@ -1145,7 +1150,7 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
       this.currentInspectMeta = null;
     }
 
-    this.rebuildEnv();
+    if (this.envOpaque.length === 0) this.rebuildEnv();
     this._staticSorted = false;
     this._needsRender = true;
   }

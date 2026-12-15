@@ -1,6 +1,6 @@
 import type { IceTranslations } from '../i18n/ice';
 import type { DamperWeightStats, DynoPoint, IceConfig } from '../types/powertrain';
-import { smoothstep } from './units';
+import { calcPowerKw, calcTorqueNm, smoothstep } from './units';
 
 export const FORMAT_CYL_LIMITS: Record<string, number[]> = {
   I: [3, 4, 5, 6],
@@ -752,7 +752,7 @@ export function computeIceDyno(
     const mechEff = 1.0 / (1.0 + 0.58 * Math.pow(exVp, 1.65) + 0.42 * Math.pow(exRpm, 1.7));
     const veMod = Math.max(0.25, 1.0 + (hiFlowRatio - 1.0) * smoothstep(0.22, 0.9, item.u));
     const iceTq = Math.max(1.0, iceBaseTorqueNm * (item.tShape / maxRawT) * veMod * mechEff);
-    const iceKw = (iceTq * item.rpm) / 9549.2966;
+    const iceKw = calcPowerKw(iceTq, item.rpm);
     if (iceTq > bestIceTq) bestIceTq = iceTq;
     if (iceKw > bestIceKw) bestIceKw = iceKw;
     return { rpm: item.rpm, iceTq, iceKw };
@@ -763,7 +763,7 @@ export function computeIceDyno(
 
   const evBaseRpm = Math.max(650.0, Math.min(5200.0, maxRpmDyno * pHyb.baseRpmFrac));
   const evTqBase = useHybrid
-    ? ((effEvKw * 9549.2966) / evBaseRpm) * pEm.tq * pHyb.tqMult
+    ? calcTorqueNm(effEvKw, evBaseRpm) * pEm.tq * pHyb.tqMult
     : 0.0;
 
   let bestP = { val: 0, rpm: maxRpmDyno };
@@ -776,11 +776,11 @@ export function computeIceDyno(
     if (useHybrid) {
       if (p.rpm <= evBaseRpm) {
         evTq = evTqBase * (0.94 + 0.06 * smoothstep(0.0, evBaseRpm, p.rpm));
-        evKw = (evTq * p.rpm) / 9549.2966;
+        evKw = calcPowerKw(evTq, p.rpm);
       } else {
         const hiFrac = Math.max(0.0, (p.rpm - evBaseRpm) / Math.max(1.0, maxRpmDyno - evBaseRpm));
         evKw = effEvKw * (1.0 - 0.14 * Math.pow(hiFrac, 1.4));
-        evTq = (evKw * 9549.2966) / Math.max(1.0, p.rpm);
+        evTq = calcTorqueNm(evKw, Math.max(1.0, p.rpm));
       }
     }
     const powerKw = !useHybrid

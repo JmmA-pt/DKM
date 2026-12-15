@@ -15,6 +15,7 @@ import { createGuideModal } from './guideModal';
 export type LaunchableMode = EngineMode | 'track' | 'steam' | 'jet';
 
 export interface LauncherHooks {
+  onPrepareMode?: (mode: LaunchableMode) => Promise<void> | void;
   onEnterIce: (isHybrid: boolean, lang: AppLang) => void;
   onEnterEv: (lang: AppLang) => void;
   onEnterTrack: (lang: AppLang) => void;
@@ -383,31 +384,34 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const durationMs = reduceMotion ? 120 : mode === 'steam' || mode === 'jet' ? 1150 : 1050;
+    const prepPromise = Promise.resolve(hooks.onPrepareMode?.(mode));
 
     launchTransitionTimer = setTimeout(() => {
       launchTransitionTimer = null;
-      enterPowertrainMode(mode);
-      resetLauncherTransition();
-      const activeShell =
-        mode === 'jet'
-          ? shellJet
-          : mode === 'steam'
-            ? shellSteam
-            : mode === 'track'
-              ? shellTrack
-              : mode === 'electric'
-                ? shellEv
-                : shellIce;
-      if (activeShell) {
-        if (shellEnterTimer) clearTimeout(shellEnterTimer);
-        activeShell.classList.remove('is-entering');
-        void activeShell.offsetWidth;
-        activeShell.classList.add('is-entering');
-        shellEnterTimer = setTimeout(() => {
+      void prepPromise.then(() => {
+        enterPowertrainMode(mode);
+        resetLauncherTransition();
+        const activeShell =
+          mode === 'jet'
+            ? shellJet
+            : mode === 'steam'
+              ? shellSteam
+              : mode === 'track'
+                ? shellTrack
+                : mode === 'electric'
+                  ? shellEv
+                  : shellIce;
+        if (activeShell) {
+          if (shellEnterTimer) clearTimeout(shellEnterTimer);
           activeShell.classList.remove('is-entering');
-          shellEnterTimer = null;
-        }, 460);
-      }
+          void activeShell.offsetWidth;
+          activeShell.classList.add('is-entering');
+          shellEnterTimer = setTimeout(() => {
+            activeShell.classList.remove('is-entering');
+            shellEnterTimer = null;
+          }, 460);
+        }
+      });
     }, durationMs);
   }
 
@@ -439,6 +443,17 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     }
     if (screenLauncher) screenLauncher.hidden = false;
   }
+
+  const bindCardPrewarm = (btn: HTMLElement | null, mode: LaunchableMode) => {
+    if (!btn) return;
+    const prewarm = () => void hooks.onPrepareMode?.(mode);
+    btn.addEventListener('pointerenter', prewarm, { once: true });
+    btn.addEventListener('focus', prewarm, { once: true });
+  };
+  bindCardPrewarm(btnIce, 'ice');
+  bindCardPrewarm(btnHybrid, 'hybrid');
+  bindCardPrewarm(btnElectric, 'electric');
+  bindCardPrewarm(btnTrack, 'track');
 
   btnIce?.addEventListener('click', () => {
     appState.setFineTunerEnabled(false);

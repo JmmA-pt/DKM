@@ -28,6 +28,7 @@ import {
   FOUR_STROKE_VALVE_TYPES,
 } from '../physics/icePhysics';
 import {
+  formatFormulaVerifyLine,
   formatPowerStr,
   formatTorqueStr,
   powerUnitLabel,
@@ -193,6 +194,7 @@ export function createIceController(
   const dynoCanvas = byId<HTMLCanvasElement>('dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('dyno-live-readout');
+  const dynoFormulaVerify = byId<HTMLElement>('dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('btn-unit-toggle');
   const dashboardMain = byId<HTMLElement>('dashboard-main');
   const widgetDyno = byId<HTMLElement>('widget-dyno');
@@ -565,7 +567,8 @@ export function createIceController(
     syncGearboxTelemetry(now);
 
     if (liveRpmValue) {
-      liveRpmValue.textContent = `${Math.round(engineSim.currentRpm)} RPM`;
+      const rpmTxt = `${Math.round(engineSim.currentRpm)} RPM`;
+      if (liveRpmValue.textContent !== rpmTxt) liveRpmValue.textContent = rpmTxt;
     }
     updateRpmRedlineVisual(
       telemetryRpmPill,
@@ -576,29 +579,36 @@ export function createIceController(
       engineSim.maxRpm
     );
 
-    if (dynoLiveReadout) {
+    const dynoVisible = currentPageIdx === 2 || currentPageIdx === 3;
+    if (dynoVisible && (dynoLiveReadout || dynoFormulaVerify)) {
       const lt = ICE_I18N[currentLang];
+      let nextReadout = '';
+      let nextTitle = '';
+      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const hs = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, true);
-          dynoLiveReadout.textContent = `${lt.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(hs.powerKw)} · ${fmtT(hs.torqueNm)}`;
+          nextReadout = `${lt.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(hs.powerKw)} · ${fmtT(hs.torqueNm)}`;
+          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
         } else {
-          dynoLiveReadout.textContent = lt.engineOff;
+          nextReadout = lt.engineOff;
           const dClue = getRotatingClue(5);
-          dynoLiveReadout.title = dClue ? `“${currentLang === 'en' ? dClue.clueEn : dClue.cluePt}”` : '';
+          nextTitle = dClue ? `“${currentLang === 'en' ? dClue.clueEn : dClue.cluePt}”` : '';
         }
       } else {
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, true);
-        dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+        nextReadout = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
       }
+      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
+      if (dynoLiveReadout && dynoLiveReadout.title !== nextTitle) dynoLiveReadout.title = nextTitle;
+      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
     }
 
-    if (engineSim.currentRpm > 5 || engineSim.on) {
-      if (
-        !appState.isPerfEnabled() ||
-        Math.abs(engineSim.currentRpm - (motor3D?._lastDynoRpm ?? -999)) > 5
-      ) {
+    if (dynoVisible && (engineSim.currentRpm > 5 || engineSim.on)) {
+      const rpmThresh = appState.isPerfEnabled() ? 5 : 2;
+      if (Math.abs(engineSim.currentRpm - (motor3D?._lastDynoRpm ?? -999)) > rpmThresh) {
         if (motor3D) motor3D._lastDynoRpm = engineSim.currentRpm;
         redrawDyno();
       }
@@ -612,7 +622,8 @@ export function createIceController(
   function syncCylinderPhaseHud() {
     if (!cylPhaseHud || !cylPhasePills || !motor3D) return;
     const showHud = viewMode === 'engine' || viewMode === 'all';
-    cylPhaseHud.style.display = showHud ? 'flex' : 'none';
+    const nextDisp = showHud ? 'flex' : 'none';
+    if (cylPhaseHud.style.display !== nextDisp) cylPhaseHud.style.display = nextDisp;
     if (!showHud) return;
 
     const states = motor3D.getUnitPhaseStates();
@@ -706,18 +717,24 @@ export function createIceController(
     if (dynoLegendIce?.parentElement) {
       dynoLegendIce.parentElement.style.display = hybridEnabled ? 'inline-flex' : 'none';
     }
-    if (dynoLiveReadout) {
+    if (dynoLiveReadout || dynoFormulaVerify) {
+      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const s = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, true);
-          dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+          if (dynoLiveReadout) dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, s.torqueNm, s.powerKw, currentLang);
         } else {
-          dynoLiveReadout.textContent = t.engineOff;
+          if (dynoLiveReadout) dynoLiveReadout.textContent = t.engineOff;
         }
       } else {
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, true);
-        dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+        if (dynoLiveReadout) dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
+        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
+      }
+      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) {
+        dynoFormulaVerify.textContent = verifyLine;
       }
     }
     redrawDyno();

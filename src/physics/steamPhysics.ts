@@ -12,7 +12,7 @@ import type {
   SteamSuperheatLevel,
   SteamValveGearType,
 } from '../types/powertrain';
-import { smoothstep } from './units';
+import { calcPowerKw, calcTorqueNm, smoothstep } from './units';
 
 export interface SteamEngineTypeSpec {
   id: SteamEngineTypeId;
@@ -367,7 +367,7 @@ export function computeSteamDyno(rawCfg: SteamConfig): SteamDynoResult {
         (peakEffRpm / 60) *
         0.58 *
         valveMeta.flow;
-      const ratedTorqueNm = (baseSteamPowerKw * 9549.3) / Math.max(100, peakEffRpm);
+      const ratedTorqueNm = calcTorqueNm(baseSteamPowerKw, Math.max(100, peakEffRpm));
       const speedNorm = rpm / Math.max(1, maxRpm);
       const stallFactor = 1.65 - 1.12 * speedNorm;
       const envelope = Math.max(0.08, stallFactor) * (1 - 0.14 * Math.pow(Math.max(0, speedNorm - 0.72) / 0.28, 2));
@@ -386,7 +386,7 @@ export function computeSteamDyno(rawCfg: SteamConfig): SteamDynoResult {
       );
     }
 
-    const powerKw = (torqueNm * rpm) / 9549.3;
+    const powerKw = calcPowerKw(torqueNm, rpm);
     const roundedT = Math.round(torqueNm * 10) / 10;
     const roundedP = Math.round(powerKw * 10) / 10;
 

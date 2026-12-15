@@ -1,6 +1,6 @@
 import type { EvTranslations } from '../i18n/ev';
 import type { DynoPoint, EvConfig, RotorMassStats } from '../types/powertrain';
-import { smoothstep } from './units';
+import { calcPowerKw, calcTorqueNm, smoothstep } from './units';
 
 export const TOPOLOGY_UNIT_COUNTS: Record<string, number> = {
   Single: 1,
@@ -225,7 +225,7 @@ export function computeEvDyno(params: EvConfig): EvDynoComputation {
 
   const baseSpeedRpm = Math.max(
     80.0,
-    Math.min(maxRpm * 0.88, (elecPowerCeilingKw * 9549.2966) / Math.max(40, shaftPeakTorque))
+    Math.min(maxRpm * 0.88, calcTorqueNm(elecPowerCeilingKw, Math.max(40, shaftPeakTorque)))
   );
   const vHeadroom =
     (busVolts / 800.0) * fw * (params.gearbox_type === 'Caixa EV 2V' ? 1.14 : 1.0);
@@ -233,7 +233,6 @@ export function computeEvDyno(params: EvConfig): EvDynoComputation {
   for (let i = 0; i <= steps; i++) {
     const rpm = maxRpm * (i / steps);
     const u = rpm / maxRpm;
-    const omega = (rpm * Math.PI * 2.0) / 60.0;
 
     let tqFactor = 1.0;
     if (mType.lowSlip < 0.99 && rpm < 950) {
@@ -249,13 +248,13 @@ export function computeEvDyno(params: EvConfig): EvDynoComputation {
           Math.pow(Math.max(0, (rpm - 22000.0) / 35000.0), 1.6) *
             (0.45 / Math.max(0.6, vHeadroom)));
       const pwrAtRpmKw = elecPowerCeilingKw * Math.max(0.28, 1.0 - pwrDrop) * hiRpmIron;
-      const fwTorqueNm = (pwrAtRpmKw * 9549.2966) / Math.max(1, rpm);
+      const fwTorqueNm = calcTorqueNm(pwrAtRpmKw, Math.max(1, rpm));
       torqueNm = Math.min(torqueNm, fwTorqueNm);
     }
     const dragDrop = Math.max(0.35, 1.0 - Math.max(0, u - 0.85) * 0.25);
     torqueNm = Math.max(5.0, torqueNm * dragDrop);
 
-    const powerKw = (torqueNm * omega) / 1000.0;
+    const powerKw = calcPowerKw(torqueNm, rpm);
     points.push({ rpm, torqueNm, powerKw });
     if (powerKw >= bestP.val) bestP = { val: powerKw, rpm };
     if (torqueNm >= bestT.val) bestT = { val: torqueNm, rpm };

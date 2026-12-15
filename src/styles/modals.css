@@ -20,8 +20,8 @@
     inset: 0;
     z-index: 60;
     background: radial-gradient(circle at 50% 35%, rgba(18, 28, 46, 0.72) 0%, rgba(2, 4, 8, 0.86) 100%);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -337,8 +337,8 @@
     inset: 0;
     z-index: 65;
     background: rgba(0, 0, 0, 0.76);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -785,8 +785,8 @@
     padding: 10px 14px;
     border-radius: 12px;
     background: rgba(10, 13, 20, 0.88);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
     border: 1px solid rgba(245, 158, 11, 0.48);
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78);
     display: flex;
@@ -887,8 +887,8 @@
     width: 100%;
     max-height: min(340px, calc(100vh - 280px));
     background: linear-gradient(180deg, rgba(13, 17, 25, 0.92) 0%, rgba(8, 10, 16, 0.95) 100%);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid rgba(245, 158, 11, 0.36);
     border-top: 3px solid #f59e0b;
     border-radius: 12px;
@@ -1252,8 +1252,8 @@ body:not(.fine-tuner-page-open) #ev-btn-3d-exploded {
     padding: 7px 10px;
     border-radius: 8px;
     background: rgba(8, 12, 20, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     border: 1px solid rgba(56, 189, 248, 0.45);
     border-left: 3px solid #f59e0b;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.78);
@@ -1397,8 +1397,8 @@ body:not(.fine-tuner-page-open) #ev-btn-3d-exploded {
     inset: 0;
     z-index: 84;
     background: rgba(4, 7, 13, 0.76);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
     justify-content: center;

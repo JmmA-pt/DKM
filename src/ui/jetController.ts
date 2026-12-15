@@ -11,7 +11,7 @@ import {
   JET_ENGINE_TYPE_ORDER,
   JET_ENGINE_TYPE_SPECS,
 } from '../physics/jetPhysics';
-import { formatPowerStr, sampleDynoAtRpm } from '../physics/units';
+import { formatFormulaVerifyLine, formatPowerStr, sampleDynoAtRpm } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
   ActiveModeController,
@@ -189,6 +189,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
   const stationCanvas = byId<HTMLCanvasElement>('jet-station-canvas');
   const dynoPeakBadge = byId<HTMLElement>('jet-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('jet-dyno-live-readout');
+  const dynoFormulaVerify = byId<HTMLElement>('jet-dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('jet-btn-unit-toggle');
 
   const statDryThrust = byId<HTMLElement>('jet-stat-dry');
@@ -398,21 +399,28 @@ export function createJetController(onShowLauncher: () => void): JetController {
       ? sampleDynoAtRpm(sim.dynoPoints, sim.currentRpm, true)
       : { powerKw: 0, torqueNm: 0 };
 
-    if (liveRpmVal) liveRpmVal.textContent = `${Math.round(sim.currentRpm)} RPM`;
-    if (liveEgtVal) liveEgtVal.textContent = `${Math.round(sim.liveEgtC)} °C`;
-    if (liveThrustVal) liveThrustVal.textContent = formatThrust(sim.liveThrustKn);
-    if (liveOprVal) liveOprVal.textContent = `${currentCfg.opr.toFixed(1)}:1`;
-    if (liveTsfcVal) liveTsfcVal.textContent = `${lastDyno.tsfcGkns.toFixed(1)} g/kN·s`;
+    const setIfChanged = (el: HTMLElement | null, val: string) => {
+      if (el && el.textContent !== val) el.textContent = val;
+    };
+    setIfChanged(liveRpmVal, `${Math.round(sim.currentRpm)} RPM`);
+    setIfChanged(liveEgtVal, `${Math.round(sim.liveEgtC)} °C`);
+    setIfChanged(liveThrustVal, formatThrust(sim.liveThrustKn));
+    setIfChanged(liveOprVal, `${currentCfg.opr.toFixed(1)}:1`);
+    setIfChanged(liveTsfcVal, `${lastDyno.tsfcGkns.toFixed(1)} g/kN·s`);
 
-    if (dynoLiveReadout) {
+    if (dynoLiveReadout || dynoFormulaVerify) {
+      let nextReadout = t.jetOffReadout;
+      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (sim.hoverRpm !== null) {
         const hs = sampleDynoAtRpm(sim.dynoPoints, sim.hoverRpm, true);
-        dynoLiveReadout.textContent = `${Math.round(sim.hoverRpm)} RPM · ${formatPowerStr(hs.powerKw, sim.unitMode)}`;
+        nextReadout = `${Math.round(sim.hoverRpm)} RPM · ${formatPowerStr(hs.powerKw, sim.unitMode)}`;
+        verifyLine = formatFormulaVerifyLine(sim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
       } else if (sim.on) {
-        dynoLiveReadout.textContent = `${Math.round(sim.currentRpm)} RPM · ${formatPowerStr(sample.powerKw, sim.unitMode)}`;
-      } else {
-        dynoLiveReadout.textContent = t.jetOffReadout;
+        nextReadout = `${Math.round(sim.currentRpm)} RPM · ${formatPowerStr(sample.powerKw, sim.unitMode)}`;
+        verifyLine = formatFormulaVerifyLine(sim.currentRpm, sample.torqueNm, sample.powerKw, currentLang);
       }
+      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
+      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
     }
   }
 
@@ -838,7 +846,11 @@ export function createJetController(onShowLauncher: () => void): JetController {
       viewer?.rebuildEnv();
     },
     refreshPerfMode() {
-      if (viewer) viewer._needsRender = true;
+      if (viewer) {
+        viewer.resize();
+        viewer._needsRender = true;
+      }
+      redrawCharts();
     },
     getSnapshot(): EngineSnapshot {
       const t = JET_I18N[currentLang] || JET_I18N.pt;

@@ -114,7 +114,8 @@ describe('icePhysics', () => {
 
     for (const pt of na.points) {
       if (pt.rpm > 0) {
-        expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9549.2966, 2);
+        expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9550, 2);
+        expect(pt.torqueNm).toBeCloseTo((9550 * pt.powerKw) / pt.rpm, 2);
       }
     }
 

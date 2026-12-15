@@ -38,6 +38,14 @@ describe('jetPhysics', () => {
       expect(res.dynoPoints.length).toBeGreaterThan(10);
       expect(res.peakPowerKw).toBeGreaterThan(0);
       expect(res.peakTorqueNm).toBeGreaterThan(0);
+      for (const pt of res.dynoPoints) {
+        if (pt.rpm > 80) {
+          const quantTolT = (9550 * 0.55) / pt.rpm + 0.6;
+          const quantTolP = (pt.rpm * 0.55) / 9550 + 0.6;
+          expect(Math.abs(pt.torqueNm - (9550 * pt.powerKw) / pt.rpm)).toBeLessThanOrEqual(quantTolT);
+          expect(Math.abs(pt.powerKw - (pt.torqueNm * pt.rpm) / 9550)).toBeLessThanOrEqual(quantTolP);
+        }
+      }
       expect(res.dryThrustKn).toBeGreaterThan(0);
       expect(res.wetThrustKn).toBeGreaterThanOrEqual(res.dryThrustKn);
       expect(res.tsfcGkns).toBeGreaterThan(0);

@@ -74,7 +74,8 @@ describe('evPhysics', () => {
 
     for (const pt of single.points) {
       if (pt.rpm > 0) {
-        expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9549.2966, 1);
+        expect(pt.powerKw).toBeCloseTo((pt.torqueNm * pt.rpm) / 9550, 1);
+        expect(pt.torqueNm).toBeCloseTo((9550 * pt.powerKw) / pt.rpm, 1);
       }
     }
   });

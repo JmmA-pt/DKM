@@ -47,7 +47,7 @@ export function drawDynoChart(
   if (!rect.width || !rect.height) return;
 
   const perfOn = appState.isPerfEnabled();
-  const dpr = Math.min(window.devicePixelRatio || 1, perfOn ? 1 : 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, perfOn ? 1 : 1.5);
   const w = Math.max(1, Math.round(rect.width * dpr));
   const h = Math.max(1, Math.round(rect.height * dpr));
   if (canvas.width !== w || canvas.height !== h) {
