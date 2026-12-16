@@ -1,3 +1,4 @@
+import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
   EvConfig,
@@ -12,8 +13,24 @@ import type {
 
 interface AudioNodesGraph {
   masterGain: GainNode;
+  whiteNoiseBuf: AudioBuffer;
+  pinkNoiseBuf: AudioBuffer;
+  brownNoiseBuf: AudioBuffer;
+
+  combustionWave: PeriodicWave;
+  wankelWave: PeriodicWave;
+  propSlapWave: PeriodicWave;
+  fanBuzzWave: PeriodicWave;
+
+  // ICE Combustion + Exhaust Pipe Comb Resonator + Induction
   exhLow: BiquadFilterNode;
   exhPeak: BiquadFilterNode;
+  exhMid: BiquadFilterNode;
+  exhPipeDelay: DelayNode;
+  exhPipeFb: GainNode;
+  exhPipeDamp: BiquadFilterNode;
+  exhPipeWet: GainNode;
+  iceShaper: WaveShaperNode;
   iceBusGain: GainNode;
   oscMain: OscillatorNode;
   oscMainG: GainNode;
@@ -21,22 +38,46 @@ interface AudioNodesGraph {
   oscSubG: GainNode;
   oscHarm: OscillatorNode;
   oscHarmG: GainNode;
+  oscHarm2: OscillatorNode;
+  oscHarm2G: GainNode;
   lfoOsc: OscillatorNode;
   lfoDepth: GainNode;
+  lfoFilterDepth: GainNode;
+  gritOsc: OscillatorNode;
+  gritDepth: GainNode;
+  intakeFilter: BiquadFilterNode;
+  intakeGain: GainNode;
   knockFilter: BiquadFilterNode;
   knockGain: GainNode;
+
+  // Shared Aero / Jet / BOV / Whine / Turbulence layers
   bovFilter: BiquadFilterNode;
   bovGain: GainNode;
+  jetSubFilter: BiquadFilterNode;
+  jetSubGain: GainNode;
+  jetRoarFilter: BiquadFilterNode;
+  jetRoarShaper: WaveShaperNode;
+  jetRoarGain: GainNode;
+  turbLfo: OscillatorNode;
+  turbLfoRoarDepth: GainNode;
+  turbLfoFreqDepth: GainNode;
+  fanBuzzOsc: OscillatorNode;
+  fanBuzzFilter: BiquadFilterNode;
+  fanBuzzGain: GainNode;
   turboOsc: OscillatorNode;
   turboGain: GainNode;
   scOsc: OscillatorNode;
   scGain: GainNode;
+
+  // EV / Hybrid Stator + Helical Gear Mesh + Inverter Carrier
   evFilter: BiquadFilterNode;
   evGain: GainNode;
   evOsc1: OscillatorNode;
   evOsc1G: GainNode;
   evOsc2: OscillatorNode;
   evOsc2G: GainNode;
+  evOsc3: OscillatorNode;
+  evOsc3G: GainNode;
 }
 
 class EngineAudioSynthesizer {
@@ -49,6 +90,9 @@ class EngineAudioSynthesizer {
   private lastCrackleAt = 0;
   private lastSteamChuffAt = 0;
   private steamChuffIdx = 0;
+  private prevIceOn = false;
+  private prevJetOn = false;
+  private prevJetAb = false;
 
   private getAudioCtor(): typeof AudioContext | null {
     const win = window as unknown as {
@@ -58,12 +102,105 @@ class EngineAudioSynthesizer {
     return win.AudioContext || win.webkitAudioContext || null;
   }
 
-  private createNoiseBuffer(ac: AudioContext): AudioBuffer {
-    const len = Math.floor(ac.sampleRate * 1.5);
+  private createWhiteNoiseBuffer(ac: AudioContext, durSec = 2.5): AudioBuffer {
+    const len = Math.floor(ac.sampleRate * durSec);
     const buf = ac.createBuffer(1, len, ac.sampleRate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < len; i++) ch[i] = Math.random() * 2.0 - 1.0;
     return buf;
+  }
+
+  private createPinkNoiseBuffer(ac: AudioContext, durSec = 2.5): AudioBuffer {
+    const len = Math.floor(ac.sampleRate * durSec);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = buf.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2.0 - 1.0;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11));
+      b6 = white * 0.115926;
+    }
+    return buf;
+  }
+
+  private createBrownNoiseBuffer(ac: AudioContext, durSec = 2.5): AudioBuffer {
+    const len = Math.floor(ac.sampleRate * durSec);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = buf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2.0 - 1.0;
+      lastOut = (lastOut + 0.032 * white) / 1.032;
+      ch[i] = Math.max(-1, Math.min(1, lastOut * 3.4));
+    }
+    return buf;
+  }
+
+  private makeWaveShaperCurve(amount: number, asym = 0.18): Float32Array<ArrayBuffer> {
+    const n = 512;
+    const curve = new Float32Array(new ArrayBuffer(n * 4));
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / (n - 1) - 1;
+      const shifted = x + asym * x * x;
+      curve[i] = Math.tanh(shifted * amount) / Math.tanh(amount);
+    }
+    return curve;
+  }
+
+  private buildCustomWaves(ac: AudioContext) {
+    // 1. Asymmetric cylinder blowdown pulse (heavy 1..6 harmonics, rounded top-end -> zero synth buzz)
+    const n = 32;
+    const cReal = new Float32Array(n);
+    const cImag = new Float32Array(n);
+    for (let k = 1; k < n; k++) {
+      const roll = Math.exp(-k * 0.16) / Math.pow(k, 1.12);
+      cImag[k] = roll * (k % 2 === 0 ? 0.92 : 1.0);
+      cReal[k] = roll * 0.28 * Math.sin(k * 0.7);
+    }
+    const combustionWave = ac.createPeriodicWave(cReal, cImag, { disableNormalization: false });
+
+    // 2. Rotary Wankel bridge-port brap wave (rich odd + 2nd/4th harmonic bite)
+    const wReal = new Float32Array(n);
+    const wImag = new Float32Array(n);
+    for (let k = 1; k < n; k++) {
+      const boost = k === 2 || k === 4 || k === 6 ? 1.35 : 0.85;
+      wImag[k] = (boost * Math.exp(-k * 0.11)) / Math.pow(k, 0.92);
+      wReal[k] = 0.22 * wImag[k];
+    }
+    const wankelWave = ac.createPeriodicWave(wReal, wImag, { disableNormalization: false });
+
+    // 3. Sharp narrow propeller blade-slap pulse (for Turboprop & Propfan)
+    const pReal = new Float32Array(n);
+    const pImag = new Float32Array(n);
+    for (let k = 1; k < n; k++) {
+      const d = k * 0.22;
+      pReal[k] = Math.cos(d) * Math.exp(-k * 0.09);
+      pImag[k] = Math.sin(d) * Math.exp(-k * 0.09) * 0.75;
+    }
+    const propSlapWave = ac.createPeriodicWave(pReal, pImag, { disableNormalization: false });
+
+    // 4. Jet fan supersonic tip-shock "buzzsaw" wave (dense mid harmonics)
+    const fReal = new Float32Array(n);
+    const fImag = new Float32Array(n);
+    for (let k = 1; k < n; k++) {
+      const band = k >= 2 && k <= 12 ? 1.15 : 0.45;
+      fImag[k] = (band * Math.exp(-k * 0.08)) / Math.sqrt(k);
+    }
+    const fanBuzzWave = ac.createPeriodicWave(fReal, fImag, { disableNormalization: false });
+
+    return { combustionWave, wankelWave, propSlapWave, fanBuzzWave };
   }
 
   private ensureInit(): AudioNodesGraph | null {
@@ -79,56 +216,120 @@ class EngineAudioSynthesizer {
     if (!this.nodes && this.ctx) {
       try {
         const ctx = this.ctx;
+
+        const masterLimiter = ctx.createWaveShaper();
+        masterLimiter.curve = this.makeWaveShaperCurve(1.42, 0.0);
+        masterLimiter.oversample = '2x';
+
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -14;
-        comp.knee.value = 18;
-        comp.ratio.value = 6;
+        comp.threshold.value = -13;
+        comp.knee.value = 16;
+        comp.ratio.value = 5;
         comp.attack.value = 0.004;
         comp.release.value = 0.14;
+        masterLimiter.connect(comp);
         comp.connect(ctx.destination);
 
         const masterGain = ctx.createGain();
         masterGain.gain.value = 0.0001;
-        masterGain.connect(comp);
+        masterGain.connect(masterLimiter);
+
+        const whiteNoiseBuf = this.createWhiteNoiseBuffer(ctx);
+        const pinkNoiseBuf = this.createPinkNoiseBuffer(ctx);
+        const brownNoiseBuf = this.createBrownNoiseBuffer(ctx);
+        const waves = this.buildCustomWaves(ctx);
+
+        const whiteSrc = ctx.createBufferSource();
+        whiteSrc.buffer = whiteNoiseBuf;
+        whiteSrc.loop = true;
+
+        const pinkSrc = ctx.createBufferSource();
+        pinkSrc.buffer = pinkNoiseBuf;
+        pinkSrc.loop = true;
+
+        const brownSrc = ctx.createBufferSource();
+        brownSrc.buffer = brownNoiseBuf;
+        brownSrc.loop = true;
+
+        // --- ICE Exhaust + Metallic Pipe Comb Resonator Chain ---
+        const iceShaper = ctx.createWaveShaper();
+        iceShaper.curve = this.makeWaveShaperCurve(2.25, 0.24);
+        iceShaper.oversample = '2x';
 
         const exhLow = ctx.createBiquadFilter();
         exhLow.type = 'lowpass';
         exhLow.frequency.value = 420;
-        exhLow.Q.value = 1.4;
+        exhLow.Q.value = 1.35;
 
         const exhPeak = ctx.createBiquadFilter();
         exhPeak.type = 'peaking';
-        exhPeak.frequency.value = 150;
-        exhPeak.Q.value = 1.1;
-        exhPeak.gain.value = 4.5;
+        exhPeak.frequency.value = 135;
+        exhPeak.Q.value = 1.25;
+        exhPeak.gain.value = 5.5;
+
+        const exhMid = ctx.createBiquadFilter();
+        exhMid.type = 'peaking';
+        exhMid.frequency.value = 380;
+        exhMid.Q.value = 1.65;
+        exhMid.gain.value = 2.5;
+
+        // Physical short exhaust-tube comb delay resonator
+        const exhPipeDelay = ctx.createDelay(0.05);
+        exhPipeDelay.delayTime.value = 0.0072;
+        const exhPipeDamp = ctx.createBiquadFilter();
+        exhPipeDamp.type = 'lowpass';
+        exhPipeDamp.frequency.value = 1600;
+        const exhPipeFb = ctx.createGain();
+        exhPipeFb.gain.value = 0.34;
+        const exhPipeWet = ctx.createGain();
+        exhPipeWet.gain.value = 0.42;
 
         const iceBusGain = ctx.createGain();
         iceBusGain.gain.value = 0.0001;
+        iceShaper.connect(exhLow);
         exhLow.connect(exhPeak);
-        exhPeak.connect(iceBusGain);
+        exhPeak.connect(exhMid);
+        // Dry path
+        exhMid.connect(iceBusGain);
+        // Resonant exhaust pipe feedback path
+        exhMid.connect(exhPipeDelay);
+        exhPipeDelay.connect(exhPipeDamp);
+        exhPipeDamp.connect(exhPipeFb);
+        exhPipeFb.connect(exhPipeDelay);
+        exhPipeDamp.connect(exhPipeWet);
+        exhPipeWet.connect(iceBusGain);
+
         iceBusGain.connect(masterGain);
 
         const oscMain = ctx.createOscillator();
-        oscMain.type = 'sawtooth';
+        oscMain.setPeriodicWave(waves.combustionWave);
         const oscMainG = ctx.createGain();
-        oscMainG.gain.value = 0.42;
+        oscMainG.gain.value = 0.44;
         oscMain.connect(oscMainG);
-        oscMainG.connect(exhLow);
+        oscMainG.connect(iceShaper);
 
         const oscSub = ctx.createOscillator();
         oscSub.type = 'triangle';
         const oscSubG = ctx.createGain();
-        oscSubG.gain.value = 0.36;
+        oscSubG.gain.value = 0.38;
         oscSub.connect(oscSubG);
-        oscSubG.connect(exhLow);
+        oscSubG.connect(iceShaper);
 
         const oscHarm = ctx.createOscillator();
-        oscHarm.type = 'sawtooth';
+        oscHarm.setPeriodicWave(waves.combustionWave);
         const oscHarmG = ctx.createGain();
         oscHarmG.gain.value = 0.18;
         oscHarm.connect(oscHarmG);
-        oscHarmG.connect(exhLow);
+        oscHarmG.connect(iceShaper);
 
+        const oscHarm2 = ctx.createOscillator();
+        oscHarm2.type = 'triangle';
+        const oscHarm2G = ctx.createGain();
+        oscHarm2G.gain.value = 0.08;
+        oscHarm2.connect(oscHarm2G);
+        oscHarm2G.connect(iceShaper);
+
+        // Cam-lope & cycle pulse modulator
         const lfoOsc = ctx.createOscillator();
         lfoOsc.type = 'sine';
         lfoOsc.frequency.value = 11.0;
@@ -137,10 +338,30 @@ class EngineAudioSynthesizer {
         lfoOsc.connect(lfoDepth);
         lfoDepth.connect(oscMainG.gain);
 
-        const noiseBuf = this.createNoiseBuffer(ctx);
-        const noiseSrc = ctx.createBufferSource();
-        noiseSrc.buffer = noiseBuf;
-        noiseSrc.loop = true;
+        const lfoFilterDepth = ctx.createGain();
+        lfoFilterDepth.gain.value = 0.0;
+        lfoOsc.connect(lfoFilterDepth);
+        lfoFilterDepth.connect(exhLow.frequency);
+
+        // Cycle-to-cycle combustion FM micro-jitter (removes robotic pitch steadiness)
+        const gritOsc = ctx.createOscillator();
+        gritOsc.type = 'triangle';
+        gritOsc.frequency.value = 37.5;
+        const gritDepth = ctx.createGain();
+        gritDepth.gain.value = 0.0;
+        gritOsc.connect(gritDepth);
+        gritDepth.connect(oscMain.frequency);
+        gritDepth.connect(oscSub.frequency);
+
+        const intakeFilter = ctx.createBiquadFilter();
+        intakeFilter.type = 'bandpass';
+        intakeFilter.frequency.value = 540;
+        intakeFilter.Q.value = 1.25;
+        const intakeGain = ctx.createGain();
+        intakeGain.gain.value = 0.0001;
+        pinkSrc.connect(intakeFilter);
+        intakeFilter.connect(intakeGain);
+        intakeGain.connect(masterGain);
 
         const knockFilter = ctx.createBiquadFilter();
         knockFilter.type = 'bandpass';
@@ -148,19 +369,70 @@ class EngineAudioSynthesizer {
         knockFilter.Q.value = 2.8;
         const knockGain = ctx.createGain();
         knockGain.gain.value = 0.0001;
-        noiseSrc.connect(knockFilter);
+        whiteSrc.connect(knockFilter);
         knockFilter.connect(knockGain);
         knockGain.connect(iceBusGain);
 
+        // --- Aero / BOV / Jet Sub + Shear Roar + Fan Buzzsaw + Turbulence ---
         const bovFilter = ctx.createBiquadFilter();
         bovFilter.type = 'bandpass';
         bovFilter.frequency.value = 1900;
-        bovFilter.Q.value = 3.2;
+        bovFilter.Q.value = 2.6;
         const bovGain = ctx.createGain();
         bovGain.gain.value = 0.0001;
-        noiseSrc.connect(bovFilter);
+        whiteSrc.connect(bovFilter);
         bovFilter.connect(bovGain);
         bovGain.connect(masterGain);
+
+        const jetSubFilter = ctx.createBiquadFilter();
+        jetSubFilter.type = 'lowpass';
+        jetSubFilter.frequency.value = 165;
+        jetSubFilter.Q.value = 1.1;
+        const jetSubGain = ctx.createGain();
+        jetSubGain.gain.value = 0.0001;
+        brownSrc.connect(jetSubFilter);
+        jetSubFilter.connect(jetSubGain);
+        jetSubGain.connect(masterGain);
+
+        const jetRoarFilter = ctx.createBiquadFilter();
+        jetRoarFilter.type = 'bandpass';
+        jetRoarFilter.frequency.value = 520;
+        jetRoarFilter.Q.value = 0.72;
+        const jetRoarShaper = ctx.createWaveShaper();
+        jetRoarShaper.curve = this.makeWaveShaperCurve(1.1, 0.0);
+        const jetRoarGain = ctx.createGain();
+        jetRoarGain.gain.value = 0.0001;
+        pinkSrc.connect(jetRoarFilter);
+        jetRoarFilter.connect(jetRoarShaper);
+        jetRoarShaper.connect(jetRoarGain);
+        jetRoarGain.connect(masterGain);
+
+        // Organic aerodynamic turbulence LFO for churning exhaust & afterburner roar
+        const turbLfo = ctx.createOscillator();
+        turbLfo.type = 'sine';
+        turbLfo.frequency.value = 6.8;
+        const turbLfoRoarDepth = ctx.createGain();
+        turbLfoRoarDepth.gain.value = 0.0;
+        turbLfo.connect(turbLfoRoarDepth);
+        turbLfoRoarDepth.connect(jetRoarGain.gain);
+        const turbLfoFreqDepth = ctx.createGain();
+        turbLfoFreqDepth.gain.value = 0.0;
+        turbLfo.connect(turbLfoFreqDepth);
+        turbLfoFreqDepth.connect(jetRoarFilter.frequency);
+
+        // Jet fan tip-shock buzzsaw oscillator
+        const fanBuzzOsc = ctx.createOscillator();
+        fanBuzzOsc.setPeriodicWave(waves.fanBuzzWave);
+        fanBuzzOsc.frequency.value = 210;
+        const fanBuzzFilter = ctx.createBiquadFilter();
+        fanBuzzFilter.type = 'bandpass';
+        fanBuzzFilter.frequency.value = 720;
+        fanBuzzFilter.Q.value = 1.1;
+        const fanBuzzGain = ctx.createGain();
+        fanBuzzGain.gain.value = 0.0001;
+        fanBuzzOsc.connect(fanBuzzFilter);
+        fanBuzzFilter.connect(fanBuzzGain);
+        fanBuzzGain.connect(masterGain);
 
         const turboOsc = ctx.createOscillator();
         turboOsc.type = 'sine';
@@ -178,6 +450,7 @@ class EngineAudioSynthesizer {
         scOsc.connect(scGain);
         scGain.connect(masterGain);
 
+        // --- EV / Hybrid Stator + Inverter Carrier ---
         const evFilter = ctx.createBiquadFilter();
         evFilter.type = 'bandpass';
         evFilter.frequency.value = 950;
@@ -201,21 +474,45 @@ class EngineAudioSynthesizer {
         evOsc2.connect(evOsc2G);
         evOsc2G.connect(evFilter);
 
+        const evOsc3 = ctx.createOscillator();
+        evOsc3.type = 'sine';
+        const evOsc3G = ctx.createGain();
+        evOsc3G.gain.value = 0.05;
+        evOsc3.connect(evOsc3G);
+        evOsc3G.connect(evGain);
+
         const now = ctx.currentTime;
         oscMain.start(now);
         oscSub.start(now);
         oscHarm.start(now);
+        oscHarm2.start(now);
         lfoOsc.start(now);
-        noiseSrc.start(now);
+        gritOsc.start(now);
+        turbLfo.start(now);
+        whiteSrc.start(now);
+        pinkSrc.start(now);
+        brownSrc.start(now);
+        fanBuzzOsc.start(now);
         turboOsc.start(now);
         scOsc.start(now);
         evOsc1.start(now);
         evOsc2.start(now);
+        evOsc3.start(now);
 
         this.nodes = {
           masterGain,
+          whiteNoiseBuf,
+          pinkNoiseBuf,
+          brownNoiseBuf,
+          ...waves,
           exhLow,
           exhPeak,
+          exhMid,
+          exhPipeDelay,
+          exhPipeFb,
+          exhPipeDamp,
+          exhPipeWet,
+          iceShaper,
           iceBusGain,
           oscMain,
           oscMainG,
@@ -223,12 +520,30 @@ class EngineAudioSynthesizer {
           oscSubG,
           oscHarm,
           oscHarmG,
+          oscHarm2,
+          oscHarm2G,
           lfoOsc,
           lfoDepth,
+          lfoFilterDepth,
+          gritOsc,
+          gritDepth,
+          intakeFilter,
+          intakeGain,
           knockFilter,
           knockGain,
           bovFilter,
           bovGain,
+          jetSubFilter,
+          jetSubGain,
+          jetRoarFilter,
+          jetRoarShaper,
+          jetRoarGain,
+          turbLfo,
+          turbLfoRoarDepth,
+          turbLfoFreqDepth,
+          fanBuzzOsc,
+          fanBuzzFilter,
+          fanBuzzGain,
           turboOsc,
           turboGain,
           scOsc,
@@ -239,6 +554,8 @@ class EngineAudioSynthesizer {
           evOsc1G,
           evOsc2,
           evOsc2G,
+          evOsc3,
+          evOsc3G,
         };
       } catch {
         this.nodes = null;
@@ -259,6 +576,103 @@ class EngineAudioSynthesizer {
   private compressPitch(rawHz: number, kneeHz: number, maxHz: number): number {
     if (rawHz <= kneeHz) return rawHz;
     return Math.min(maxHz, kneeHz + Math.pow(rawHz - kneeHz, 0.72) * 3.1);
+  }
+
+  private playStarterCrankCue(isDiesel: boolean, cyl: number): void {
+    if (!this.ctx || !this.nodes || this.muted || this.volume <= 0.01) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.28, this.volume * 0.26);
+
+    // 12V starter gear whine + 3 rhythmic compression strokes before catching
+    const crankOsc = ctx.createOscillator();
+    const crankG = ctx.createGain();
+    crankOsc.type = 'triangle';
+    crankOsc.frequency.setValueAtTime(isDiesel ? 290 : 340, now);
+    crankOsc.frequency.linearRampToValueAtTime(isDiesel ? 360 : 440, now + 0.34);
+    crankG.gain.setValueAtTime(0.0001, now);
+    crankG.gain.linearRampToValueAtTime(vol * 0.25, now + 0.03);
+    crankG.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+    crankOsc.connect(crankG);
+    crankG.connect(this.nodes.masterGain);
+    crankOsc.start(now);
+    crankOsc.stop(now + 0.38);
+
+    const strokes = Math.min(4, Math.max(2, Math.round(cyl / 2)));
+    for (let s = 0; s < strokes; s++) {
+      const t = now + s * 0.11;
+      const thud = ctx.createBufferSource();
+      thud.buffer = this.nodes.brownNoiseBuf;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(isDiesel ? 240 : 185, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol * 0.85, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+      thud.connect(filt);
+      filt.connect(g);
+      g.connect(this.nodes.masterGain);
+      thud.start(t);
+      thud.stop(t + 0.11);
+    }
+  }
+
+  private triggerCracklePops(count: number, volScale: number): void {
+    if (!this.ctx || !this.nodes) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (let i = 0; i < count; i++) {
+      const offset = i * (0.048 + Math.random() * 0.06);
+      const t = now + offset;
+      const dur = 0.08 + Math.random() * 0.05;
+      const peak = Math.min(0.44, (0.22 + Math.random() * 0.18) * volScale);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.nodes.pinkNoiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(360 + Math.random() * 420, t);
+      bp.frequency.exponentialRampToValueAtTime(95, t + dur);
+      bp.Q.value = 1.25;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.nodes.exhPipeDelay);
+      g.connect(this.nodes.masterGain);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    }
+  }
+
+  private triggerTurboFlutter(boostBar: number): void {
+    if (!this.ctx || !this.nodes) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    try {
+      const baseFreq = 2100 + Math.min(1200, boostBar * 240);
+      this.nodes.bovFilter.frequency.cancelScheduledValues(now);
+      this.nodes.bovFilter.Q.value = 3.8;
+      this.nodes.bovFilter.frequency.setValueAtTime(baseFreq, now);
+      this.nodes.bovFilter.frequency.exponentialRampToValueAtTime(780, now + 0.30);
+
+      this.nodes.bovGain.gain.cancelScheduledValues(now);
+      this.nodes.bovGain.gain.setValueAtTime(0.0001, now);
+      const pulses = [0.0, 0.072, 0.145, 0.215];
+      pulses.forEach((off, idx) => {
+        const amp = 0.28 * (1 - idx * 0.22);
+        this.nodes!.bovGain.gain.linearRampToValueAtTime(amp, now + off + 0.012);
+        this.nodes!.bovGain.gain.exponentialRampToValueAtTime(0.025, now + off + 0.062);
+      });
+      this.nodes.bovGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    } catch {
+      // Ignore AudioParam edge cases
+    }
   }
 
   public syncUI(): void {
@@ -297,11 +711,19 @@ class EngineAudioSynthesizer {
     if (!this.nodes || !this.ctx) return;
     this.ramp(this.nodes.masterGain.gain, 0.0001, 0.035);
     this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.035);
+    this.ramp(this.nodes.intakeGain.gain, 0.0001, 0.03);
     this.ramp(this.nodes.turboGain.gain, 0.0001, 0.035);
+    this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.035);
     this.ramp(this.nodes.scGain.gain, 0.0001, 0.035);
     this.ramp(this.nodes.evGain.gain, 0.0001, 0.035);
     this.ramp(this.nodes.bovGain.gain, 0.0001, 0.03);
+    this.ramp(this.nodes.jetSubGain.gain, 0.0001, 0.035);
+    this.ramp(this.nodes.jetRoarGain.gain, 0.0001, 0.035);
+    this.ramp(this.nodes.turbLfoRoarDepth.gain, 0.0, 0.03);
+    this.ramp(this.nodes.turbLfoFreqDepth.gain, 0.0, 0.03);
     this.ramp(this.nodes.knockGain.gain, 0.0001, 0.03);
+    this.prevIceOn = false;
+    this.prevJetOn = false;
   }
 
   public toggleMute(): boolean {
@@ -365,8 +787,20 @@ class EngineAudioSynthesizer {
     const scB = Math.max(0, Number(p.sc_bar) || 0);
     const exh = String(p.exhaust_type || 'OEM Catalisador');
     const exhD = Math.max(35, Number(p.exhaust_diameter) || 63);
+    const uNorm = Math.min(1.0, rpm / Math.min(18000, maxR));
 
-    const mGain = Math.min(0.45, this.volume * (0.28 + 0.16 * thr));
+    if (sim.on && !this.prevIceOn && rpm < 320) {
+      this.playStarterCrankCue(isDiesel, cyl);
+    }
+    this.prevIceOn = Boolean(sim.on);
+
+    // Silence jet-only aero buses cleanly
+    this.ramp(this.nodes.jetRoarGain.gain, 0.0001, 0.03);
+    this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.03);
+    this.ramp(this.nodes.turbLfoRoarDepth.gain, 0.0, 0.03);
+    this.ramp(this.nodes.turbLfoFreqDepth.gain, 0.0, 0.03);
+
+    const mGain = Math.min(0.50, this.volume * (0.31 + 0.19 * thr));
     this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
 
     const cycleMult = isWankel || is2T ? 1.0 : 0.5;
@@ -374,96 +808,155 @@ class EngineAudioSynthesizer {
     const f0 = this.compressPitch(rawFireHz, 480, 2400);
 
     let subRatio = 0.5;
-    let subAmt = 0.34;
+    let subAmt = 0.40;
     let harmRatio = 2.0;
-    let harmAmt = 0.18;
+    let harmAmt = 0.20;
+    let harm2Ratio = 3.0;
+    let harm2Amt = 0.09;
     let lfoAmt = 0.0;
+    let lfoFilterAmt = 0.0;
     let lfoHz = 10.0;
-    this.nodes.oscMain.type = 'sawtooth';
+    let gritAmt = f0 * 0.018 * (1.0 - 0.55 * uNorm);
+
+    this.nodes.oscMain.setPeriodicWave(isWankel ? this.nodes.wankelWave : this.nodes.combustionWave);
+    this.nodes.oscHarm.setPeriodicWave(isWankel ? this.nodes.wankelWave : this.nodes.combustionWave);
     this.nodes.oscSub.type = isDiesel ? 'sawtooth' : 'triangle';
 
     if (isWankel) {
       subRatio = 0.996;
       subAmt = 0.36;
       harmRatio = 2.004;
-      harmAmt = 0.24;
+      harmAmt = 0.28;
+      harm2Ratio = 3.008;
+      harm2Amt = 0.16;
       const brapFade = Math.max(0, 1.0 - Math.max(0, rpm - 1100) / 2400);
       lfoHz = 8.5 + (rpm / 1000) * 3.2;
-      lfoAmt = 0.22 * brapFade;
+      lfoAmt = 0.26 * brapFade;
+      lfoFilterAmt = 200 * brapFade;
     } else if (fmt === 'V' && cyl === 8) {
       subRatio = 0.25;
-      subAmt = 0.48;
+      subAmt = 0.54;
       harmRatio = 1.5;
-      harmAmt = 0.2;
-      lfoAmt = rpm < 1800 ? 0.08 : 0.0;
+      harmAmt = 0.24;
+      harm2Ratio = 2.5;
+      harm2Amt = 0.12;
+      const chop = rpm < 2000 ? 1.0 - Math.max(0, rpm - 750) / 1250 : 0;
+      lfoHz = Math.max(7.0, (rpm / 60) * 0.65);
+      lfoAmt = 0.12 * chop;
+      lfoFilterAmt = 110 * chop;
+      gritAmt *= 1.45;
     } else if (fmt === 'V' && cyl >= 10) {
       subRatio = 0.5;
-      subAmt = 0.25;
+      subAmt = 0.26;
       harmRatio = 2.0;
-      harmAmt = 0.34;
+      harmAmt = 0.36;
+      harm2Ratio = 4.0;
+      harm2Amt = 0.18;
+      gritAmt *= 0.7;
     } else if (fmt === 'B') {
       subRatio = 0.506;
-      subAmt = 0.44;
+      subAmt = 0.46;
       harmRatio = 1.992;
-      harmAmt = 0.22;
+      harmAmt = 0.24;
+      harm2Ratio = 2.988;
+      harm2Amt = 0.11;
+      const boxChop = rpm < 2100 ? 0.09 * (1 - rpm / 2100) : 0;
+      lfoHz = Math.max(6.5, (rpm / 60) * 0.5);
+      lfoAmt = boxChop;
+      lfoFilterAmt = 85 * (rpm < 1800 ? 1 : 0);
     } else if (fmt === 'I' && (cyl === 3 || cyl === 5)) {
       subRatio = 0.504;
       subAmt = 0.45;
       harmRatio = 1.5;
-      harmAmt = 0.24;
+      harmAmt = 0.28;
+      harm2Ratio = 2.5;
+      harm2Amt = 0.13;
+      gritAmt *= 1.25;
     } else if (fmt === 'VR' || fmt === 'W') {
       subRatio = 0.495;
       subAmt = 0.38;
       harmRatio = 2.012;
-      harmAmt = 0.26;
+      harmAmt = 0.28;
+      harm2Ratio = 3.015;
+      harm2Amt = 0.14;
     }
 
     if (is2T) {
       this.nodes.oscMainG.gain.value = 0.48;
       harmRatio = 2.5;
-      harmAmt = 0.3;
+      harmAmt = 0.32;
+      harm2Ratio = 3.5;
+      harm2Amt = 0.15;
     }
     if (isCarb) {
-      subAmt = Math.min(0.55, subAmt + 0.045);
+      subAmt = Math.min(0.58, subAmt + 0.045);
       if (!isWankel && rpm < 1650) {
         lfoHz = Math.max(7.5, lfoHz);
-        lfoAmt = Math.max(lfoAmt, 0.055 * (1.0 - Math.max(0, rpm - 850) / 800));
+        lfoAmt = Math.max(lfoAmt, 0.075 * (1.0 - Math.max(0, rpm - 850) / 800));
+        lfoFilterAmt = Math.max(lfoFilterAmt, 95);
       }
+      gritAmt *= 1.25;
     }
 
     this.ramp(this.nodes.oscMain.frequency, f0, 0.018);
     this.ramp(this.nodes.oscSub.frequency, Math.max(12, f0 * subRatio), 0.018);
     this.ramp(this.nodes.oscHarm.frequency, Math.min(5200, f0 * harmRatio), 0.018);
+    this.ramp(this.nodes.oscHarm2.frequency, Math.min(6200, f0 * harm2Ratio), 0.02);
     this.ramp(this.nodes.oscSubG.gain, subAmt, 0.03);
     this.ramp(this.nodes.oscHarmG.gain, harmAmt * (0.45 + 0.55 * thr), 0.03);
+    this.ramp(this.nodes.oscHarm2G.gain, harm2Amt * (0.25 + 0.75 * uNorm) * (0.4 + 0.6 * thr), 0.03);
     this.ramp(this.nodes.lfoOsc.frequency, lfoHz, 0.03);
     this.ramp(this.nodes.lfoDepth.gain, lfoAmt, 0.04);
+    this.ramp(this.nodes.lfoFilterDepth.gain, lfoFilterAmt, 0.04);
+    this.ramp(this.nodes.gritOsc.frequency, 29 + (rpm % 31) * 0.7, 0.05);
+    this.ramp(this.nodes.gritDepth.gain, Math.min(18, gritAmt), 0.04);
 
     const exhBright =
       (
         {
           'OEM Catalisador': 0.55,
-          'Sport Cat-Back': 0.85,
-          'Titânio Valvetronic': 1.15,
-          'Inconel 4-1': 1.25,
-          'Straight Pipe': 1.45,
+          'Sport Cat-Back': 0.88,
+          'Titânio Valvetronic': 1.18,
+          'Inconel 4-1': 1.28,
+          'Straight Pipe': 1.48,
         } as Record<string, number>
       )[exh] || 0.85;
-    const uNorm = Math.min(1.0, rpm / Math.min(18000, maxR));
-    const lpHz = Math.min(5600, (360 + uNorm * 2400 + thr * 950) * exhBright);
+    const lpHz = Math.min(5600, (320 + uNorm * 2350 + thr * 980) * exhBright);
     this.ramp(this.nodes.exhLow.frequency, lpHz, 0.03);
     this.ramp(
       this.nodes.exhLow.Q,
-      exh === 'Inconel 4-1' ? 3.2 : exh === 'Straight Pipe' ? 2.4 : 1.4,
+      exh === 'Inconel 4-1' ? 2.8 : exh === 'Straight Pipe' ? 2.2 : 1.35,
       0.04
     );
-    this.ramp(this.nodes.exhPeak.frequency, Math.max(70, 175 - (exhD - 63) * 0.7), 0.04);
-    this.ramp(this.nodes.iceBusGain.gain, sim.on ? 0.44 + 0.52 * thr : 0.14, 0.03);
+    this.ramp(this.nodes.exhPeak.frequency, Math.max(66, 162 - (exhD - 63) * 0.78), 0.04);
+    this.ramp(this.nodes.exhPeak.gain, 5.5, 0.04);
+    this.ramp(this.nodes.exhMid.frequency, exh === 'Inconel 4-1' ? 560 : exh === 'Titânio Valvetronic' ? 470 : 320, 0.04);
+    this.ramp(this.nodes.exhMid.gain, exhBright > 1.0 ? 4.8 : 1.4, 0.04);
+
+    // Exhaust pipe comb resonator tuning by pipe diameter, cylinder layout, and exhaust material
+    const pipeDelaySec = Math.max(0.0042, Math.min(0.014, 0.0056 + cyl * 0.00045 + (exhD - 63) * 0.00004));
+    const pipeFb = exh === 'OEM Catalisador' ? 0.16 : exh === 'Sport Cat-Back' ? 0.30 : exh === 'Inconel 4-1' ? 0.52 : 0.44;
+    const pipeWet = exh === 'OEM Catalisador' ? 0.20 : 0.46;
+    this.ramp(this.nodes.exhPipeDelay.delayTime, pipeDelaySec, 0.05);
+    this.ramp(this.nodes.exhPipeFb.gain, pipeFb, 0.05);
+    this.ramp(this.nodes.exhPipeDamp.frequency, 1100 + exhBright * 1050, 0.05);
+    this.ramp(this.nodes.exhPipeWet.gain, pipeWet, 0.05);
+
+    this.ramp(this.nodes.iceBusGain.gain, sim.on ? 0.42 + 0.50 * thr : 0.14, 0.03);
+
+    // Brown-noise exhaust body rumble + pink-noise throttle-open intake gulp
+    const exhBass = (0.045 + 0.15 * thr + (exh === 'Straight Pipe' ? 0.08 : 0.02)) * (0.35 + 0.65 * uNorm);
+    this.ramp(this.nodes.jetSubFilter.frequency, 90 + uNorm * 82, 0.04);
+    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.26, exhBass), 0.04);
+
+    const intakeGulp = (0.015 + 0.13 * Math.pow(thr, 1.15)) * (0.25 + 0.75 * uNorm) * (isCarb ? 1.35 : 1.0);
+    this.ramp(this.nodes.intakeFilter.frequency, 340 + uNorm * 1150 + thr * 340, 0.03);
+    this.ramp(this.nodes.intakeGain.gain, Math.min(0.24, intakeGulp), 0.03);
 
     const dieselKnock = isDiesel
-      ? 0.14 + 0.16 * thr + (1.0 - Math.min(1, uNorm * 2.2)) * 0.1
-      : 0.0001;
-    this.ramp(this.nodes.knockFilter.frequency, 950 + uNorm * 700, 0.03);
+      ? 0.14 + 0.17 * thr + (1.0 - Math.min(1, uNorm * 2.2)) * 0.11
+      : 0.01 + 0.025 * uNorm;
+    this.ramp(this.nodes.knockFilter.frequency, isDiesel ? 950 + uNorm * 700 : 2200 + uNorm * 1400, 0.03);
     this.ramp(this.nodes.knockGain.gain, dieselKnock, 0.03);
 
     const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(adm);
@@ -481,10 +974,11 @@ class EngineAudioSynthesizer {
         1250 +
         spool * 3600 +
         (adm === 'Quad Turbo' ? 420 : adm === 'Biturbo' ? 220 : 0);
+      this.nodes.turboOsc.type = 'sine';
       this.ramp(this.nodes.turboOsc.frequency, Math.min(6200, tHz), 0.04);
       this.ramp(
         this.nodes.turboGain.gain,
-        Math.min(0.22, spool * (0.08 + Math.min(1.5, turboB * 0.05))),
+        Math.min(0.19, spool * (0.075 + Math.min(1.5, turboB * 0.05))),
         0.04
       );
     } else {
@@ -497,6 +991,7 @@ class EngineAudioSynthesizer {
         2400,
         4800
       );
+      this.nodes.scOsc.type = 'triangle';
       this.ramp(this.nodes.scOsc.frequency, scHz, 0.02);
       this.ramp(
         this.nodes.scGain.gain,
@@ -510,44 +1005,23 @@ class EngineAudioSynthesizer {
     const nowMs = Date.now();
     if (
       hasTurbo &&
-      this.prevThr > 0.38 &&
-      thr < 0.08 &&
-      this.prevSpool > 0.22 &&
-      nowMs - this.lastCrackleAt > 260
+      this.prevThr > 0.36 &&
+      thr < 0.09 &&
+      this.prevSpool > 0.20 &&
+      nowMs - this.lastCrackleAt > 300
     ) {
       this.lastCrackleAt = nowMs;
-      try {
-        const t0 = this.ctx.currentTime;
-        this.nodes.bovFilter.frequency.setValueAtTime(
-          2400 + Math.min(1200, turboB * 200),
-          t0
-        );
-        this.nodes.bovFilter.frequency.exponentialRampToValueAtTime(750, t0 + 0.24);
-        this.nodes.bovGain.gain.cancelScheduledValues(t0);
-        this.nodes.bovGain.gain.setValueAtTime(0.0001, t0);
-        this.nodes.bovGain.gain.linearRampToValueAtTime(0.3, t0 + 0.02);
-        this.nodes.bovGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.26);
-      } catch {
-        // Ignore AudioParam error
-      }
+      this.triggerTurboFlutter(turboB);
     } else if (
-      (exh === 'Straight Pipe' || isCarb) &&
-      thr < 0.05 &&
-      rpm > maxR * 0.35 &&
-      this.prevThr > 0.45 &&
-      nowMs - this.lastCrackleAt > 190
+      (exh === 'Straight Pipe' || exh === 'Inconel 4-1' || exh === 'Titânio Valvetronic' || isCarb) &&
+      thr < 0.06 &&
+      rpm > maxR * 0.32 &&
+      this.prevThr > 0.42 &&
+      nowMs - this.lastCrackleAt > 240
     ) {
       this.lastCrackleAt = nowMs;
-      try {
-        const t0 = this.ctx.currentTime;
-        this.nodes.bovFilter.frequency.setValueAtTime(520, t0);
-        this.nodes.bovGain.gain.cancelScheduledValues(t0);
-        this.nodes.bovGain.gain.setValueAtTime(0.0001, t0);
-        this.nodes.bovGain.gain.linearRampToValueAtTime(0.26, t0 + 0.01);
-        this.nodes.bovGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
-      } catch {
-        // Ignore AudioParam error
-      }
+      const popCount = exh === 'Straight Pipe' ? 3 : 2;
+      this.triggerCracklePops(popCount, exh === 'Straight Pipe' ? 1.0 : 0.74);
     }
     this.prevThr = thr;
     this.prevSpool = spool;
@@ -562,6 +1036,8 @@ class EngineAudioSynthesizer {
       const regenBoost = thr <= 0.02 && rpm > 1400 ? 1.35 : 0.75;
       this.ramp(this.nodes.evOsc1.frequency, evHz, 0.025);
       this.ramp(this.nodes.evOsc2.frequency, evHz * 1.5, 0.025);
+      this.ramp(this.nodes.evOsc3.frequency, Math.min(4800, 2200 + uNorm * 1600), 0.03);
+      this.ramp(this.nodes.evOsc3G.gain, 0.04, 0.03);
       this.ramp(this.nodes.evFilter.frequency, 1400, 0.04);
       this.ramp(
         this.nodes.evGain.gain,
@@ -597,8 +1073,13 @@ class EngineAudioSynthesizer {
 
     this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.turboGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.scGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.knockGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.jetSubGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.jetRoarGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.turbLfoRoarDepth.gain, 0.0, 0.025);
+    this.ramp(this.nodes.turbLfoFreqDepth.gain, 0.0, 0.025);
 
     const u = Math.min(1.0, rpm / maxR);
     const gearShiftDrop = gb === 'Caixa EV 2V' && u > 0.48 ? 0.68 : 1.0;
@@ -627,14 +1108,17 @@ class EngineAudioSynthesizer {
       filtHz = 1400 + u * 2100;
     }
 
+    const invCarrierHz = inv === 'IGBT Silício' ? 1650 + u * 1200 : 2850 + u * 1650;
     if (inv === 'IGBT Silício') gain2 += 0.08;
     const regGain = sim.isRegening ? 1.25 : 0.3 + 0.7 * thr;
-    const mGain = Math.min(0.42, this.volume * 0.32);
+    const mGain = Math.min(0.42, this.volume * 0.34);
 
     this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
     this.ramp(this.nodes.evOsc1.frequency, sim.isRegening ? fEv * 1.12 : fEv, 0.02);
     this.ramp(this.nodes.evOsc2.frequency, Math.min(5800, fEv * ratio2), 0.02);
     this.ramp(this.nodes.evOsc2G.gain, gain2, 0.03);
+    this.ramp(this.nodes.evOsc3.frequency, Math.min(5400, invCarrierHz), 0.03);
+    this.ramp(this.nodes.evOsc3G.gain, sim.isRegening ? 0.095 : 0.035 + 0.03 * thr, 0.03);
     this.ramp(this.nodes.evFilter.frequency, Math.min(6000, filtHz), 0.03);
     this.ramp(this.nodes.evFilter.Q, mType === 'SynRM' ? 3.2 : 1.4, 0.03);
     this.ramp(
@@ -644,6 +1128,9 @@ class EngineAudioSynthesizer {
         : Math.min(0.48, (0.08 + 0.34 * Math.min(1, u * 1.3)) * regGain),
       0.03
     );
+
+    this.ramp(this.nodes.intakeFilter.frequency, 450 + u * 1500, 0.04);
+    this.ramp(this.nodes.intakeGain.gain, u > 0.1 ? Math.min(0.08, u * 0.075) : 0.0001, 0.04);
   }
 
   public updateSteam(params: Partial<SteamConfig>, sim: SteamEngineSim): void {
@@ -673,87 +1160,157 @@ class EngineAudioSynthesizer {
 
     this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.evGain.gain, 0.0001, 0.025);
-    this.ramp(this.nodes.scGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.knockGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.intakeGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.turbLfoRoarDepth.gain, 0.0, 0.03);
+    this.ramp(this.nodes.turbLfoFreqDepth.gain, 0.0, 0.03);
 
-    const mGain = Math.min(0.56, this.volume * 0.44);
+    const mGain = Math.min(0.58, this.volume * 0.48);
     this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
 
     const u = Math.min(1, rpm / maxR);
     if (isTurbine) {
-      // Smooth continuous high-pressure steam rush + turbine blade whine
-      this.ramp(this.nodes.bovFilter.frequency, 1100 + u * 2400, 0.04);
-      this.ramp(this.nodes.bovFilter.Q, 0.85, 0.04);
-      this.ramp(this.nodes.bovGain.gain, (0.08 + 0.34 * (0.3 + 0.7 * thr)) * (0.4 + 0.6 * u), 0.04);
-      this.ramp(this.nodes.turboOsc.frequency, 420 + u * 2600, 0.03);
-      this.ramp(this.nodes.turboGain.gain, (0.02 + 0.11 * u) * (0.4 + 0.6 * thr), 0.04);
+      this.ramp(this.nodes.jetSubFilter.frequency, 150 + u * 160, 0.04);
+      this.ramp(this.nodes.jetSubGain.gain, (0.06 + 0.16 * thr) * (0.4 + 0.6 * u) * condMute, 0.04);
+      this.ramp(this.nodes.jetRoarFilter.frequency, 720 + u * 1450, 0.04);
+      this.ramp(this.nodes.jetRoarGain.gain, (0.08 + 0.28 * (0.3 + 0.7 * thr)) * (0.4 + 0.6 * u), 0.04);
+      this.ramp(this.nodes.bovFilter.frequency, 1800 + u * 2400, 0.04);
+      this.ramp(this.nodes.bovFilter.Q, 1.1, 0.04);
+      this.ramp(this.nodes.bovGain.gain, (0.03 + 0.12 * thr) * (0.4 + 0.6 * u), 0.04);
+
+      const tHz = 460 + u * 2550;
+      this.nodes.turboOsc.type = 'sine';
+      this.ramp(this.nodes.turboOsc.frequency, tHz, 0.03);
+      this.ramp(this.nodes.turboGain.gain, (0.025 + 0.10 * u) * (0.4 + 0.6 * thr), 0.04);
+      this.nodes.scOsc.type = 'sine';
+      this.ramp(this.nodes.scOsc.frequency, tHz * 1.498, 0.03);
+      this.ramp(this.nodes.scGain.gain, (0.012 + 0.055 * u) * (0.4 + 0.6 * thr), 0.04);
       return;
     }
 
     this.ramp(this.nodes.turboGain.gain, 0.0001, 0.04);
-    // Steady soft boiler steam hiss
-    const baseHiss = (0.015 + 0.045 * thr) * Math.min(1.4, 0.5 + pressureBar / 24);
-    this.ramp(this.nodes.bovFilter.frequency, 620 + u * 880, 0.04);
-    this.ramp(this.nodes.bovFilter.Q, 1.3, 0.04);
+    this.ramp(this.nodes.scGain.gain, 0.0001, 0.04);
+    this.ramp(this.nodes.jetRoarGain.gain, 0.0001, 0.04);
+
+    // Tune smokebox/chimney delay resonance for steam exhaust bursts
+    this.ramp(this.nodes.exhPipeDelay.delayTime, 0.0092, 0.05);
+    this.ramp(this.nodes.exhPipeFb.gain, 0.32, 0.05);
+    this.ramp(this.nodes.exhPipeDamp.frequency, 1300, 0.05);
+
+    const pressScale = Math.min(1.45, 0.55 + pressureBar / 22);
+    this.ramp(this.nodes.jetSubFilter.frequency, 110 + u * 70, 0.05);
+    this.ramp(this.nodes.jetSubGain.gain, (0.025 + 0.055 * thr) * pressScale, 0.05);
+
+    const baseHiss = (0.018 + 0.05 * thr) * pressScale;
+    this.ramp(this.nodes.bovFilter.frequency, 950 + u * 1100, 0.04);
+    this.ramp(this.nodes.bovFilter.Q, 1.4, 0.04);
     this.ramp(this.nodes.bovGain.gain, baseHiss * condMute, 0.04);
 
-    // Rhythmic exhaust chuff bursts synchronized to stroke rate
     const chuffsPerRev = cyl * actingMult;
     const chuffHz = Math.max(0.6, (rpm / 60) * chuffsPerRev);
-    const intervalMs = Math.max(38, 1000 / Math.min(28, chuffHz));
+    const intervalMs = Math.max(36, 1000 / Math.min(30, chuffHz));
     const nowMs = performance.now();
     if (sim.on && rpm >= 2 && nowMs - this.lastSteamChuffAt >= intervalMs) {
       this.lastSteamChuffAt = nowMs;
       this.steamChuffIdx = (this.steamChuffIdx + 1) % Math.max(1, chuffsPerRev);
       const t = this.ctx.currentTime;
-      const accent = this.steamChuffIdx === 0 ? 1.15 : 0.92;
-      const chuffDur = Math.max(0.035, Math.min(0.18, (intervalMs / 1000) * (0.35 + cutoff * 0.45)));
-      const peak = Math.min(0.45, (0.12 + 0.28 * thr) * condMute * accent * Math.min(1.3, 0.65 + pressureBar / 24));
+      const accent = this.steamChuffIdx === 0 ? 1.24 : this.steamChuffIdx % 2 === 0 ? 1.05 : 0.88;
+      const chuffDur = Math.max(0.038, Math.min(0.22, (intervalMs / 1000) * (0.38 + cutoff * 0.45)));
+      const peak = Math.min(0.44, (0.14 + 0.28 * thr) * condMute * accent * pressScale);
 
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.createNoiseBuffer(this.ctx);
-      const filt = this.ctx.createBiquadFilter();
-      filt.type = 'bandpass';
-      filt.frequency.setValueAtTime(240 + u * 340 + (this.steamChuffIdx % 2) * 35, t);
-      filt.frequency.exponentialRampToValueAtTime(140 + u * 180, t + chuffDur);
-      filt.Q.value = 1.6;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(peak, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + chuffDur);
-      src.connect(filt);
-      filt.connect(g);
-      g.connect(this.nodes.masterGain);
-      src.start(t);
-      src.stop(t + chuffDur + 0.02);
+      // Layer 1: Chesty cylinder thump (brown noise)
+      const thumpSrc = this.ctx.createBufferSource();
+      thumpSrc.buffer = this.nodes.brownNoiseBuf;
+      const thumpFilt = this.ctx.createBiquadFilter();
+      thumpFilt.type = 'lowpass';
+      thumpFilt.frequency.setValueAtTime(215 + u * 160, t);
+      const thumpG = this.ctx.createGain();
+      thumpG.gain.setValueAtTime(0.0001, t);
+      thumpG.gain.linearRampToValueAtTime(peak * 0.96, t + 0.008);
+      thumpG.gain.exponentialRampToValueAtTime(0.0001, t + chuffDur * 0.85);
+      thumpSrc.connect(thumpFilt);
+      thumpFilt.connect(thumpG);
+      thumpG.connect(this.nodes.masterGain);
+      thumpSrc.start(t);
+      thumpSrc.stop(t + chuffDur + 0.02);
+
+      // Layer 2: Pressurized steam exhaust bark (pink noise swept downward)
+      const barkSrc = this.ctx.createBufferSource();
+      barkSrc.buffer = this.nodes.pinkNoiseBuf;
+      const barkFilt = this.ctx.createBiquadFilter();
+      barkFilt.type = 'bandpass';
+      barkFilt.frequency.setValueAtTime(790 + u * 520 + (this.steamChuffIdx % 2) * 80, t);
+      barkFilt.frequency.exponentialRampToValueAtTime(220 + u * 160, t + chuffDur);
+      barkFilt.Q.value = 1.35;
+      const barkG = this.ctx.createGain();
+      barkG.gain.setValueAtTime(0.0001, t);
+      barkG.gain.linearRampToValueAtTime(peak * 0.72, t + 0.012);
+      barkG.gain.exponentialRampToValueAtTime(0.0001, t + chuffDur);
+      barkSrc.connect(barkFilt);
+      barkFilt.connect(barkG);
+      barkG.connect(this.nodes.masterGain);
+      barkSrc.start(t);
+      barkSrc.stop(t + chuffDur + 0.02);
+
+      if (rpm < 150) {
+        const clinkOsc = this.ctx.createOscillator();
+        const clinkG = this.ctx.createGain();
+        clinkOsc.type = 'triangle';
+        clinkOsc.frequency.setValueAtTime(620 + (this.steamChuffIdx % 2) * 90, t);
+        clinkOsc.frequency.exponentialRampToValueAtTime(240, t + 0.028);
+        clinkG.gain.setValueAtTime(0.0001, t);
+        clinkG.gain.linearRampToValueAtTime(Math.min(0.09, peak * 0.24), t + 0.003);
+        clinkG.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+        clinkOsc.connect(clinkG);
+        clinkG.connect(this.nodes.masterGain);
+        clinkOsc.start(t);
+        clinkOsc.stop(t + 0.038);
+      }
     }
   }
 
   public playSteamWhistle(): void {
     if (this.muted || this.volume <= 0.01) return;
-    if (!this.unlock() || !this.ctx) return;
+    if (!this.unlock() || !this.ctx || !this.nodes) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const vol = Math.min(0.32, this.volume * 0.28);
 
-    // Classic chime brass steam whistle chord (G4 + B4 + D5 + slight steam hiss)
-    const freqs = [392, 493.88, 587.33];
+    // Rich 4-chime brass locomotive whistle chord + steam breath
+    const freqs = [392, 493.88, 587.33, 783.99];
     for (let i = 0; i < freqs.length; i++) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = i === 0 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freqs[i] * 0.97, now);
-      osc.frequency.exponentialRampToValueAtTime(freqs[i], now + 0.07);
+      osc.frequency.setValueAtTime(freqs[i] * 0.965, now);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i], now + 0.075);
       osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.985, now + 0.72);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(vol * (i === 0 ? 0.55 : 0.36), now + 0.05);
-      g.gain.setValueAtTime(vol * (i === 0 ? 0.52 : 0.34), now + 0.52);
+      g.gain.linearRampToValueAtTime(vol * (i === 0 ? 0.50 : 0.28), now + 0.05);
+      g.gain.setValueAtTime(vol * (i === 0 ? 0.48 : 0.26), now + 0.52);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.8);
     }
+
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = this.nodes.whiteNoiseBuf;
+    const hf = ctx.createBiquadFilter();
+    hf.type = 'bandpass';
+    hf.frequency.setValueAtTime(2200, now);
+    hf.Q.value = 1.6;
+    const hg = ctx.createGain();
+    hg.gain.setValueAtTime(0.0001, now);
+    hg.gain.linearRampToValueAtTime(vol * 0.22, now + 0.04);
+    hg.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+    hiss.connect(hf);
+    hf.connect(hg);
+    hg.connect(ctx.destination);
+    hiss.start(now);
+    hiss.stop(now + 0.78);
   }
 
   public updateJet(params: Partial<JetConfig>, sim: JetEngineSim): void {
@@ -766,6 +1323,7 @@ class EngineAudioSynthesizer {
       (!sim.on && sim.currentRpm < 120)
     ) {
       if (this.nodes) this.silence();
+      this.prevJetAb = false;
       return;
     }
     if (this.ctx.state === 'suspended') return;
@@ -775,65 +1333,173 @@ class EngineAudioSynthesizer {
     const thr = Math.max(0, Math.min(1, (Number(sim.throttlePct) || 0) / 100.0));
     const u = Math.min(1, rpm / maxR);
     const bpr = Math.max(0, Number(p.bpr) || 0);
-    const abActive = sim.afterburnerActive && p.engine_type !== 'turboprop' && thr > 0.65;
+    const cycle = p.cycle_mode || 'Turbofan';
+    const isAnyProp = cycle === 'Turboprop' || cycle === 'Propfan';
+    const isRamOrScram = cycle === 'Ramjet' || cycle === 'Scramjet';
+    const compStages = Number(p.compressor_stages ?? 6);
+    const abActive =
+      sim.afterburnerActive &&
+      thr > 0.65 &&
+      canJetEngineUseAfterburner({
+        engine_type: p.engine_type || 'turbofan_low',
+        cycle_mode: cycle,
+      });
 
-    this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.025);
+    if (sim.on && !this.prevJetOn && rpm < 600) {
+      this.playJetIgnitionCue();
+    }
+    this.prevJetOn = Boolean(sim.on);
+
+    if (abActive && !this.prevJetAb) {
+      try {
+        const t0 = this.ctx.currentTime;
+        const thump = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(92, t0);
+        thump.frequency.exponentialRampToValueAtTime(34, t0 + 0.26);
+        tg.gain.setValueAtTime(0.0001, t0);
+        tg.gain.linearRampToValueAtTime(Math.min(0.46, this.volume * 0.44), t0 + 0.025);
+        tg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.30);
+        thump.connect(tg);
+        tg.connect(this.nodes.masterGain);
+        thump.start(t0);
+        thump.stop(t0 + 0.32);
+      } catch {
+        // Ignore AudioParam edge case
+      }
+    }
+    this.prevJetAb = abActive;
+
     this.ramp(this.nodes.evGain.gain, 0.0001, 0.025);
-    this.ramp(this.nodes.scGain.gain, 0.0001, 0.025);
     this.ramp(this.nodes.knockGain.gain, 0.0001, 0.025);
+    this.ramp(this.nodes.gritDepth.gain, 0.0, 0.03);
 
-    const mGain = Math.min(0.55, this.volume * 0.42);
+    const mGain = Math.min(0.60, this.volume * 0.48);
     this.ramp(this.nodes.masterGain.gain, mGain, 0.03);
 
-    // Jet broadband exhaust roar (deep roar when BPR is low or afterburner is lit)
-    const roarFreq = abActive ? 540 + u * 680 : 320 + u * (820 - Math.min(400, bpr * 35));
-    const roarGain = (0.05 + 0.32 * Math.pow(u, 1.3)) * (abActive ? 1.55 : 0.75 + 0.45 * thr);
-    this.ramp(this.nodes.bovFilter.frequency, roarFreq, 0.04);
-    this.ramp(this.nodes.bovFilter.Q, abActive ? 0.65 : 0.95, 0.04);
-    this.ramp(this.nodes.bovGain.gain, Math.min(0.55, roarGain), 0.04);
+    // 1. Sub-bass exhaust jet rumble (brown noise)
+    const subFreq = abActive ? 220 + u * 115 : 115 + u * 85;
+    const subGain =
+      (0.06 + 0.30 * Math.pow(u, 1.15)) *
+      (abActive ? 1.55 : isRamOrScram ? 1.28 : 1.0 - Math.min(0.35, bpr * 0.028));
+    this.ramp(this.nodes.jetSubFilter.frequency, subFreq, 0.04);
+    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.56, subGain), 0.04);
 
-    // High-speed compressor / fan N1 + N2 turbine whine
-    const whineHz = this.compressPitch(420 + u * 3100 - bpr * 90, 2200, 4600);
-    this.ramp(this.nodes.turboOsc.frequency, Math.max(180, whineHz), 0.03);
-    this.ramp(this.nodes.turboGain.gain, (0.02 + 0.14 * u) * (1 / (1 + bpr * 0.12)), 0.04);
+    // 2. Churning shear-layer exhaust roar + afterburner crackle (pink noise + turbulence LFO)
+    const roarFreq = abActive
+      ? 620 + u * 780
+      : isRamOrScram
+        ? 480 + u * 920
+        : 310 + u * (840 - Math.min(380, bpr * 32));
+    const roarGain =
+      (0.05 + 0.32 * Math.pow(u, 1.25)) *
+      (abActive ? 1.62 : 0.72 + 0.48 * thr) *
+      (isAnyProp ? 0.52 : 1.0);
+    this.nodes.jetRoarShaper.curve = this.makeWaveShaperCurve(abActive ? 2.45 : isRamOrScram ? 1.65 : 1.08, 0.14);
+    this.ramp(this.nodes.jetRoarFilter.frequency, roarFreq, 0.04);
+    this.ramp(this.nodes.jetRoarFilter.Q, abActive ? 0.55 : 0.85, 0.04);
+    this.ramp(this.nodes.jetRoarGain.gain, Math.min(0.56, roarGain), 0.04);
+
+    // Organic exhaust billowing turbulence
+    this.ramp(this.nodes.turbLfo.frequency, abActive ? 11.5 : 6.4 + u * 3.2, 0.05);
+    this.ramp(this.nodes.turbLfoRoarDepth.gain, Math.min(0.14, roarGain * (abActive ? 0.28 : 0.16)), 0.05);
+    this.ramp(this.nodes.turbLfoFreqDepth.gain, abActive ? 165 : 75, 0.05);
+
+    // 3. Intake rush / air whistle (white noise)
+    this.ramp(this.nodes.bovFilter.frequency, 1500 + u * 2600, 0.04);
+    this.ramp(this.nodes.bovFilter.Q, 0.9, 0.04);
+    this.ramp(this.nodes.bovGain.gain, (0.015 + 0.11 * u) * (0.4 + 0.6 * thr), 0.04);
+
+    // 4. Fan Tip-Shock Buzzsaw + N1/N2 Spool Whine vs Turboprop/Propfan Blade Slap
+    if (isAnyProp) {
+      this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.03);
+      const bladePassHz = Math.max(36, (38 + u * 115) * (cycle === 'Propfan' ? 1.45 : 1.0));
+      this.ramp(this.nodes.iceBusGain.gain, 0.34 + 0.40 * thr, 0.03);
+      this.nodes.oscMain.setPeriodicWave(this.nodes.propSlapWave);
+      this.nodes.oscHarm.setPeriodicWave(this.nodes.propSlapWave);
+      this.nodes.oscSub.type = 'triangle';
+      this.ramp(this.nodes.oscMain.frequency, bladePassHz, 0.025);
+      this.ramp(this.nodes.oscSub.frequency, bladePassHz * 0.5, 0.025);
+      this.ramp(this.nodes.oscHarm.frequency, bladePassHz * (cycle === 'Propfan' ? 2.02 : 2.0), 0.025);
+      this.ramp(this.nodes.oscSubG.gain, 0.44, 0.03);
+      this.ramp(this.nodes.oscHarmG.gain, 0.26, 0.03);
+      this.ramp(this.nodes.oscHarm2G.gain, 0.04, 0.03);
+      this.ramp(this.nodes.exhLow.frequency, 320 + u * 360, 0.03);
+      this.ramp(this.nodes.exhMid.gain, 0.0, 0.03);
+      this.ramp(this.nodes.exhPeak.gain, 2.5, 0.03);
+      this.ramp(this.nodes.exhPipeFb.gain, 0.18, 0.04);
+      this.ramp(this.nodes.lfoOsc.frequency, Math.min(28, bladePassHz * 0.25), 0.03);
+      this.ramp(this.nodes.lfoDepth.gain, 0.14, 0.03);
+      this.ramp(this.nodes.lfoFilterDepth.gain, 0.0, 0.03);
+
+      this.nodes.turboOsc.type = 'sine';
+      this.ramp(this.nodes.turboOsc.frequency, 680 + u * 1950, 0.03);
+      this.ramp(this.nodes.turboGain.gain, 0.02 + 0.065 * u, 0.04);
+      this.ramp(this.nodes.scGain.gain, 0.0001, 0.04);
+    } else if (isRamOrScram && compStages === 0) {
+      this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.03);
+      this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.03);
+      this.ramp(this.nodes.turboGain.gain, 0.0001, 0.04);
+      this.ramp(this.nodes.scGain.gain, 0.0001, 0.04);
+      this.ramp(this.nodes.intakeFilter.frequency, 900 + u * 2200, 0.04);
+      this.ramp(this.nodes.intakeGain.gain, 0.08 + 0.18 * u, 0.04);
+    } else {
+      this.ramp(this.nodes.iceBusGain.gain, 0.0001, 0.03);
+      this.ramp(this.nodes.intakeGain.gain, 0.0001, 0.04);
+
+      // Fan tip-shock "buzzsaw" resonance on turbofans above ~50% N1
+      const buzzAmt = cycle === 'Turbofan' && u > 0.45 ? (u - 0.45) * 0.22 * (0.4 + 0.6 * thr) : 0.0001;
+      this.ramp(this.nodes.fanBuzzOsc.frequency, 115 + u * 175, 0.03);
+      this.ramp(this.nodes.fanBuzzFilter.frequency, 480 + u * 640, 0.04);
+      this.ramp(this.nodes.fanBuzzGain.gain, Math.min(0.16, buzzAmt), 0.04);
+
+      const n1Hz = this.compressPitch(280 + u * 2150 - Math.min(180, bpr * 18), 1800, 3800);
+      const n2Hz = this.compressPitch(720 + u * 3650, 2400, 5200);
+      this.nodes.turboOsc.type = bpr >= 3 ? 'triangle' : 'sine';
+      this.ramp(this.nodes.turboOsc.frequency, Math.max(140, n1Hz), 0.03);
+      this.ramp(this.nodes.turboGain.gain, (0.022 + 0.105 * u) * (1 / (1 + bpr * 0.07)), 0.04);
+      this.nodes.scOsc.type = 'sine';
+      this.ramp(this.nodes.scOsc.frequency, Math.max(240, n2Hz), 0.03);
+      this.ramp(this.nodes.scGain.gain, (0.014 + 0.075 * u) * (1 / (1 + bpr * 0.11)), 0.04);
+    }
   }
 
   public playJetIgnitionCue(): void {
     if (this.muted || this.volume <= 0.01) return;
-    if (!this.unlock() || !this.ctx) return;
+    if (!this.unlock() || !this.ctx || !this.nodes) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const vol = Math.min(0.32, this.volume * 0.28);
+    const vol = Math.min(0.34, this.volume * 0.30);
 
-    // Spool whine sweep + afterburner light-off thump
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(2150, now + 0.85);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(2250, now + 0.85);
     og.gain.setValueAtTime(0.0001, now);
-    og.gain.linearRampToValueAtTime(vol * 0.45, now + 0.15);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.92);
+    og.gain.linearRampToValueAtTime(vol * 0.42, now + 0.16);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.94);
     osc.connect(og);
     og.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.95);
+    osc.stop(now + 0.96);
 
     const src = ctx.createBufferSource();
-    src.buffer = this.createNoiseBuffer(ctx);
+    src.buffer = this.nodes.pinkNoiseBuf;
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(220, now + 0.25);
-    filt.frequency.exponentialRampToValueAtTime(1400, now + 0.45);
-    filt.frequency.exponentialRampToValueAtTime(380, now + 0.95);
+    filt.frequency.setValueAtTime(180, now + 0.22);
+    filt.frequency.exponentialRampToValueAtTime(1650, now + 0.44);
+    filt.frequency.exponentialRampToValueAtTime(360, now + 0.96);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, now + 0.22);
-    ng.gain.linearRampToValueAtTime(vol * 0.9, now + 0.36);
+    ng.gain.setValueAtTime(0.0001, now + 0.20);
+    ng.gain.linearRampToValueAtTime(vol * 0.95, now + 0.34);
     ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.98);
     src.connect(filt);
     filt.connect(ng);
     ng.connect(ctx.destination);
-    src.start(now + 0.22);
+    src.start(now + 0.20);
     src.stop(now + 1.0);
   }
 
@@ -893,7 +1559,6 @@ class EngineAudioSynthesizer {
     osc.stop(now + dur + 0.02);
 
     if (style === 'gated') {
-      // Secondary metallic H-gate click
       const click = ctx.createOscillator();
       const cg = ctx.createGain();
       click.type = 'triangle';
@@ -944,7 +1609,7 @@ class EngineAudioSynthesizer {
 
     const burst = (freq: number, q: number, startOffset: number, dur: number, gainPeak: number) => {
       const src = ctx.createBufferSource();
-      src.buffer = this.createNoiseBuffer(ctx);
+      src.buffer = n.pinkNoiseBuf;
       const filt = ctx.createBiquadFilter();
       filt.type = 'bandpass';
       filt.frequency.setValueAtTime(freq, now + startOffset);
@@ -961,22 +1626,18 @@ class EngineAudioSynthesizer {
     };
 
     if (stage <= 0) {
-      // Stage 0: Block / Core seating + metallic wrench lock
       tone('sine', 120, 48, 0, 0.22, 0.75);
       tone('triangle', 420, 220, 0.06, 0.09, 0.35);
       burst(900, 2.2, 0.02, 0.08, 0.45);
     } else if (stage === 1) {
-      // Stage 1: Internal kinematics / crank & pistons or rotor assembly clicks
       tone('triangle', 340, 520, 0, 0.08, 0.42);
       tone('triangle', 510, 760, 0.09, 0.09, 0.38);
       burst(1600, 3.0, 0.03, 0.06, 0.35);
     } else if (stage === 2) {
-      // Stage 2: Valvetrain / Induction / HV lock-in + pneumatic seat
       burst(1400, 1.8, 0, 0.16, 0.45);
       tone('sine', 640, 960, 0.04, 0.12, 0.36);
       tone('triangle', 260, 180, 0.10, 0.14, 0.32);
     } else {
-      // Stage 3: Final seal & ignition / HV arming
       if (mode === 'electric') {
         tone('sine', 240, 720, 0, 0.28, 0.45);
         tone('triangle', 360, 1080, 0.04, 0.30, 0.28);
