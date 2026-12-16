@@ -1,4 +1,4 @@
-import type { AppLang, PowertrainMode } from '../types/powertrain';
+import type { AppLang, PowertrainMode, TachometerMode } from '../types/powertrain';
 
 type BoolListener = (enabled: boolean) => void;
 
@@ -7,6 +7,7 @@ const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
 const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
+const TACH_MODE_STORAGE_KEY = 'dkm_tachometer_mode';
 const DEFAULT_GARAGE_RGB = '#1e293b';
 
 class AppStateStore {
@@ -17,11 +18,13 @@ class AppStateStore {
   private fineTunerEnabled = false;
   private cadRealismEnabled = false;
   private garageRgb = '';
+  private tachMode: TachometerMode = 'digital';
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
   private fineTunerListeners = new Set<BoolListener>();
   private cadRealismListeners = new Set<BoolListener>();
   private garageRgbListeners = new Set<() => void>();
+  private tachListeners = new Set<(mode: TachometerMode) => void>();
 
   constructor() {
     try {
@@ -31,12 +34,18 @@ class AppStateStore {
       this.cadRealismEnabled = localStorage.getItem(CAD_REALISM_STORAGE_KEY) === '1' && !this.perfEnabled;
       const savedRgb = localStorage.getItem(GARAGE_RGB_STORAGE_KEY) || '';
       this.garageRgb = /^#[0-9a-fA-F]{6}$/.test(savedRgb) ? savedRgb : '';
+      const savedTach = localStorage.getItem(TACH_MODE_STORAGE_KEY);
+      this.tachMode =
+        savedTach === 'analog' || savedTach === 'mix' || savedTach === 'digital'
+          ? savedTach
+          : 'digital';
     } catch {
       this.perfEnabled = false;
       this.studioEnabled = false;
       this.fineTunerEnabled = false;
       this.cadRealismEnabled = false;
       this.garageRgb = '';
+      this.tachMode = 'digital';
     }
   }
 
@@ -241,6 +250,41 @@ class AppStateStore {
     if (input) {
       input.value = this.garageRgb || DEFAULT_GARAGE_RGB;
     }
+  }
+
+  public getTachometerMode(): TachometerMode {
+    return this.tachMode;
+  }
+
+  public setTachometerMode(next: TachometerMode): void {
+    const clean: TachometerMode =
+      next === 'analog' || next === 'mix' || next === 'digital' ? next : 'digital';
+    this.tachMode = clean;
+    try {
+      localStorage.setItem(TACH_MODE_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage errors
+    }
+    this.syncTachometerUI();
+    for (const cb of this.tachListeners) cb(clean);
+  }
+
+  public onTachometerModeChange(cb: (mode: TachometerMode) => void): () => void {
+    this.tachListeners.add(cb);
+    return () => this.tachListeners.delete(cb);
+  }
+
+  public syncTachometerUI(): void {
+    if (document.body) {
+      document.body.dataset.tachMode = this.tachMode;
+    }
+    const btns = document.querySelectorAll<HTMLButtonElement>('[data-settings-tach]');
+    btns.forEach((btn) => {
+      const m = btn.getAttribute('data-settings-tach');
+      const active = m === this.tachMode;
+      btn.classList.toggle('ativo', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   }
 }
 

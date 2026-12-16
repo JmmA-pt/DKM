@@ -45,7 +45,7 @@
 
 .settings-modal {
     position: relative;
-    width: min(560px, 96vw);
+    width: min(720px, 96vw);
     max-height: min(86vh, 780px);
     background:
         radial-gradient(120% 55% at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 62%),
@@ -241,6 +241,41 @@
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+}
+
+.settings-segmented-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    flex-shrink: 0;
+}
+
+.settings-seg-btn {
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border-color: transparent;
+    background: transparent;
+    color: #94a3b8;
+}
+
+.settings-seg-btn:hover {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.settings-seg-btn.ativo {
+    background: rgba(245, 158, 11, 0.20);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fde68a;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.22);
 }
 
 #settings-sound-range {

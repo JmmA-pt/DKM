@@ -1228,7 +1228,6 @@
                         </div>
                         <span class="dyno-readout" id="dyno-live-readout">Motor desligado</span>
                     </div>
-                    <div class="dyno-formula-bar" id="dyno-formula-verify">P = (T × n) / 9550  ·  Verif.: T = (9550 × P) / n</div>
                     <div class="dyno-canvas-wrap">
                         <canvas id="dyno-canvas" class="dyno-canvas" aria-label="Gráfico de curvas de potência e binário (Dyno)"></canvas>
                     </div>
@@ -1719,7 +1718,6 @@
                         </div>
                         <span class="dyno-readout" id="ev-dyno-live-readout">Motor desligado</span>
                     </div>
-                    <div class="dyno-formula-bar" id="ev-dyno-formula-verify">P = (T × n) / 9550  ·  Verif.: T = (9550 × P) / n</div>
                     <div class="dyno-canvas-wrap">
                         <canvas id="ev-dyno-canvas" class="dyno-canvas" aria-label="Gráfico de curvas de potência e binário EV (Dyno)"></canvas>
                     </div>
@@ -1995,6 +1993,22 @@
                         <input type="range" id="settings-sound-range" min="0" max="100" step="5" value="60" aria-label="Volume do som do motor">
                         <span class="settings-sound-val" id="settings-sound-val">60%</span>
                         <button type="button" class="btn-3d-ctrl settings-toggle-pill" id="settings-btn-sound-toggle" aria-pressed="true">Ativo</button>
+                    </div>
+                </div>
+                <div class="settings-row" id="settings-tach-row">
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4"/><path d="M5.6 18.4A9 9 0 0 1 12 3"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-tach-lbl">Conta-Rotações</span>
+                            <small class="settings-row-desc" id="settings-tach-desc">Mostrador Digital, Analógico ou Misto (digital no círculo)</small>
+                        </div>
+                    </div>
+                    <div class="settings-segmented-ctrl" role="group" aria-labelledby="settings-tach-lbl">
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn ativo" id="settings-tach-digital" data-settings-tach="digital" aria-pressed="true">Digital</button>
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn" id="settings-tach-analog" data-settings-tach="analog" aria-pressed="false">Analógico</button>
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn" id="settings-tach-mix" data-settings-tach="mix" aria-pressed="false">Misto</button>
                     </div>
                 </div>
 
@@ -2434,7 +2448,7 @@
                             </button>
                         </div>
                         <div class="engine-dock-telemetry">
-                            <div class="telemetry-pill">
+                            <div class="telemetry-pill" id="steam-telemetry-rpm-pill">
                                 <span id="steam-lbl-tel-rpm">ROTAÇÃO</span>
                                 <strong id="steam-live-rpm-value">0 RPM</strong>
                             </div>
@@ -2475,7 +2489,6 @@
                             </div>
                             <span class="dyno-readout" id="steam-dyno-live-readout">Regulador fechado</span>
                         </div>
-                        <div class="dyno-formula-bar" id="steam-dyno-formula-verify">P = (T × n) / 9550  ·  Verif.: T = (9550 × P) / n</div>
                         <div class="steam-charts-grid">
                             <div class="steam-chart-card">
                                 <div class="steam-chart-head">
@@ -2737,7 +2750,7 @@
                             </button>
                         </div>
                         <div class="engine-dock-telemetry">
-                            <div class="telemetry-pill">
+                            <div class="telemetry-pill" id="jet-telemetry-rpm-pill">
                                 <span id="jet-lbl-tel-rpm">ROTAÇÃO N1</span>
                                 <strong id="jet-live-rpm-value">0 RPM</strong>
                             </div>
@@ -2778,7 +2791,6 @@
                             </div>
                             <span class="dyno-readout" id="jet-dyno-live-readout">Turbina parada</span>
                         </div>
-                        <div class="dyno-formula-bar" id="jet-dyno-formula-verify">P = (T × n) / 9550  ·  Verif.: T = (9550 × P) / n</div>
                         <div class="jet-charts-grid">
                             <div class="jet-chart-card">
                                 <div class="jet-chart-head">

@@ -9,6 +9,21 @@ export function updateRpmRedlineVisual(
   maxRpm: number
 ): void {
   if (!telemetryRpmPill || !liveRpmValue) return;
+  if (telemetryRpmPill.classList.contains('has-analog-tach')) {
+    if (telemetryRpmPill.dataset.heated === '1') {
+      telemetryRpmPill.dataset.heated = '0';
+      telemetryRpmPill.style.background = '';
+      telemetryRpmPill.style.borderColor = '';
+      telemetryRpmPill.style.boxShadow = '';
+      if (lblTelRpm) lblTelRpm.style.color = '';
+      liveRpmValue.style.color = '';
+      liveRpmValue.style.backgroundImage = '';
+      liveRpmValue.style.webkitBackgroundClip = '';
+      liveRpmValue.style.backgroundClip = '';
+      liveRpmValue.style.webkitTextFillColor = '';
+    }
+    return;
+  }
   const maxR = Math.max(1000, maxRpm);
   const ratio = isOn && rpm > 20 ? Math.max(0, Math.min(1, rpm / maxR)) : 0;
   const heat = smoothstep(0.35, 0.96, ratio);

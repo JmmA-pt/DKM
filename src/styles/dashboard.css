@@ -748,6 +748,177 @@ body.fine-tuner-page-open .config-bar-inferior {
     font-variant-numeric: tabular-nums;
 }
 
+.telemetry-pill.has-analog-tach {
+    padding: 2px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    min-width: auto !important;
+    align-items: center;
+    justify-content: center;
+}
+
+.telemetry-pill.has-analog-tach > span,
+.telemetry-pill.has-analog-tach > strong {
+    display: none;
+}
+
+.tach-dial-wrap {
+    position: relative;
+    width: 148px;
+    height: 148px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 42%, #131c2e 0%, #090d16 74%, #05070c 100%);
+    border: 2px solid rgba(148, 163, 184, 0.38);
+    box-shadow:
+        inset 0 0 18px rgba(0, 0, 0, 0.88),
+        0 6px 22px rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tach-dial-wrap[hidden] {
+    display: none !important;
+}
+
+.tach-dial-wrap.is-redline {
+    border-color: rgba(239, 68, 68, 0.82);
+    box-shadow:
+        inset 0 0 14px rgba(239, 68, 68, 0.25),
+        0 0 18px rgba(239, 68, 68, 0.45);
+}
+
+.tach-dial-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+}
+
+.tach-dial-face {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.05);
+    stroke-width: 1;
+}
+
+.tach-track-arc {
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.22);
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.tach-redline-arc {
+    fill: none;
+    stroke: rgba(239, 68, 68, 0.85);
+    stroke-width: 3.4;
+    stroke-linecap: round;
+}
+
+.tach-tick-major {
+    stroke: #cbd5e1;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.tach-tick-minor {
+    stroke: rgba(148, 163, 184, 0.55);
+    stroke-width: 0.9;
+    stroke-linecap: round;
+}
+
+.tach-tick-major.is-redline,
+.tach-tick-minor.is-redline {
+    stroke: #f87171;
+}
+
+.tach-num {
+    fill: #e2e8f0;
+    font-family: var(--font-mono);
+    font-size: 7.4px;
+    font-weight: 700;
+}
+
+.tach-num.is-redline {
+    fill: #fca5a5;
+}
+
+.tach-unit-label {
+    fill: #94a3b8;
+    font-family: var(--font-mono);
+    font-size: 5.6px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.tach-needle-group {
+    transform-origin: 50px 50px;
+    transition: transform 0.03s linear;
+}
+
+.tach-needle-blade {
+    fill: #f97316;
+    filter: drop-shadow(0 0 2.5px rgba(249, 115, 22, 0.7));
+}
+
+.tach-dial-wrap.is-redline .tach-needle-blade {
+    fill: #ef4444;
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.9));
+}
+
+.tach-hub-cap {
+    fill: #1e293b;
+    stroke: #94a3b8;
+    stroke-width: 1.2;
+}
+
+.tach-mix-readout {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    background: rgba(6, 10, 18, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.44);
+    border-radius: 6px;
+    padding: 2px 8px;
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}
+
+.tach-mix-readout[hidden] {
+    display: none !important;
+}
+
+.tach-mix-num {
+    font-family: var(--font-mono);
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.tach-dial-wrap.is-redline .tach-mix-readout {
+    border-color: rgba(239, 68, 68, 0.85);
+}
+
+.tach-dial-wrap.is-redline .tach-mix-num {
+    color: #fecaca;
+}
+
+.tach-mix-unit {
+    font-family: var(--font-mono);
+    font-size: 0.54rem;
+    font-weight: 700;
+    color: #7dd3fc;
+    letter-spacing: 0.04em;
+}
+
 .telemetry-gear-pill {
     padding: 4px 9px;
     border-radius: 8px;
@@ -1102,20 +1273,6 @@ select.input-cyber option {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-}
-
-.dyno-formula-bar {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    line-height: 1.25;
-    color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 6px;
-    padding: 3px 8px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .dyno-legend {
@@ -1647,6 +1804,17 @@ select.input-cyber option {
     }
     .dyno-canvas-wrap {
         height: 195px;
+    }
+    .tach-dial-wrap {
+        width: 116px;
+        height: 116px;
+    }
+    .tach-mix-readout {
+        bottom: 15px;
+        padding: 1px 6px;
+    }
+    .tach-mix-num {
+        font-size: 0.72rem;
     }
     .dashboard-container.dyno-compact .dyno-canvas-wrap {
         height: 118px;

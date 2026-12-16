@@ -9,7 +9,7 @@ import {
   getRotatingClue,
 } from '../physics/easterEggs';
 import { appState } from '../state/appState';
-import type { AppLang, EngineMode } from '../types/powertrain';
+import type { AppLang, EngineMode, TachometerMode } from '../types/powertrain';
 import { createGuideModal } from './guideModal';
 
 export type LaunchableMode = EngineMode | 'track' | 'steam' | 'jet';
@@ -222,6 +222,11 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-lang-desc', t.settingsLangDesc);
     setTxt('settings-sound-lbl', t.settingsSoundLbl);
     setTxt('settings-sound-desc', t.settingsSoundDesc);
+    setTxt('settings-tach-lbl', t.settingsTachLbl);
+    setTxt('settings-tach-desc', t.settingsTachDesc);
+    setTxt('settings-tach-digital', t.settingsTachDigital);
+    setTxt('settings-tach-analog', t.settingsTachAnalog);
+    setTxt('settings-tach-mix', t.settingsTachMix);
     setTxt('settings-bg-lbl', t.settingsBgLbl);
     setTxt('settings-bg-desc', t.settingsBgDesc);
     setTxt('settings-garage-rgb-lbl', t.settingsGarageRgbLbl);
@@ -246,6 +251,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     appState.syncPerfUI();
     appState.syncCadRealismUI();
     appState.syncFineTunerUI();
+    appState.syncTachometerUI();
 
     settingsTriggers.forEach((btn) => {
       if (btn) btn.title = t.settingsTitle;
@@ -476,6 +482,14 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setAppLang(appState.appLang === 'pt' ? 'en' : 'pt');
   });
   btnSettingsSound?.addEventListener('click', () => engineAudio.toggleMute());
+  document.querySelectorAll<HTMLButtonElement>('[data-settings-tach]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = btn.getAttribute('data-settings-tach') as TachometerMode | null;
+      if (m === 'digital' || m === 'analog' || m === 'mix') {
+        appState.setTachometerMode(m);
+      }
+    });
+  });
   btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
   if (inputGarageRgb) {
     const onRgb = () => appState.setGarageRgb(inputGarageRgb.value);

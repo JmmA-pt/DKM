@@ -31,6 +31,7 @@ import type {
   IceEngineSim,
   SavedEngine,
 } from '../types/powertrain';
+import { createTachometerGauge } from './tachometerGauge';
 
 export interface TrackModeController {
   activate(lang: AppLang): void;
@@ -256,7 +257,9 @@ export function createTrackModeController(hooks: {
   const engineModeBadge = byId<HTMLElement>('track-engine-mode-pill');
   const cylPhaseHud = byId<HTMLElement>('track-cyl-phase-hud');
   const cylPhasePills = byId<HTMLElement>('track-cyl-phase-pills');
+  const telRpmPill = byId<HTMLElement>('track-telemetry-rpm-pill');
   const telRpmVal = byId<HTMLElement>('track-live-rpm-value');
+  const tachGauge = createTachometerGauge(telRpmPill);
   const telGearVal = byId<HTMLElement>('track-live-gear-value');
   const telPedalVal = byId<HTMLElement>('track-live-throttle-value');
   const telSpeedVal = byId<HTMLElement>('track-live-speed-value');
@@ -789,6 +792,7 @@ export function createTrackModeController(hooks: {
       if (badgeTimer) badgeTimer.textContent = '--:--.--';
       if (liveReadout) liveReadout.textContent = t.noSavedPill;
       if (telRpmVal) telRpmVal.textContent = '0 RPM';
+      tachGauge.update(0, 8000, false);
       if (telGearVal) telGearVal.textContent = '—';
       if (telPedalVal) telPedalVal.textContent = '0%';
       if (telSpeedVal) telSpeedVal.textContent = '0 km/h';
@@ -824,6 +828,7 @@ export function createTrackModeController(hooks: {
       liveReadout.textContent = `${runState.speedKmh} km/h · ${Math.round(runState.rpm)} RPM · ${gStr} · ${pct}%`;
     }
     if (telRpmVal) telRpmVal.textContent = `${Math.round(runState.rpm)} RPM`;
+    tachGauge.update(runState.rpm, activeVehicleInput?.maxRpm || 7500, runState.running);
     if (telGearVal) telGearVal.textContent = gStr;
     if (telPedalVal) {
       telPedalVal.textContent =

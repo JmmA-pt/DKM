@@ -28,7 +28,6 @@ import {
   FOUR_STROKE_VALVE_TYPES,
 } from '../physics/icePhysics';
 import {
-  formatFormulaVerifyLine,
   formatPowerStr,
   formatTorqueStr,
   powerUnitLabel,
@@ -46,6 +45,7 @@ import type {
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { updateRpmRedlineVisual } from './redlineVisual';
+import { createTachometerGauge } from './tachometerGauge';
 
 export interface IceController extends ActiveModeController {
   activate(isHybrid: boolean, lang: AppLang): void;
@@ -194,8 +194,8 @@ export function createIceController(
   const dynoCanvas = byId<HTMLCanvasElement>('dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('dyno-live-readout');
-  const dynoFormulaVerify = byId<HTMLElement>('dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('btn-unit-toggle');
+  const tachGauge = createTachometerGauge(telemetryRpmPill);
   const dashboardMain = byId<HTMLElement>('dashboard-main');
   const widgetDyno = byId<HTMLElement>('widget-dyno');
   const cfgPageTitle = byId<HTMLElement>('cfg-page-title');
@@ -578,18 +578,17 @@ export function createIceController(
       engineSim.currentRpm,
       engineSim.maxRpm
     );
+    tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
 
     const dynoVisible = currentPageIdx === 2 || currentPageIdx === 3;
-    if (dynoVisible && (dynoLiveReadout || dynoFormulaVerify)) {
+    if (dynoVisible && dynoLiveReadout) {
       const lt = ICE_I18N[currentLang];
       let nextReadout = '';
       let nextTitle = '';
-      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const hs = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, true);
           nextReadout = `${lt.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(hs.powerKw)} · ${fmtT(hs.torqueNm)}`;
-          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
         } else {
           nextReadout = lt.engineOff;
           const dClue = getRotatingClue(5);
@@ -599,11 +598,9 @@ export function createIceController(
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, true);
         nextReadout = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
-        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
       }
-      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
-      if (dynoLiveReadout && dynoLiveReadout.title !== nextTitle) dynoLiveReadout.title = nextTitle;
-      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
+      if (dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
+      if (dynoLiveReadout.title !== nextTitle) dynoLiveReadout.title = nextTitle;
     }
 
     if (dynoVisible && (engineSim.currentRpm > 5 || engineSim.on)) {
@@ -717,26 +714,21 @@ export function createIceController(
     if (dynoLegendIce?.parentElement) {
       dynoLegendIce.parentElement.style.display = hybridEnabled ? 'inline-flex' : 'none';
     }
-    if (dynoLiveReadout || dynoFormulaVerify) {
-      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
+    if (dynoLiveReadout) {
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const s = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, true);
-          if (dynoLiveReadout) dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
-          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, s.torqueNm, s.powerKw, currentLang);
+          dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
         } else {
-          if (dynoLiveReadout) dynoLiveReadout.textContent = t.engineOff;
+          dynoLiveReadout.textContent = t.engineOff;
         }
       } else {
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, true);
-        if (dynoLiveReadout) dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
-        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
-      }
-      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) {
-        dynoFormulaVerify.textContent = verifyLine;
+        dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
       }
     }
+    tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
     redrawDyno();
   }
 

@@ -21,7 +21,6 @@ import {
   TOPOLOGY_UNIT_COUNTS,
 } from '../physics/evPhysics';
 import {
-  formatFormulaVerifyLine,
   formatPowerStr,
   formatTorqueStr,
   powerUnitLabel,
@@ -38,6 +37,7 @@ import type {
   EvViewMode,
 } from '../types/powertrain';
 import { updateRpmRedlineVisual } from './redlineVisual';
+import { createTachometerGauge } from './tachometerGauge';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 
 export interface EvController extends ActiveModeController {
@@ -136,8 +136,8 @@ export function createEvController(
   const dynoCanvas = byId<HTMLCanvasElement>('ev-dyno-canvas');
   const dynoPeakBadge = byId<HTMLElement>('ev-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('ev-dyno-live-readout');
-  const dynoFormulaVerify = byId<HTMLElement>('ev-dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('ev-btn-unit-toggle');
+  const tachGauge = createTachometerGauge(telemetryRpmPill);
   const dashboardMain = byId<HTMLElement>('ev-dashboard-main');
   const widgetDyno = byId<HTMLElement>('ev-widget-dyno');
   const cfgPageTitle = byId<HTMLElement>('ev-cfg-page-title');
@@ -451,17 +451,16 @@ export function createEvController(
       engineSim.currentRpm,
       engineSim.maxRpm
     );
+    tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
 
     const dynoVisible = currentPageIdx === 2 || currentPageIdx === 3;
-    if (dynoVisible && (dynoLiveReadout || dynoFormulaVerify)) {
+    if (dynoVisible && dynoLiveReadout) {
       const lt = EV_I18N[currentLang];
       let nextReadout = '';
-      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const hs = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, false);
           nextReadout = `${lt.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(hs.powerKw)} · ${fmtT(hs.torqueNm)}`;
-          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
         } else {
           nextReadout = lt.engineOff;
         }
@@ -472,10 +471,8 @@ export function createEvController(
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, false);
         const regTag = engineSim.isRegening ? ` · ${lt.regenWord}` : '';
         nextReadout = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}${regTag}`;
-        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
       }
-      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
-      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
+      if (dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
     }
 
     if (dynoVisible && (engineSim.currentRpm > 5 || engineSim.on)) {
@@ -549,28 +546,23 @@ export function createEvController(
       dynoLegendTorque.textContent = `${t.torqueWord} (${torqueUnitLabel(engineSim.unitMode)})`;
     }
 
-    if (dynoLiveReadout || dynoFormulaVerify) {
-      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
+    if (dynoLiveReadout) {
       if (!engineSim.on && engineSim.currentRpm < 20) {
         if (engineSim.hoverRpm !== null) {
           const s = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.hoverRpm, false);
-          if (dynoLiveReadout) dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
-          verifyLine = formatFormulaVerifyLine(engineSim.hoverRpm, s.torqueNm, s.powerKw, currentLang);
+          dynoLiveReadout.textContent = `${t.cursorPrefix}: ${Math.round(engineSim.hoverRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
         } else {
-          if (dynoLiveReadout) dynoLiveReadout.textContent = t.engineOff;
+          dynoLiveReadout.textContent = t.engineOff;
         }
       } else if (engineSim.on && engineSim.currentRpm < 20 && engineSim.hoverRpm === null) {
-        if (dynoLiveReadout) dynoLiveReadout.textContent = t.standbyReady;
+        dynoLiveReadout.textContent = t.standbyReady;
       } else {
         const refRpm = engineSim.hoverRpm !== null ? engineSim.hoverRpm : engineSim.currentRpm;
         const s = sampleDynoAtRpm(engineSim.dynoPoints, refRpm, false);
-        if (dynoLiveReadout) dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
-        verifyLine = formatFormulaVerifyLine(refRpm, s.torqueNm, s.powerKw, currentLang);
-      }
-      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) {
-        dynoFormulaVerify.textContent = verifyLine;
+        dynoLiveReadout.textContent = `${Math.round(refRpm)} RPM · ${fmtP(s.powerKw)} · ${fmtT(s.torqueNm)}`;
       }
     }
+    tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
     redrawDyno();
   }
 

@@ -11,7 +11,7 @@ import {
   JET_ENGINE_TYPE_ORDER,
   JET_ENGINE_TYPE_SPECS,
 } from '../physics/jetPhysics';
-import { formatFormulaVerifyLine, formatPowerStr, sampleDynoAtRpm } from '../physics/units';
+import { formatPowerStr, sampleDynoAtRpm } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
   ActiveModeController,
@@ -32,6 +32,7 @@ import type {
   JetStationPoint,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
+import { createTachometerGauge } from './tachometerGauge';
 
 export interface JetController extends ActiveModeController {
   activate(lang: AppLang): void;
@@ -179,6 +180,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
   const btnSlowMoLbl = byId<HTMLElement>('jet-btn-slow-mo-label');
   const btnAfterburner = byId<HTMLButtonElement>('jet-btn-afterburner');
 
+  const telemetryRpmPill = byId<HTMLElement>('jet-telemetry-rpm-pill');
   const liveRpmVal = byId<HTMLElement>('jet-live-rpm-value');
   const liveEgtVal = byId<HTMLElement>('jet-live-egt-value');
   const liveThrustVal = byId<HTMLElement>('jet-live-thrust-value');
@@ -189,8 +191,8 @@ export function createJetController(onShowLauncher: () => void): JetController {
   const stationCanvas = byId<HTMLCanvasElement>('jet-station-canvas');
   const dynoPeakBadge = byId<HTMLElement>('jet-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('jet-dyno-live-readout');
-  const dynoFormulaVerify = byId<HTMLElement>('jet-dyno-formula-verify');
   const btnUnitToggle = byId<HTMLButtonElement>('jet-btn-unit-toggle');
+  const tachGauge = createTachometerGauge(telemetryRpmPill);
 
   const statDryThrust = byId<HTMLElement>('jet-stat-dry');
   const statWetThrust = byId<HTMLElement>('jet-stat-wet');
@@ -407,20 +409,17 @@ export function createJetController(onShowLauncher: () => void): JetController {
     setIfChanged(liveThrustVal, formatThrust(sim.liveThrustKn));
     setIfChanged(liveOprVal, `${currentCfg.opr.toFixed(1)}:1`);
     setIfChanged(liveTsfcVal, `${lastDyno.tsfcGkns.toFixed(1)} g/kN·s`);
+    tachGauge.update(sim.currentRpm, sim.maxRpm, sim.on);
 
-    if (dynoLiveReadout || dynoFormulaVerify) {
+    if (dynoLiveReadout) {
       let nextReadout = t.jetOffReadout;
-      let verifyLine = formatFormulaVerifyLine(0, 0, 0, currentLang);
       if (sim.hoverRpm !== null) {
         const hs = sampleDynoAtRpm(sim.dynoPoints, sim.hoverRpm, true);
         nextReadout = `${Math.round(sim.hoverRpm)} RPM · ${formatPowerStr(hs.powerKw, sim.unitMode)}`;
-        verifyLine = formatFormulaVerifyLine(sim.hoverRpm, hs.torqueNm, hs.powerKw, currentLang);
       } else if (sim.on) {
         nextReadout = `${Math.round(sim.currentRpm)} RPM · ${formatPowerStr(sample.powerKw, sim.unitMode)}`;
-        verifyLine = formatFormulaVerifyLine(sim.currentRpm, sample.torqueNm, sample.powerKw, currentLang);
       }
-      if (dynoLiveReadout && dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
-      if (dynoFormulaVerify && dynoFormulaVerify.textContent !== verifyLine) dynoFormulaVerify.textContent = verifyLine;
+      if (dynoLiveReadout.textContent !== nextReadout) dynoLiveReadout.textContent = nextReadout;
     }
   }
 

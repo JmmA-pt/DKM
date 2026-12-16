@@ -6,6 +6,8 @@ export type EngineMode = 'ice' | 'hybrid' | 'electric';
 
 export type UnitMode = 'metric' | 'imperial';
 
+export type TachometerMode = 'digital' | 'analog' | 'mix';
+
 export type IceViewMode =
   | 'engine'
   | 'gearbox'
