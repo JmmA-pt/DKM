@@ -604,7 +604,7 @@ export function createIceController(
     }
 
     if (dynoVisible && (engineSim.currentRpm > 5 || engineSim.on)) {
-      const rpmThresh = appState.isPerfEnabled() ? 5 : 2;
+      const rpmThresh = Math.max(appState.isPerfEnabled() ? 8 : 3, engineSim.maxRpm * 0.0025);
       if (Math.abs(engineSim.currentRpm - (motor3D?._lastDynoRpm ?? -999)) > rpmThresh) {
         if (motor3D) motor3D._lastDynoRpm = engineSim.currentRpm;
         redrawDyno();

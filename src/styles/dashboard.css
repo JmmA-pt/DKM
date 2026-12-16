@@ -728,7 +728,7 @@ body.fine-tuner-page-open .config-bar-inferior {
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.02);
-    min-width: 112px;
+    min-width: 122px;
     transition: border-color 0.08s linear, box-shadow 0.08s linear;
 }
 
@@ -776,7 +776,7 @@ body.fine-tuner-page-open .config-bar-inferior {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    contain: layout style;
 }
 
 .tach-dial-wrap[hidden] {
@@ -853,25 +853,42 @@ body.fine-tuner-page-open .config-bar-inferior {
     letter-spacing: 0.04em;
 }
 
-.tach-needle-group {
-    transform-origin: 50px 50px;
-    transition: transform 0.03s linear;
+.tach-needle-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    will-change: transform;
+    transform-origin: 50% 50%;
 }
 
-.tach-needle-blade {
-    fill: #f97316;
-    filter: drop-shadow(0 0 2.5px rgba(249, 115, 22, 0.7));
+.tach-needle-pointer {
+    position: absolute;
+    left: 50%;
+    top: 13%;
+    width: 3px;
+    height: 41%;
+    margin-left: -1.5px;
+    border-radius: 3px 3px 1px 1px;
+    background: linear-gradient(180deg, #fb923c 0%, #f97316 70%, #c2410c 100%);
+    box-shadow: 0 0 6px rgba(249, 115, 22, 0.65);
 }
 
-.tach-dial-wrap.is-redline .tach-needle-blade {
-    fill: #ef4444;
-    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.9));
+.tach-dial-wrap.is-redline .tach-needle-pointer {
+    background: linear-gradient(180deg, #fca5a5 0%, #ef4444 65%, #b91c1c 100%);
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
 }
 
-.tach-hub-cap {
-    fill: #1e293b;
-    stroke: #94a3b8;
-    stroke-width: 1.2;
+.tach-hub-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #475569 0%, #0f172a 78%);
+    border: 1.5px solid #94a3b8;
+    pointer-events: none;
 }
 
 .tach-mix-readout {
@@ -879,10 +896,13 @@ body.fine-tuner-page-open .config-bar-inferior {
     left: 50%;
     bottom: 20px;
     transform: translateX(-50%);
+    min-width: 72px;
+    justify-content: center;
+    contain: layout style;
     background: rgba(6, 10, 18, 0.92);
     border: 1px solid rgba(56, 189, 248, 0.44);
     border-radius: 6px;
-    padding: 2px 8px;
+    padding: 2px 7px;
     display: flex;
     align-items: baseline;
     gap: 3px;

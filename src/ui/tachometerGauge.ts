@@ -17,7 +17,12 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
 
-function chooseScaleMax(rawMaxRpm: number): { scaleMax: number; majorStep: number; minorPerMajor: number; div1000: boolean } {
+function chooseScaleMax(rawMaxRpm: number): {
+  scaleMax: number;
+  majorStep: number;
+  minorPerMajor: number;
+  div1000: boolean;
+} {
   const maxR = Math.max(60, rawMaxRpm);
   if (maxR <= 1200) {
     const step = maxR <= 200 ? 50 : maxR <= 500 ? 100 : 200;
@@ -25,7 +30,21 @@ function chooseScaleMax(rawMaxRpm: number): { scaleMax: number; majorStep: numbe
     return { scaleMax, majorStep: step, minorPerMajor: 2, div1000: false };
   }
   const kMax = maxR / 1000;
-  const stepK = kMax <= 4 ? 0.5 : kMax <= 10 ? 1 : kMax <= 16 ? 2 : 5;
+  // Keep 5-10 crisp major marks across all RPM ranges including 18k-22k F1 engines and 50k+ turbines
+  const stepK =
+    kMax <= 4
+      ? 0.5
+      : kMax <= 10
+        ? 1
+        : kMax <= 20
+          ? 2
+          : kMax <= 36
+            ? 4
+            : kMax <= 60
+              ? 5
+              : kMax <= 100
+                ? 10
+                : 20;
   const scaleK = Math.max(stepK * 4, Math.ceil(kMax / stepK) * stepK);
   return { scaleMax: scaleK * 1000, majorStep: stepK * 1000, minorPerMajor: 2, div1000: true };
 }
@@ -73,20 +92,17 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
   unitText.setAttribute('class', 'tach-unit-label');
   unitText.textContent = '×1000';
 
-  const needleGroup = document.createElementNS(SVG_NS, 'g');
-  needleGroup.setAttribute('class', 'tach-needle-group');
-  const needlePoly = document.createElementNS(SVG_NS, 'polygon');
-  needlePoly.setAttribute('points', '48.6,54 51.4,54 50.45,14 49.55,14');
-  needlePoly.setAttribute('class', 'tach-needle-blade');
-  needleGroup.appendChild(needlePoly);
+  svg.append(face, trackArc, redArc, ticksGroup, unitText);
 
-  const hubOuter = document.createElementNS(SVG_NS, 'circle');
-  hubOuter.setAttribute('cx', '50');
-  hubOuter.setAttribute('cy', '50');
-  hubOuter.setAttribute('r', '5.2');
-  hubOuter.setAttribute('class', 'tach-hub-cap');
+  // Hardware-composited HTML needle overlay (instant rotation, zero SVG filter re-rasterization or CSS transition lag)
+  const needleLayer = document.createElement('div');
+  needleLayer.className = 'tach-needle-layer';
+  const needleBlade = document.createElement('div');
+  needleBlade.className = 'tach-needle-pointer';
+  needleLayer.appendChild(needleBlade);
 
-  svg.append(face, trackArc, redArc, ticksGroup, unitText, needleGroup, hubOuter);
+  const hubCap = document.createElement('div');
+  hubCap.className = 'tach-hub-dot';
 
   const mixReadout = document.createElement('div');
   mixReadout.className = 'tach-mix-readout';
@@ -98,7 +114,7 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
   mixUnit.textContent = 'RPM';
   mixReadout.append(mixNum, mixUnit);
 
-  wrap.append(svg, mixReadout);
+  wrap.append(svg, needleLayer, hubCap, mixReadout);
   pillEl.appendChild(wrap);
 
   let builtScaleKey = '';
@@ -106,6 +122,9 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
   let lastRpm = 0;
   let lastMaxRpm = 8000;
   let lastOn = false;
+  let lastRenderedDeg = Number.NaN;
+  let lastRedZone: boolean | null = null;
+  let lastMixTxt = '';
 
   function rebuildScale(maxRpm: number) {
     const key = `${Math.round(maxRpm)}`;
@@ -166,15 +185,24 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
     if (mode === 'digital') return;
     rebuildScale(lastMaxRpm);
     const ratio = Math.max(0, Math.min(1.03, lastRpm / Math.max(60, currentScaleMax)));
-    const deg = START_DEG + ratio * SWEEP_DEG;
-    needleGroup.style.transform = `rotate(${deg.toFixed(2)}deg)`;
+    const deg = Math.round((START_DEG + ratio * SWEEP_DEG) * 10) / 10;
+    if (deg !== lastRenderedDeg) {
+      lastRenderedDeg = deg;
+      needleLayer.style.transform = `rotate(${deg}deg) translateZ(0)`;
+    }
 
     const redZone = lastOn && lastRpm >= lastMaxRpm * 0.85;
-    wrap.classList.toggle('is-redline', redZone);
+    if (redZone !== lastRedZone) {
+      lastRedZone = redZone;
+      wrap.classList.toggle('is-redline', redZone);
+    }
 
     if (mode === 'mix') {
       const txt = String(Math.round(lastRpm));
-      if (mixNum.textContent !== txt) mixNum.textContent = txt;
+      if (txt !== lastMixTxt) {
+        lastMixTxt = txt;
+        mixNum.textContent = txt;
+      }
     }
   }
 
@@ -184,6 +212,9 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
     pillEl!.classList.toggle('is-tach-mix', mode === 'mix');
     wrap.hidden = !isAnalog;
     mixReadout.hidden = mode !== 'mix';
+    lastRenderedDeg = Number.NaN;
+    lastRedZone = null;
+    lastMixTxt = '';
     renderValues();
   }
 
