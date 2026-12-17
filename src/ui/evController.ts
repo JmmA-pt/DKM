@@ -943,7 +943,6 @@ export function createEvController(
     setTxt('ev-dyno-title', t.dynoTitle);
     setTxt('ev-lbl-est-power', t.estPower);
     setTxt('ev-lbl-est-torque', t.estTorque);
-    setTxt('ev-cfg-live-badge', t.liveBadge);
     setTxt('ev-lbl-sum-arch', t.lblSumArch);
     setTxt('ev-lbl-sum-disp', t.lblSumDisp);
     setTxt('ev-lbl-sum-adm', t.lblSumAdm);

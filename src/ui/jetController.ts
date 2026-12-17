@@ -142,7 +142,6 @@ export function createJetController(onShowLauncher: () => void): JetController {
   const typesListEl = byId<HTMLElement>('jet-types-list');
 
   const cfgPageTitle = byId<HTMLElement>('jet-cfg-page-title');
-  const cfgLiveBadge = byId<HTMLElement>('jet-cfg-live-badge');
   const btnPagePrev = byId<HTMLButtonElement>('jet-btn-page-prev');
   const btnPageNext = byId<HTMLButtonElement>('jet-btn-page-next');
   const pageDots = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-jet-page]'));
@@ -621,7 +620,6 @@ export function createJetController(onShowLauncher: () => void): JetController {
 
     setTxt('jet-mode-pill', t.modePill);
     setTxt('jet-btn-back-launcher', t.backLauncher);
-    if (cfgLiveBadge) cfgLiveBadge.textContent = t.liveBadge;
     if (btnPagePrev) btnPagePrev.title = t.prevPageTitle;
     if (btnPageNext) btnPageNext.title = t.nextPageTitle;
     setTxt('jet-btn-3d-cutaway', t.cutaway);

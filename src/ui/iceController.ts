@@ -1401,7 +1401,6 @@ export function createIceController(
     setTxt('dyno-title', t.dynoTitle);
     setTxt('lbl-est-power', t.estPower);
     setTxt('lbl-est-torque', t.estTorque);
-    setTxt('cfg-live-badge', t.liveBadge);
     setTxt('lbl-sum-arch', t.lblSumArch);
     setTxt('lbl-sum-disp', t.lblSumDisp);
     setTxt('lbl-sum-adm', t.lblSumAdm);

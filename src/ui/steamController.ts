@@ -124,7 +124,6 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
   const typesListEl = byId<HTMLElement>('steam-types-list');
 
   const cfgPageTitle = byId<HTMLElement>('steam-cfg-page-title');
-  const cfgLiveBadge = byId<HTMLElement>('steam-cfg-live-badge');
   const btnPagePrev = byId<HTMLButtonElement>('steam-btn-page-prev');
   const btnPageNext = byId<HTMLButtonElement>('steam-btn-page-next');
   const pageDots = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-steam-page]'));
@@ -534,7 +533,6 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
 
     setTxt('steam-mode-pill', t.modePill);
     setTxt('steam-btn-back-launcher', t.backLauncher);
-    if (cfgLiveBadge) cfgLiveBadge.textContent = t.liveBadge;
     if (btnPagePrev) btnPagePrev.title = t.prevPageTitle;
     if (btnPageNext) btnPageNext.title = t.nextPageTitle;
     setTxt('steam-btn-3d-cutaway', t.cutaway);

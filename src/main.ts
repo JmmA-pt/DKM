@@ -13,6 +13,7 @@ import type { FineTunerController } from './ui/fineTunerPanel';
 import type { GarageModalController } from './ui/garageModal';
 import type { IceController } from './ui/iceController';
 import type { JetController } from './ui/jetController';
+import { initClearViewControls } from './ui/clearView';
 import { createLauncherController, type LaunchableMode, type LauncherController } from './ui/launcher';
 import type { SteamController } from './ui/steamController';
 import type { TrackModeController } from './ui/trackModeController';
@@ -263,6 +264,8 @@ function prepareMode(mode: LaunchableMode): Promise<void> {
   return Promise.all([modeLoader, ft, gar]).then(() => undefined);
 }
 
+const clearViewCtrl = initClearViewControls();
+
 launcherCtrl = createLauncherController({
   onPrepareMode: prepareMode,
   onEnterIce: (isHybrid, lang) => {
@@ -296,6 +299,7 @@ launcherCtrl = createLauncherController({
     });
   },
   onDeactivateAll: () => {
+    clearViewCtrl.setActive(false);
     iceCtrl?.deactivate();
     evCtrl?.deactivate();
     trackCtrl?.deactivate();
@@ -303,6 +307,7 @@ launcherCtrl = createLauncherController({
     jetCtrl?.deactivate();
   },
   onLangChanged: (lang) => {
+    clearViewCtrl.syncLang(lang);
     iceCtrl?.setLang(lang);
     evCtrl?.setLang(lang);
     trackCtrl?.setLang(lang);

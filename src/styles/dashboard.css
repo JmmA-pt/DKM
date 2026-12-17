@@ -1861,3 +1861,42 @@ select.input-cyber option {
         max-height: 150px;
     }
 }
+
+/* Vista Limpa: esconde toda a UI exceto a barra inferior para capturas limpas do motor */
+body.clear-view-active .app-mode-shell:not([hidden]) .ui-layer {
+    justify-content: flex-end;
+}
+
+body.clear-view-active .app-mode-shell:not([hidden]) .topbar-row,
+body.clear-view-active .app-mode-shell:not([hidden]) .dashboard-container,
+body.clear-view-active .app-mode-shell:not([hidden]) .cyl-phase-hud,
+body.clear-view-active .app-mode-shell:not([hidden]) .engine-action-dock,
+body.clear-view-active .app-mode-shell:not([hidden]) .panels-right-col,
+body.clear-view-active .part-inspect-tooltip {
+    display: none !important;
+}
+
+body.clear-view-active .motor-3d-canvas {
+    opacity: 1;
+}
+
+.btn-clear-view-bottom {
+    border-color: rgba(56, 189, 248, 0.36);
+    background: rgba(56, 189, 248, 0.08);
+    color: #bae6fd;
+    font-size: 0.67rem;
+    padding: 4px 10px;
+}
+
+.btn-clear-view-bottom:hover {
+    border-color: rgba(56, 189, 248, 0.78);
+    background: rgba(56, 189, 248, 0.20);
+    color: #ffffff;
+}
+
+.btn-clear-view-bottom.ativo {
+    border-color: rgba(56, 189, 248, 0.90);
+    background: rgba(56, 189, 248, 0.24);
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.30);
+}
