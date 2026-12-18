@@ -18,7 +18,7 @@ function makeBaseIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
     bore: 86,
     stroke: 86,
     compression_ratio: 10.5,
-    max_rpm: 7500,
+    max_rpm: 6500,
     combustivel: 'Gasolina 95',
     ciclo: '4T',
     cilindros: 4,

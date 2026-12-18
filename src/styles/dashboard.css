@@ -368,7 +368,7 @@ button {
 }
 
 body.fine-tuner-page-open .dashboard-container.dyno-compact {
-    grid-template-columns: minmax(0, 1fr) clamp(248px, 19vw, 294px);
+    grid-template-columns: minmax(0, 1fr) clamp(380px, 31vw, 510px);
 }
 
 #track-dashboard-main.dyno-compact {
@@ -1903,7 +1903,8 @@ select.input-cyber optgroup {
         max-height: min(62vh, 460px);
         max-height: min(62dvh, 460px);
     }
-    .dashboard-container {
+    .dashboard-container,
+    body.fine-tuner-page-open .dashboard-container.dyno-compact {
         grid-template-columns: 1fr;
     }
     .engine-action-dock {

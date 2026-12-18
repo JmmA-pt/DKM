@@ -1173,7 +1173,7 @@ const BASE_ICE_FALLBACK: IceConfig = {
   bore: 86,
   stroke: 86,
   compression_ratio: 10.5,
-  max_rpm: 7500,
+  max_rpm: 6500,
   combustivel: 'Gasolina 95',
   ciclo: '4T',
   cilindros: 4,
@@ -1191,7 +1191,7 @@ const BASE_ICE_FALLBACK: IceConfig = {
   clutch_type: 'Monodisco Orgânica',
   final_drive: 3.73,
   exhaust_type: 'OEM Catalisador',
-  exhaust_tips: 'Dupla',
+  exhaust_tips: 'Simples',
   exhaust_junction: 'X-Pipe',
   exhaust_diameter: 63,
   formato: 'I',
@@ -1770,7 +1770,7 @@ export function evaluateFineTunerAi(params: {
   const baseTargetSummary =
     params.mode === 'electric' && evPatch
       ? `${evPatch.topology || 'Single'} · ${evPatch.motor_type || 'PMSM'} · ${evPatch.battery_kwh || 85} kWh (${evPatch.battery_chem || 'NMC 811'}) · ${evPatch.max_rpm || 16000} RPM · ${evPatch.drive_mode || 'Normal'}`
-      : `${icePatch?.formato || 'I'}${icePatch?.cilindros || 4} ${icePatch?.bore || 86}×${icePatch?.stroke || 86} mm · ${icePatch?.admissao || 'Turbo'} · ${icePatch?.combustivel || 'Gasolina 98'} · ${icePatch?.max_rpm || 7500} RPM`;
+      : `${icePatch?.formato || 'I'}${icePatch?.cilindros || 4} ${icePatch?.bore || 86}×${icePatch?.stroke || 86} mm · ${icePatch?.admissao || 'Turbo'} · ${icePatch?.combustivel || 'Gasolina 98'} · ${icePatch?.max_rpm || 6500} RPM`;
 
   const recommendedSummary =
     diffs.length > 0

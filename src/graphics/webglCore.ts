@@ -4,6 +4,7 @@ export type MeshType =
   | 'box'
   | 'bevelBox'
   | 'cyl'
+  | 'hollowCyl'
   | 'cone'
   | 'hex'
   | 'camLobe'
@@ -441,6 +442,7 @@ export abstract class BaseMotor3DViewer {
       box,
       bevelBox: this.makeMesh(this.buildBevelBoxData(0.08)),
       cyl: this.makeMesh(this.buildCylinderData(32, 1.0, 1.0)),
+      hollowCyl: this.makeMesh(this.buildHollowCylData(28, 0.78, 1.0)),
       cone: this.makeMesh(this.buildCylinderData(32, 1.0, 0.54)),
       hex,
       camLobe: this.makeMesh(this.buildCamLobeData(32)),
@@ -458,6 +460,7 @@ export abstract class BaseMotor3DViewer {
       box,
       bevelBox: box,
       cyl: this.makeMesh(this.buildCylinderData(12, 1.0, 1.0)),
+      hollowCyl: this.makeMesh(this.buildHollowCylData(14, 0.78, 1.0)),
       cone: this.makeMesh(this.buildCylinderData(12, 1.0, 0.54)),
       hex,
       camLobe: this.makeMesh(this.buildCamLobeData(14)),
@@ -584,6 +587,78 @@ export abstract class BaseMotor3DViewer {
     }
     for (let i = 0; i < segs; i++) {
       idx.push(botCenter, botStart + i, botStart + i + 1);
+    }
+
+    return { pos, norm, idx };
+  }
+
+  public buildHollowCylData(segs: number, rInner: number, rOuter: number): MeshData {
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const idx: number[] = [];
+
+    // Outer wall
+    const outStart = 0;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      pos.push(ca * rOuter, -0.5, sa * rOuter);
+      norm.push(ca, 0, sa);
+      pos.push(ca * rOuter, 0.5, sa * rOuter);
+      norm.push(ca, 0, sa);
+    }
+    for (let i = 0; i < segs; i++) {
+      const b0 = outStart + i * 2;
+      idx.push(b0, b0 + 1, b0 + 3, b0, b0 + 3, b0 + 2);
+    }
+
+    // Inner bore wall
+    const inStart = pos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      pos.push(ca * rInner, -0.5, sa * rInner);
+      norm.push(-ca, 0, -sa);
+      pos.push(ca * rInner, 0.5, sa * rInner);
+      norm.push(-ca, 0, -sa);
+    }
+    for (let i = 0; i < segs; i++) {
+      const b0 = inStart + i * 2;
+      idx.push(b0, b0 + 3, b0 + 1, b0, b0 + 2, b0 + 3);
+    }
+
+    // Top annular cap
+    const topStart = pos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      pos.push(ca * rInner, 0.5, sa * rInner);
+      norm.push(0, 1, 0);
+      pos.push(ca * rOuter, 0.5, sa * rOuter);
+      norm.push(0, 1, 0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const v0 = topStart + i * 2;
+      idx.push(v0, v0 + 3, v0 + 1, v0, v0 + 2, v0 + 3);
+    }
+
+    // Bottom annular cap
+    const botStart = pos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      pos.push(ca * rInner, -0.5, sa * rInner);
+      norm.push(0, -1, 0);
+      pos.push(ca * rOuter, -0.5, sa * rOuter);
+      norm.push(0, -1, 0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const v0 = botStart + i * 2;
+      idx.push(v0, v0 + 1, v0 + 3, v0, v0 + 3, v0 + 2);
     }
 
     return { pos, norm, idx };

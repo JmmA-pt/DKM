@@ -1210,8 +1210,8 @@ export function createEvController(
     if (viewMode !== 'battery') setViewAndPopover('battery', 'battery');
     else setViewAndPopover('battery', activeTopPopover === 'battery' ? null : 'battery');
   });
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnCloseBattery?.addEventListener('click', () => setViewAndPopover('engine', null));
+  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(viewMode, null));
+  btnCloseBattery?.addEventListener('click', () => setViewAndPopover(viewMode, null));
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;

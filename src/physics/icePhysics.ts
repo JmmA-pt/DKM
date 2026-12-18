@@ -114,7 +114,7 @@ export function computeIdealDamperKg(params: Partial<IceConfig>): number {
     Math.max(0, Math.min(100, Number(params.turbo_bar) || 0)) +
     Math.max(0, Math.min(100, Number(params.sc_bar) || 0));
   const boostMult = 1.0 + Math.min(0.45, boostTotal * 0.08);
-  const maxR = Math.max(1500, Number(params.max_rpm) || 7500);
+  const maxR = Math.max(1500, Number(params.max_rpm) || 6500);
   const rpmMult = Math.max(0.75, Math.min(1.16, 1.06 - (maxR - 6500) * 0.000022));
   const pisIdealMap: Record<string, number> = {
     Alumínio: 1.0,
@@ -605,7 +605,7 @@ export function computeIceDyno(
     effEvKw = rawEvKw * batScale;
   }
 
-  const maxRpm = Math.max(1000, Math.min(100000, Math.round(Number(params.max_rpm) || 7500)));
+  const maxRpm = Math.max(1000, Math.min(100000, Math.round(Number(params.max_rpm) || 6500)));
   const maxRpmDyno = Math.max(1500, maxRpm);
   const startRpm = Math.min(1000, Math.round(maxRpmDyno * 0.15));
   const steps = 48;

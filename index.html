@@ -890,7 +890,7 @@
                 <div class="subsystem-popover" id="popover-gearbox" role="region" aria-label="Caixa de Velocidades">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="gb-panel-title">CAIXA DE VELOCIDADES</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-gearbox" aria-label="Fechar">×</button>
+                        <button type="button" class="btn-popover-close" id="btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
                     </div>
                     <div class="grid-2-col">
                         <div class="campo-grupo campo-span-2">
@@ -965,7 +965,7 @@
                 <div class="subsystem-popover" id="popover-exhaust" role="region" aria-label="Sistema de Escape">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="exh-panel-title">PERCURSO &amp; ESCAPE</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-exhaust" aria-label="Fechar">×</button>
+                        <button type="button" class="btn-popover-close" id="btn-close-exhaust" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
                     </div>
                     <div class="grid-2-col">
                         <div class="campo-grupo">
@@ -981,8 +981,8 @@
                         <div class="campo-grupo">
                             <label for="select-exhaust-tips" id="lbl-exh-tips">SAÍDA / PONTEIRAS</label>
                             <select id="select-exhaust-tips" class="input-cyber">
-                                <option value="Simples">Simples</option>
-                                <option value="Dupla" selected>Dupla</option>
+                                <option value="Simples" selected>Simples</option>
+                                <option value="Dupla">Dupla</option>
                                 <option value="Quádrupla">Quádrupla</option>
                             </select>
                         </div>
@@ -1013,7 +1013,7 @@
                 <div class="subsystem-popover popover-electric" id="popover-electric" role="region" aria-label="Parte Elétrica e Híbrida">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="el-panel-title">PARTE ELÉTRICA &amp; HÍBRIDA</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-electric" aria-label="Fechar">×</button>
+                        <button type="button" class="btn-popover-close" id="btn-close-electric" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
                     </div>
                     <div class="electric-subview-bar" role="group" aria-label="Vista 3D Elétrica">
                         <button type="button" class="btn-3d-ctrl ativo" id="btn-el-view-both">Conjunto Elétrico (Motor + Bateria)</button>
@@ -1472,7 +1472,7 @@
                     </div>
                     <div class="campo-grupo">
                         <label for="input-rpm" id="lbl-rpm">ROTAÇÃO MÁX. (RPM)</label>
-                        <input type="number" id="input-rpm" class="input-cyber" value="7500" step="100" min="1000" max="100000">
+                        <input type="number" id="input-rpm" class="input-cyber" value="6500" step="100" min="1000" max="100000">
                     </div>
                 </div>
             </div>
@@ -1488,12 +1488,12 @@
                     <div class="summary-pill">
                         <span id="lbl-sum-disp">CILINDRADA</span>
                         <strong id="sum-disp-val">1.40 L</strong>
-                        <small id="sum-geo-sub">75×79 mm · 7500 RPM</small>
+                        <small id="sum-geo-sub">75×79 mm · 6500 RPM</small>
                     </div>
                     <div class="summary-pill dyno-est-power">
                         <span id="lbl-est-power">POTÊNCIA EST.</span>
                         <strong id="dyno-est-power-val">277 kW</strong>
-                        <small id="dyno-est-power-rpm">@ 7500 RPM</small>
+                        <small id="dyno-est-power-rpm">@ 6500 RPM</small>
                     </div>
                     <div class="summary-pill dyno-est-torque">
                         <span id="lbl-est-torque">BINÁRIO EST.</span>
@@ -1543,7 +1543,7 @@
                 <div class="subsystem-popover" id="ev-popover-gearbox" role="region" aria-label="Redutor e Caixa EV">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="ev-gb-panel-title">REDUTOR &amp; CAIXA EV</span>
-                        <button type="button" class="btn-popover-close" id="ev-btn-close-gearbox" aria-label="Fechar">×</button>
+                        <button type="button" class="btn-popover-close" id="ev-btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
                     </div>
                     <div class="grid-2-col">
                         <div class="campo-grupo">
@@ -1599,7 +1599,7 @@
                 <div class="subsystem-popover" id="ev-popover-battery" role="region" aria-label="Pack de Bateria HV">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="ev-bat-panel-title">PACK DE BATERIA HV</span>
-                        <button type="button" class="btn-popover-close" id="ev-btn-close-battery" aria-label="Fechar">×</button>
+                        <button type="button" class="btn-popover-close" id="ev-btn-close-battery" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
                     </div>
                     <div class="grid-2-col">
                         <div class="campo-grupo">

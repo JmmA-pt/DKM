@@ -248,7 +248,7 @@ export function createIceController(
     preSpaceThrottlePct: 0,
     currentRpm: 0,
     idleRpm: 950,
-    maxRpm: 7500,
+    maxRpm: 6500,
     inertiaFactor: 1.0,
     rotInertia: 0.15,
     slowMo: 1,
@@ -301,7 +301,7 @@ export function createIceController(
     const rawBore = parseFloat(inputBore?.value ?? '86');
     const rawStroke = parseFloat(inputStroke?.value ?? '86');
     const rawCr = parseFloat(inputCr?.value ?? '10.5');
-    const rawRpm = parseInt(inputRpm?.value ?? '7500', 10);
+    const rawRpm = parseInt(inputRpm?.value ?? '6500', 10);
     const rawTurbo = inputTurboBoost ? parseFloat(inputTurboBoost.value) : 0;
     const rawSc = inputScBoost ? parseFloat(inputScBoost.value) : 0;
     const rawDamperWeight = inputDamperWeight ? parseFloat(inputDamperWeight.value) : 3.2;
@@ -315,7 +315,7 @@ export function createIceController(
       bore: Number.isFinite(rawBore) && rawBore > 0 ? Math.max(10.0, Math.min(1000.0, rawBore)) : 86.0,
       stroke: Number.isFinite(rawStroke) && rawStroke > 0 ? Math.max(10.0, Math.min(1000.0, rawStroke)) : 86.0,
       compression_ratio: Number.isFinite(rawCr) && rawCr > 0 ? Math.max(2.0, Math.min(200.0, rawCr)) : 10.5,
-      max_rpm: Number.isFinite(rawRpm) && rawRpm > 0 ? Math.max(1000, Math.min(100000, rawRpm)) : 7500,
+      max_rpm: Number.isFinite(rawRpm) && rawRpm > 0 ? Math.max(1000, Math.min(100000, rawRpm)) : 6500,
       combustivel: selectCombustivel?.value || 'Gasolina 95',
       ciclo: '4T',
       cilindros: parseInt(selectCilindros?.value ?? '4', 10) || 4,
@@ -353,7 +353,7 @@ export function createIceController(
         ? Math.max(2.0, Math.min(5.0, Math.round((parseFloat(inputFinalDrive.value) || 3.73) * 100) / 100))
         : 3.73,
       exhaust_type: selectExhaustType ? selectExhaustType.value : 'OEM Catalisador',
-      exhaust_tips: selectExhaustTips ? selectExhaustTips.value : 'Dupla',
+      exhaust_tips: selectExhaustTips ? selectExhaustTips.value : 'Simples',
       exhaust_junction:
         EXHAUST_JUNCTION_FORMATS.includes(fmtVal) && selectExhaustJunction
           ? selectExhaustJunction.value
@@ -492,7 +492,7 @@ export function createIceController(
           ? rawThr * 0.35
           : 0.0
         : rawThr;
-      const maxR = Math.max(1500, engineSim.maxRpm || 7500);
+      const maxR = Math.max(1500, engineSim.maxRpm || 6500);
       const idle = Math.min(maxR - 200, Math.max(600, engineSim.idleRpm || 950));
       const idleJitter = idle + Math.sin(now * 0.008) * 18;
       if (thr <= 0.005) {
@@ -1786,9 +1786,9 @@ export function createIceController(
   btnElViewBoth?.addEventListener('click', () => setViewAndPopover('electric', 'electric'));
   btnElViewMotor?.addEventListener('click', () => setViewAndPopover('emotor', 'electric'));
   btnElViewBattery?.addEventListener('click', () => setViewAndPopover('battery', 'electric'));
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnCloseExhaust?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnCloseElectric?.addEventListener('click', () => setViewAndPopover('engine', null));
+  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(viewMode, null));
+  btnCloseExhaust?.addEventListener('click', () => setViewAndPopover(viewMode, null));
+  btnCloseElectric?.addEventListener('click', () => setViewAndPopover(viewMode, null));
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -1989,7 +1989,7 @@ export function createIceController(
   bindNumericBounds(inputCr, 4.0, 200.0, 10.5, 1, false);
   bindNumericBounds(inputTurboBoost, 0.1, 100.0, 1.5, 1, true);
   bindNumericBounds(inputScBoost, 0.1, 100.0, 0.8, 1, true);
-  bindNumericBounds(inputRpm, 1000, 100000, 7500, 0, false);
+  bindNumericBounds(inputRpm, 1000, 100000, 6500, 0, false);
 
   [
     selectVAngle,
@@ -2115,7 +2115,7 @@ export function createIceController(
         config: p,
         peak_power_kw: Math.round(engineSim.peakPowerKw || 0),
         peak_torque_nm: Math.round(engineSim.peakTorqueNm || 0),
-        max_rpm: Math.round(p.max_rpm || 7500),
+        max_rpm: Math.round(p.max_rpm || 6500),
         summary: `${fmtTag} · ${litros} L · ${p.admissao}${hybTag}`,
       };
     },
@@ -2294,7 +2294,7 @@ export function createIceController(
       return {
         peakPowerKw: Math.round(engineSim.peakPowerKw || 0),
         peakTorqueNm: Math.round(engineSim.peakTorqueNm || 0),
-        maxRpm: Math.round(cfg.max_rpm || 7500),
+        maxRpm: Math.round(cfg.max_rpm || 6500),
         config: cfg,
         hasAlert: Boolean(rpmAlertaMsg && rpmAlertaMsg.classList.contains('ativo')),
         viewer: motor3D,

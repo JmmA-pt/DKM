@@ -758,7 +758,7 @@ function resolveVehicleParams(input: TrackVehicleInput) {
       : 0.9;
 
   const idleRpm = Math.max(0, input.idleRpm || (isEv ? 0 : 850));
-  const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 7500));
+  const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 6500));
   const topGearRatio = Math.max(0.4, gearRatios[gearRatios.length - 1] || 1.0);
 
   // Max speed allowed by gearing at redline

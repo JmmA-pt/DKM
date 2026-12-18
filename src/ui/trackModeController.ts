@@ -257,7 +257,7 @@ export function createTrackModeController(hooks: {
       preSpaceThrottlePct: 0,
       currentRpm: runState ? runState.rpm : idleRpm,
       idleRpm,
-      maxRpm: activeIceConfig.max_rpm || 7500,
+      maxRpm: activeIceConfig.max_rpm || 6500,
       inertiaFactor: 1,
       rotInertia: 1,
       slowMo: 1,
@@ -267,9 +267,9 @@ export function createTrackModeController(hooks: {
       unitMode: 'metric',
       dynoPoints: activeVehicleInput?.dynoPoints || [],
       peakPowerKw: activeVehicleInput?.peakPowerKw || 0,
-      peakPowerRpm: activeIceConfig.max_rpm || 7500,
+      peakPowerRpm: activeIceConfig.max_rpm || 6500,
       peakTorqueNm: activeVehicleInput?.peakTorqueNm || 0,
-      peakTorqueRpm: Math.round((activeIceConfig.max_rpm || 7500) * 0.65),
+      peakTorqueRpm: Math.round((activeIceConfig.max_rpm || 6500) * 0.65),
       icePeakPowerKw: activeVehicleInput?.peakPowerKw || 0,
       icePeakTorqueNm: activeVehicleInput?.peakTorqueNm || 0,
       evPeakPowerKw: activeMode === 'hybrid' ? activeIceConfig.emotor_kw || 0 : 0,
@@ -366,7 +366,7 @@ export function createTrackModeController(hooks: {
           if (!runState) return 880;
           return runState.running || runState.elapsedSec > 0 ? runState.rpm : 880;
         },
-        getMaxRpm: () => activeIceConfig.max_rpm || 7500,
+        getMaxRpm: () => activeIceConfig.max_rpm || 6500,
         getIdleRpm: () => (activeIceConfig.combustivel?.includes('Diesel') ? 700 : 880),
         getThrottlePct: () => Math.round((runState?.throttle || 0) * 100),
         getSlowMo: () => 1,
@@ -384,7 +384,7 @@ export function createTrackModeController(hooks: {
             false
           );
           const cvtFrac = b.isContinuous
-            ? Math.max(0, (runState?.rpm || 0) / Math.max(1, activeIceConfig.max_rpm || 7500))
+            ? Math.max(0, (runState?.rpm || 0) / Math.max(1, activeIceConfig.max_rpm || 6500))
             : 0;
           return getOutputDriveScale(
             runState?.gear || 1,
@@ -579,7 +579,7 @@ export function createTrackModeController(hooks: {
         peakPowerKw: iceDyno.peakPowerKw,
         peakTorqueNm: iceDyno.peakTorqueNm,
         idleRpm,
-        maxRpm: activeIceConfig.max_rpm || 7500,
+        maxRpm: activeIceConfig.max_rpm || 6500,
         dynoPoints: iceDyno.points,
         iceConfig: activeIceConfig,
         customGearRatios: activeIceConfig.gear_ratios,
@@ -798,7 +798,7 @@ export function createTrackModeController(hooks: {
       liveReadout.textContent = `${runState.speedKmh} km/h · ${Math.round(runState.rpm)} RPM · ${gStr} · ${pct}%`;
     }
     if (telRpmVal) telRpmVal.textContent = `${Math.round(runState.rpm)} RPM`;
-    tachGauge.update(runState.rpm, activeVehicleInput?.maxRpm || 7500, runState.running);
+    tachGauge.update(runState.rpm, activeVehicleInput?.maxRpm || 6500, runState.running);
     if (telGearVal) telGearVal.textContent = gStr;
     if (telPedalVal) {
       telPedalVal.textContent =
@@ -887,7 +887,7 @@ export function createTrackModeController(hooks: {
       if (runState.lapFinished || runState.elapsedSec > 0) {
         subDyn.textContent = `Lat ${runState.peakLatG.toFixed(2)}G · Acc ${runState.peakAccelG.toFixed(2)}G · Brk ${runState.peakBrakeG.toFixed(2)}G`;
       } else {
-        subDyn.textContent = `${Math.round(activeVehicleInput?.peakTorqueNm || 0)} Nm · ${activeVehicleInput?.maxRpm || 7500} RPM`;
+        subDyn.textContent = `${Math.round(activeVehicleInput?.peakTorqueNm || 0)} Nm · ${activeVehicleInput?.maxRpm || 6500} RPM`;
       }
     }
 

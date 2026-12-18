@@ -774,7 +774,7 @@ class EngineAudioSynthesizer {
     if (this.ctx.state === 'suspended') return;
     const p = params || {};
     const rpm = Math.max(0, Number(sim.currentRpm) || 0);
-    const maxR = Math.max(1500, Number(sim.maxRpm) || 7500);
+    const maxR = Math.max(1500, Number(sim.maxRpm) || 6500);
     const thr = Math.max(0, Math.min(1, (Number(sim.throttlePct) || 0) / 100.0));
     const fmt = String(p.formato || 'I').toUpperCase();
     const cyl = Math.max(1, Number(p.cilindros) || 4);
