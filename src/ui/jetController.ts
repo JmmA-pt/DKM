@@ -1,5 +1,5 @@
 import { engineAudio } from '../audio/engineAudio';
-import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
+import { bindDynoCanvasHover, drawDynoChart, triggerDynoDrawIn } from '../charts/dynoChart';
 import { JetMotor3DViewer } from '../graphics/jetViewer';
 import { JET_I18N } from '../i18n/jet';
 import {
@@ -229,8 +229,15 @@ export function createJetController(onShowLauncher: () => void): JetController {
   };
 
   function setActivePage(pageIdx: number) {
+    const prevPageIdx = currentPageIdx;
     const total = Math.max(1, pagePanes.length);
     currentPageIdx = Math.max(0, Math.min(total - 1, pageIdx));
+    if (currentPageIdx !== prevPageIdx) {
+      cfgPageTitle?.closest('.config-bar-inferior')?.setAttribute(
+        'data-page-dir',
+        currentPageIdx > prevPageIdx ? 'next' : 'prev'
+      );
+    }
     const t = JET_I18N[currentLang] || JET_I18N.pt;
     const showDyno = currentPageIdx === 3;
 
@@ -259,6 +266,9 @@ export function createJetController(onShowLauncher: () => void): JetController {
     }
     viewer?.setRightPanelVisible(showDyno, false);
     if (showDyno) {
+      if (currentPageIdx === 3 && prevPageIdx !== 3) {
+        triggerDynoDrawIn(dynoCanvas);
+      }
       redrawCharts();
       requestAnimationFrame(() => redrawCharts());
     }

@@ -920,7 +920,8 @@
 /* Fine Tuner Studio Right Extension (Assistente IA ancorado à direita sobre a barra inferior) */
 .fine-tuner-panel {
     width: 100%;
-    max-height: min(340px, calc(100vh - 280px));
+    max-height: min(460px, calc(100vh - 230px));
+    max-height: min(460px, calc(100dvh - 230px));
     background: linear-gradient(180deg, rgba(13, 17, 25, 0.92) 0%, rgba(8, 10, 16, 0.95) 100%);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -947,9 +948,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 7px 10px;
+    padding: 6px 9px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(245, 158, 11, 0.06);
+    flex-shrink: 0;
 }
 
 .ft-title-wrap {
@@ -978,10 +980,12 @@
 }
 
 .ft-body {
-    padding: 9px 10px;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 7px 9px 9px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
     overflow-y: auto;
 }
 
@@ -1125,13 +1129,13 @@
 }
 
 .ft-ai-box {
-    padding: 7px 8px;
+    padding: 6px 8px;
     border-radius: 8px;
     background: linear-gradient(180deg, rgba(20, 29, 44, 0.85) 0%, rgba(12, 17, 28, 0.90) 100%);
     border: 1px solid rgba(56, 189, 248, 0.30);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
 }
 
 .ft-ai-head {
@@ -1172,13 +1176,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
 }
 
 .ft-ai-tips li {
-    font-size: 0.64rem;
-    line-height: 1.3;
-    padding: 4px 6px;
+    font-size: 0.62rem;
+    line-height: 1.28;
+    padding: 3px 6px;
     border-radius: 5px;
     background: rgba(255, 255, 255, 0.04);
     border-left: 2px solid #38bdf8;
@@ -1229,7 +1233,7 @@
 
 @media (max-width: 1020px) {
     .fine-tuner-panel {
-        max-height: 40vh;
+        max-height: none;
     }
 }
 
@@ -1245,7 +1249,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .fine-tuner-panel {
-        max-height: 36vh;
+        max-height: none;
     }
 }
 
@@ -1332,11 +1336,12 @@ body:not(.fine-tuner-page-open) #ev-btn-3d-exploded {
 }
 
 .ft-whisper-note {
-    margin-top: 5px;
-    font-size: 0.68rem;
+    margin-top: 4px;
+    font-size: 0.65rem;
     font-style: italic;
-    color: rgba(186, 230, 253, 0.72);
+    color: rgba(186, 230, 253, 0.78);
     line-height: 1.35;
+    overflow-wrap: anywhere;
 }
 
 /* Secção de Easter Eggs Descobertos nas Definições */

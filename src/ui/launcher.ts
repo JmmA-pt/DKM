@@ -87,6 +87,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
 
   let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
   let shellEnterTimer: ReturnType<typeof setTimeout> | null = null;
+  let overlayFadeTimer: ReturnType<typeof setTimeout> | null = null;
   let isLaunchingMode = false;
 
   const settingsEggsRow = document.getElementById('settings-eggs-row') as HTMLElement | null;
@@ -283,15 +284,42 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       clearTimeout(launchTransitionTimer);
       launchTransitionTimer = null;
     }
+    if (overlayFadeTimer) {
+      clearTimeout(overlayFadeTimer);
+      overlayFadeTimer = null;
+    }
     isLaunchingMode = false;
     screenLauncher?.classList.remove('is-launching');
     launcherCards.forEach((card) => {
       card.classList.remove('is-selected-launch', 'is-dismissed-launch');
     });
     if (launchOverlay) {
-      launchOverlay.classList.remove('is-active');
+      launchOverlay.classList.remove('is-active', 'is-fading-out');
       launchOverlay.hidden = true;
       launchOverlay.removeAttribute('data-mode');
+    }
+  }
+
+  function revealShellCrossfade(mode: LaunchableMode) {
+    const activeShell =
+      mode === 'jet'
+        ? shellJet
+        : mode === 'steam'
+          ? shellSteam
+          : mode === 'track'
+            ? shellTrack
+            : mode === 'electric'
+              ? shellEv
+              : shellIce;
+    if (activeShell) {
+      if (shellEnterTimer) clearTimeout(shellEnterTimer);
+      activeShell.classList.remove('is-entering');
+      void activeShell.offsetWidth;
+      activeShell.classList.add('is-entering');
+      shellEnterTimer = setTimeout(() => {
+        activeShell.classList.remove('is-entering');
+        shellEnterTimer = null;
+      }, 220);
     }
   }
 
@@ -338,6 +366,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       if (shellIce) shellIce.hidden = false;
       hooks.onEnterIce(mode === 'hybrid', appState.appLang);
     }
+    revealShellCrossfade(mode);
   }
 
   function launchWithAnimation(mode: LaunchableMode, selectedCard: HTMLElement | null) {
@@ -396,26 +425,23 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       launchTransitionTimer = null;
       void prepPromise.then(() => {
         enterPowertrainMode(mode);
-        resetLauncherTransition();
-        const activeShell =
-          mode === 'jet'
-            ? shellJet
-            : mode === 'steam'
-              ? shellSteam
-              : mode === 'track'
-                ? shellTrack
-                : mode === 'electric'
-                  ? shellEv
-                  : shellIce;
-        if (activeShell) {
-          if (shellEnterTimer) clearTimeout(shellEnterTimer);
-          activeShell.classList.remove('is-entering');
-          void activeShell.offsetWidth;
-          activeShell.classList.add('is-entering');
-          shellEnterTimer = setTimeout(() => {
-            activeShell.classList.remove('is-entering');
-            shellEnterTimer = null;
-          }, 460);
+        isLaunchingMode = false;
+        screenLauncher?.classList.remove('is-launching');
+        launcherCards.forEach((card) => {
+          card.classList.remove('is-selected-launch', 'is-dismissed-launch');
+        });
+        if (launchOverlay) {
+          launchOverlay.classList.remove('is-active');
+          launchOverlay.classList.add('is-fading-out');
+          if (overlayFadeTimer) clearTimeout(overlayFadeTimer);
+          overlayFadeTimer = setTimeout(() => {
+            overlayFadeTimer = null;
+            if (launchOverlay) {
+              launchOverlay.classList.remove('is-fading-out');
+              launchOverlay.hidden = true;
+              launchOverlay.removeAttribute('data-mode');
+            }
+          }, reduceMotion ? 40 : 200);
         }
       });
     }, durationMs);

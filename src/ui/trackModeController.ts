@@ -19,6 +19,13 @@ import {
   type TrackRunState,
   type TrackVehicleInput,
 } from '../physics/trackSim';
+import {
+  DEFAULT_EV_SAMPLE,
+  DEFAULT_ICE_SAMPLE,
+  getTrackPresetByKey,
+  getTrackPresetDynoSummary,
+  TRACK_PRESET_ENGINES,
+} from '../physics/trackPresets';
 import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
 import type {
@@ -43,85 +50,6 @@ export interface TrackModeController {
   getActiveEngineMode(): EngineMode;
 }
 
-const DEFAULT_ICE_SAMPLE: IceConfig = {
-  bore: 86,
-  stroke: 86,
-  compression_ratio: 10.6,
-  max_rpm: 8200,
-  combustivel: 'Gasolina 98',
-  ciclo: '4T',
-  cilindros: 6,
-  admissao: 'Turbo',
-  turbo_config: 'Paralelo',
-  fuel_system: 'Injeção',
-  intake_type: 'ITBs',
-  intake_material: 'Fibra de Carbono',
-  radiator_type: 'Triple-Pass Racing',
-  flywheel: 'Aligeirado Cromoly',
-  damper: 'Elastómero OEM',
-  damper_weight: 2.8,
-  gearbox_type: 'DCT',
-  gearbox_speeds: 6,
-  clutch_type: 'Carbono Multi-Disco',
-  final_drive: 3.73,
-  exhaust_type: 'Race Titanium',
-  exhaust_tips: 'Dupla',
-  exhaust_junction: 'X-Pipe',
-  exhaust_diameter: 76,
-  formato: 'I',
-  v_angle: '60',
-  material: 'Alumínio',
-  piston_material: 'Forged',
-  camshaft: 'DOHC',
-  valve_type: 'Molas',
-  num_valvulas: 4,
-  turbo_bar: 1.5,
-  sc_bar: 0,
-  hybrid_type: 'PHEV P2+P4',
-  emotor_arch: 'PMSM Radial',
-  emotor_kw: 140,
-  emotor_winding: 'Hairpin Cobre',
-  emotor_cooling: 'Glicol (Camisa)',
-  inverter_type: 'SiC Dual 800V',
-  hv_voltage: 400,
-  battery_arch: 'Sub-Piso',
-  battery_chem: 'NMC 811',
-  cell_format: 'Prismática',
-  battery_kwh: 18,
-  hybrid_mode: 'Equilibrado',
-  hybrid_enabled: false,
-};
-
-const DEFAULT_EV_SAMPLE: EvConfig = {
-  topology: 'Dual',
-  motor_type: 'PMSM',
-  stator_diam: 250,
-  stack_len: 165,
-  poles: 8,
-  winding: 'Hairpin Cobre',
-  housing_mat: 'Alumínio Fundido',
-  rotor_type: 'Neodímio N52 (V-Shape)',
-  cooling: 'Óleo Direto',
-  bearing_type: 'Cerâmica Si3N4',
-  field_weakening: 'Agressivo',
-  regen_mode: 'One-Pedal Alta (180 kW)',
-  rotor_mass: 14.5,
-  voltage: 800,
-  inverter: 'SiC Dual',
-  currentLimit: 750,
-  current_limit: 750,
-  battery_chem: 'NCA Performance',
-  battery_kwh: 90,
-  cell_format: 'Cilíndrica 4680',
-  pack_arch: 'Skateboard (Piso)',
-  drive_mode: 'Sport',
-  max_rpm: 18000,
-  gearbox_type: 'Caixa EV 2V',
-  gearbox_speeds: '2',
-  diff_type: 'e-LSD Vetorizado',
-  final_drive: 9.73,
-} as EvConfig & { currentLimit?: number };
-
 const TRK_I18N = {
   pt: {
     backLauncher: '← Início',
@@ -130,13 +58,15 @@ const TRK_I18N = {
     cutawayOff: 'Bloco Fechado',
     autoRotate: 'Auto-Rodar',
     resetView: 'Repor Vista',
-    pageTitle: 'SIMULADOR DE PISTA · MOTORES GUARDADOS',
+    pageTitle: 'SIMULADOR DE PISTA · MOTORES PREDEF. & GUARDADOS',
     liveBadge: 'MODELO 3D ATIVO',
     screenTitle: 'TELEMETRIA DE PISTA',
     legAccel: 'Aceleração',
     legCoast: 'Curva / Parcial',
     legBrake: 'Travagem',
-    lblSavedEngine: 'MOTOR GUARDADO',
+    lblSavedEngine: 'MOTOR (PREDEF. / GUARDADO)',
+    presetGroupLabel: 'Motores Predefinidos',
+    savedGroupLabel: 'Motores Guardados',
     lblCircuit: 'CIRCUITO',
     lblControls: 'SIMULAÇÃO DE VOLTA',
     runStart: '▶ Simular Volta',
@@ -188,13 +118,15 @@ const TRK_I18N = {
     cutawayOff: 'Solid Block',
     autoRotate: 'Auto-Rotate',
     resetView: 'Reset View',
-    pageTitle: 'TRACK SIMULATOR · SAVED ENGINES',
+    pageTitle: 'TRACK SIMULATOR · PRESET & SAVED ENGINES',
     liveBadge: '3D MODEL LIVE',
     screenTitle: 'TRACK TELEMETRY',
     legAccel: 'Throttle',
     legCoast: 'Corner / Coast',
     legBrake: 'Braking',
-    lblSavedEngine: 'SAVED ENGINE',
+    lblSavedEngine: 'ENGINE (PRESET / SAVED)',
+    presetGroupLabel: 'Predefined Engines',
+    savedGroupLabel: 'Saved Engines',
     lblCircuit: 'CIRCUIT',
     lblControls: 'LAP SIMULATION',
     runStart: '▶ Run Lap',
@@ -628,7 +560,7 @@ export function createTrackModeController(hooks: {
         gearboxSpeeds: activeEvConfig.gearbox_speeds,
         diffType: activeEvConfig.diff_type,
         finalDrive: activeEvConfig.final_drive,
-        viewMode: 'engine',
+        viewMode: 'all',
       });
       evViewer?.setRightPanelVisible(true, true);
       if (isTrackActive()) evViewer?.resumeLoop();
@@ -674,7 +606,7 @@ export function createTrackModeController(hooks: {
         flywheel: activeIceConfig.flywheel,
         damper: activeIceConfig.damper,
         damperWeight: activeIceConfig.damper_weight,
-        viewMode: 'engine',
+        viewMode: 'all',
         gearboxType: activeIceConfig.gearbox_type,
         gearboxSpeeds: activeIceConfig.gearbox_speeds,
         gearRatios: activeIceConfig.gear_ratios,
@@ -715,10 +647,32 @@ export function createTrackModeController(hooks: {
     syncCylinderPhaseHud();
   }
 
-  function getSavedEntryByKey(key: string): SavedEngine | null {
+  function getSelectedEngineEntry(key: string): {
+    mode: EngineMode;
+    name: string;
+    config: Record<string, unknown>;
+  } | null {
+    const preset = getTrackPresetByKey(key);
+    if (preset) {
+      return {
+        mode: preset.mode,
+        name: preset.name[currentLang],
+        config: preset.config as unknown as Record<string, unknown>,
+      };
+    }
     if (!key.startsWith('saved:')) return null;
     const id = Number(key.slice(6));
-    return savedList.find((e) => Number(e.id) === id) || null;
+    const saved = savedList.find((e) => Number(e.id) === id);
+    return saved
+      ? { mode: saved.mode, name: saved.name, config: saved.config }
+      : null;
+  }
+
+  function escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/"/g, '&quot;');
   }
 
   async function refreshSavedEngines() {
@@ -726,38 +680,54 @@ export function createTrackModeController(hooks: {
     const t = TRK_I18N[currentLang];
 
     if (engineNotice) {
-      engineNotice.hidden = savedList.length > 0;
-      engineNotice.textContent = t.noSavedNotice;
+      engineNotice.hidden = true;
     }
 
-    if (savedList.length === 0) {
-      selectedEngineKey = '';
-      if (selectEngine) {
-        selectEngine.innerHTML = `<option value="">${t.noSavedOption}</option>`;
-        selectEngine.disabled = true;
-      }
+    const savedOpts = savedList.map((e) => ({
+      key: `saved:${e.id}`,
+      label: `[${t.modeLabels[e.mode]}] ${e.name} (${Math.round(e.peak_power_kw)} kW · ${Math.round(e.peak_torque_nm)} Nm)`,
+    }));
+
+    const presetOpts = TRACK_PRESET_ENGINES.map((p) => {
+      const dyno = getTrackPresetDynoSummary(p);
+      return {
+        key: p.key,
+        label: `[${t.modeLabels[p.mode]}] ${p.name[currentLang]} (${Math.round(dyno.peakPowerKw)} kW · ${Math.round(dyno.peakTorqueNm)} Nm)`,
+      };
+    });
+
+    const allOpts = [...savedOpts, ...presetOpts];
+    if (allOpts.length === 0) {
       clearNoEngineState();
       return;
     }
 
+    const hasPrev = allOpts.some((o) => o.key === selectedEngineKey);
+    selectedEngineKey = hasPrev ? selectedEngineKey : allOpts[0].key;
+
     if (selectEngine) {
       selectEngine.disabled = false;
-      const opts: Array<{ key: string; label: string }> = savedList.map((e) => ({
-        key: `saved:${e.id}`,
-        label: `[${t.modeLabels[e.mode]}] ${e.name} (${Math.round(e.peak_power_kw)} kW · ${Math.round(e.peak_torque_nm)} Nm)`,
-      }));
-
-      selectEngine.innerHTML = opts
-        .map((o) => `<option value="${o.key}">${o.label.replace(/</g, '&lt;')}</option>`)
-        .join('');
-
-      const hasPrev = opts.some((o) => o.key === selectedEngineKey);
-      selectedEngineKey = hasPrev ? selectedEngineKey : opts[0].key;
+      const renderOpt = (o: { key: string; label: string }) =>
+        `<option value="${escapeHtml(o.key)}">${escapeHtml(o.label)}</option>`;
+      const groups: string[] = [];
+      if (savedOpts.length > 0) {
+        groups.push(
+          `<optgroup label="${escapeHtml(t.savedGroupLabel)}">${savedOpts.map(renderOpt).join('')}</optgroup>`
+        );
+      }
+      groups.push(
+        `<optgroup label="${escapeHtml(t.presetGroupLabel)}">${presetOpts.map(renderOpt).join('')}</optgroup>`
+      );
+      selectEngine.innerHTML = groups.join('');
       selectEngine.value = selectedEngineKey;
     }
 
-    const found = getSavedEntryByKey(selectedEngineKey) || savedList[0];
-    applySelectedEngine({ mode: found.mode, name: found.name, config: found.config });
+    const found = getSelectedEngineEntry(selectedEngineKey) || getSelectedEngineEntry(allOpts[0].key);
+    if (found) {
+      applySelectedEngine(found);
+    } else {
+      clearNoEngineState();
+    }
   }
 
   function recomputeProfileAndReset() {
@@ -1045,9 +1015,9 @@ export function createTrackModeController(hooks: {
 
   selectEngine?.addEventListener('change', () => {
     selectedEngineKey = selectEngine.value;
-    const found = getSavedEntryByKey(selectedEngineKey);
+    const found = getSelectedEngineEntry(selectedEngineKey);
     if (found) {
-      applySelectedEngine({ mode: found.mode, name: found.name, config: found.config });
+      applySelectedEngine(found);
     }
   });
 

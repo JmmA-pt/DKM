@@ -10,6 +10,11 @@ import {
   TRACK_CIRCUIT_LIST,
   type TrackVehicleInput,
 } from '../src/physics/trackSim';
+import {
+  getTrackPresetByKey,
+  getTrackPresetDynoSummary,
+  TRACK_PRESET_ENGINES,
+} from '../src/physics/trackPresets';
 import type { EvConfig, IceConfig } from '../src/types/powertrain';
 
 function makeIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
@@ -268,5 +273,63 @@ describe('trackSim', () => {
     expect(run.sectorTimesSec[0]).not.toBeNull();
     expect(run.sectorTimesSec[1]).not.toBeNull();
     expect(run.sectorTimesSec[2]).not.toBeNull();
+  });
+
+  it('provides three predefined Track Sim engines (ICE, Hybrid, Electric) that simulate cleanly', () => {
+    expect(TRACK_PRESET_ENGINES.map((p) => p.mode)).toEqual(['ice', 'hybrid', 'electric']);
+    expect(getTrackPresetByKey('preset:ice')?.mode).toBe('ice');
+    expect(getTrackPresetByKey('preset:hybrid')?.mode).toBe('hybrid');
+    expect(getTrackPresetByKey('preset:electric')?.mode).toBe('electric');
+    expect(getTrackPresetByKey('saved:1')).toBeNull();
+
+    const monza = buildTrackGeometry('monza');
+
+    for (const preset of TRACK_PRESET_ENGINES) {
+      const summary = getTrackPresetDynoSummary(preset);
+      expect(summary.peakPowerKw).toBeGreaterThan(100);
+      expect(summary.peakTorqueNm).toBeGreaterThan(150);
+
+      let input: TrackVehicleInput;
+      if (preset.mode === 'electric') {
+        const cfg = preset.config as EvConfig;
+        const dyno = computeEvDyno(cfg);
+        input = {
+          mode: 'electric',
+          peakPowerKw: dyno.peakPowerKw,
+          peakTorqueNm: dyno.peakTorqueNm,
+          idleRpm: 0,
+          maxRpm: cfg.max_rpm,
+          dynoPoints: dyno.points,
+          evConfig: cfg,
+          evEffPct: dyno.effPct,
+        };
+      } else {
+        const cfg = preset.config as IceConfig;
+        const dyno = computeIceDyno(cfg, preset.mode === 'hybrid');
+        input = {
+          mode: preset.mode,
+          peakPowerKw: dyno.peakPowerKw,
+          peakTorqueNm: dyno.peakTorqueNm,
+          idleRpm: 880,
+          maxRpm: cfg.max_rpm,
+          dynoPoints: dyno.points,
+          iceConfig: cfg,
+        };
+      }
+
+      const est = estimateTrackLap(monza, input);
+      expect(est.estLapTimeSec).toBeGreaterThan(60);
+      expect(est.estTopSpeedKmh).toBeGreaterThan(180);
+
+      const run = createTrackRunState(monza, est, input, 10);
+      run.running = true;
+      let guard = 0;
+      while (!run.lapFinished && guard < 800) {
+        stepTrackSimulation(run, monza, est, input, 0.05);
+        guard++;
+      }
+      expect(run.lapFinished).toBe(true);
+      expect(run.elapsedSec).toBeGreaterThan(50);
+    }
   });
 });

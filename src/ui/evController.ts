@@ -1,5 +1,5 @@
 import { engineAudio } from '../audio/engineAudio';
-import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
+import { bindDynoCanvasHover, drawDynoChart, triggerDynoDrawIn } from '../charts/dynoChart';
 import { EvMotor3DViewer } from '../graphics/evViewer';
 import { EV_I18N } from '../i18n/ev';
 import {
@@ -287,7 +287,10 @@ export function createEvController(
     const p = lastParams || readEnginePayload();
     const isContinuous = p.gearbox_type === 'E-CVT Planetária' || p.gearbox_speeds === 'Contínua';
     engineSim.maxGears = getEvMaxGears(p.gearbox_type, p.gearbox_speeds);
-    if (engineSim.currentGear > engineSim.maxGears) {
+    const isSingleSpeed = engineSim.maxGears <= 1;
+    if (isSingleSpeed && engineSim.currentGear !== 1) {
+      engineSim.currentGear = 1;
+    } else if (engineSim.currentGear > engineSim.maxGears) {
       engineSim.currentGear = engineSim.maxGears;
     }
     if (liveGearValue) {
@@ -299,14 +302,19 @@ export function createEvController(
       liveGearValue.classList.toggle('is-neutral', engineSim.currentGear === 0);
       liveGearValue.classList.toggle('gear-shifting', now < engineSim.shiftFlashUntil);
     }
-    if (btnGearDown) btnGearDown.disabled = engineSim.currentGear <= 0;
-    if (btnGearUp) btnGearUp.disabled = engineSim.currentGear >= engineSim.maxGears;
+    if (btnGearDown) btnGearDown.disabled = isSingleSpeed || engineSim.currentGear <= 0;
+    if (btnGearUp) btnGearUp.disabled = isSingleSpeed || engineSim.currentGear >= engineSim.maxGears;
   }
 
   function shiftGear(delta: number, isManual = true) {
     const p = lastParams || readEnginePayload();
     const behavior = getEvGearboxBehavior(p.gearbox_type, p.diff_type, p.final_drive);
     engineSim.maxGears = getEvMaxGears(p.gearbox_type, p.gearbox_speeds);
+    if (engineSim.maxGears <= 1) {
+      engineSim.currentGear = 1;
+      syncGearboxTelemetry();
+      return;
+    }
     const prevGear = engineSim.currentGear;
     const nextGear = Math.max(0, Math.min(engineSim.maxGears, prevGear + delta));
     if (nextGear === prevGear) return;
@@ -599,8 +607,15 @@ export function createEvController(
   }
 
   function setActivePage(pageIdx: number) {
+    const prevPageIdx = currentPageIdx;
     const clamped = Math.max(0, Math.min(4, pageIdx | 0));
     currentPageIdx = clamped;
+    if (clamped !== prevPageIdx) {
+      cfgPageTitle?.closest('.config-bar-inferior')?.setAttribute(
+        'data-page-dir',
+        clamped > prevPageIdx ? 'next' : 'prev'
+      );
+    }
     const t = EV_I18N[currentLang];
     const isLast = clamped === 4;
     const isFineTunerPage = clamped === 4;
@@ -635,6 +650,9 @@ export function createEvController(
     }
     if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
     if (showDyno) {
+      if (clamped === 3 && prevPageIdx !== 3) {
+        triggerDynoDrawIn(dynoCanvas);
+      }
       redrawDyno();
       requestAnimationFrame(() => redrawDyno());
     }
@@ -1127,11 +1145,13 @@ export function createEvController(
     if (isTypingField) return;
 
     if ((e.code === 'KeyQ' || e.key.toLowerCase() === 'q') && !e.repeat) {
+      if (engineSim.maxGears <= 1) return;
       e.preventDefault();
       shiftGear(-1);
       return;
     }
     if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !e.repeat) {
+      if (engineSim.maxGears <= 1) return;
       e.preventDefault();
       shiftGear(1);
       return;
@@ -1190,8 +1210,25 @@ export function createEvController(
     if (viewMode !== 'battery') setViewAndPopover('battery', 'battery');
     else setViewAndPopover('battery', activeTopPopover === 'battery' ? null : 'battery');
   });
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(null, null));
-  btnCloseBattery?.addEventListener('click', () => setViewAndPopover(null, null));
+  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover('engine', null));
+  btnCloseBattery?.addEventListener('click', () => setViewAndPopover('engine', null));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (appState.activePowertrainMode !== 'electric') return;
+    if (document.body.classList.contains('clear-view-active')) return;
+    const settingsModal = document.getElementById('settings-backdrop');
+    const dbModal = document.getElementById('db-backdrop');
+    const guideModal = document.getElementById('guide-backdrop');
+    const modalOpen =
+      (settingsModal && !settingsModal.hidden) ||
+      (dbModal && !dbModal.hidden) ||
+      (guideModal && !guideModal.hidden);
+    if (modalOpen) return;
+    if (activeTopPopover !== null || viewMode !== 'engine') {
+      setViewAndPopover('engine', null);
+    }
+  });
 
   btnGearRatiosReset?.addEventListener('click', () => {
     const gb = selectGearboxType ? selectGearboxType.value : 'Redutor 1V Direto';
@@ -1331,7 +1368,7 @@ export function createEvController(
         engineSim.on = false;
         syncEnginePowerUI();
       }
-      setViewAndPopover(viewMode, null);
+      setViewAndPopover('engine', null);
       document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
     },
     setLang(lang: AppLang) {

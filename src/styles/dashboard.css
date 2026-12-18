@@ -93,6 +93,49 @@
 
 .subsystem-popover.aberto {
     display: flex;
+    animation: dkPopoverIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dkPopoverIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes dkPageIn {
+    from {
+        opacity: 0;
+        transform: translateX(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes dkPagePrevIn {
+    from {
+        opacity: 0;
+        transform: translateX(-12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes dkDynoStrokeDraw {
+    from {
+        stroke-dashoffset: 1000;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
 }
 
 .subsystem-popover.popover-electric {
@@ -152,9 +195,9 @@
 }
 
 .btn-popover-close:hover {
-    background: var(--btn-hover-grad);
-    border-color: #ef4444;
-    color: #ffffff;
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.72);
+    color: #fef3c7;
 }
 
 .subsystem-footer-row {
@@ -218,8 +261,8 @@
 }
 
 .btn-gear-reset:hover {
-    background: var(--btn-hover-grad);
-    border-color: #ef4444;
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.30) 0%, rgba(13, 148, 136, 0.22) 100%);
+    border-color: rgba(45, 212, 191, 0.85);
     color: #ffffff;
 }
 
@@ -325,7 +368,7 @@ button {
 }
 
 body.fine-tuner-page-open .dashboard-container.dyno-compact {
-    grid-template-columns: minmax(0, 1fr) clamp(296px, 23vw, 356px);
+    grid-template-columns: minmax(0, 1fr) clamp(248px, 19vw, 294px);
 }
 
 #track-dashboard-main.dyno-compact {
@@ -573,13 +616,20 @@ body.fine-tuner-page-open .config-bar-inferior {
 }
 
 .btn-engine-ctrl:not(:disabled):hover,
-.btn-engine-ctrl.ligado:not(:disabled):hover,
-.btn-engine-ctrl.slow-ativo:not(:disabled):hover {
+.btn-engine-ctrl.ligado:not(:disabled):hover {
     background: rgba(127, 29, 29, 0.26);
     border-color: rgba(239, 68, 68, 0.68);
     color: #ffffff;
     transform: translateY(-1px);
     box-shadow: 0 4px 14px -6px rgba(220, 38, 38, 0.45);
+}
+
+.btn-engine-ctrl.slow-ativo:not(:disabled):hover {
+    background: rgba(20, 184, 166, 0.26);
+    border-color: rgba(45, 212, 191, 0.82);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px -6px rgba(20, 184, 166, 0.45);
 }
 
 .btn-engine-ctrl:not(:disabled):active {
@@ -1013,26 +1063,37 @@ body.fine-tuner-page-open .config-bar-inferior {
 }
 
 .btn-3d-ctrl.ativo {
-    background: linear-gradient(135deg, rgba(110, 168, 166, 0.30) 0%, rgba(13, 148, 136, 0.20) 100%);
-    border-color: rgba(110, 168, 166, 0.90);
+    background: linear-gradient(135deg, rgba(45, 212, 191, 0.24) 0%, rgba(13, 148, 136, 0.18) 100%);
+    border-color: rgba(45, 212, 191, 0.82);
     color: #ccfbf1;
-    box-shadow: 0 0 0 1px rgba(110, 168, 166, 0.28), 0 0 14px -3px rgba(110, 168, 166, 0.48);
+    box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.22), 0 0 14px -3px rgba(20, 184, 166, 0.42);
 }
 
-.btn-3d-ctrl:hover,
-.btn-3d-ctrl.ativo:hover {
-    background: var(--btn-hover-grad);
-    border-color: #ef4444;
+.btn-3d-ctrl:hover {
+    background: linear-gradient(135deg, rgba(45, 212, 191, 0.22) 0%, rgba(13, 148, 136, 0.18) 100%);
+    border-color: rgba(45, 212, 191, 0.78);
     color: #ffffff;
     transform: translateY(-1px);
-    box-shadow: 0 4px 14px -4px rgba(220, 38, 38, 0.6);
+    box-shadow: 0 4px 14px -4px rgba(20, 184, 166, 0.40);
+}
+
+.btn-3d-ctrl.ativo:hover {
+    background: linear-gradient(135deg, rgba(45, 212, 191, 0.34) 0%, rgba(13, 148, 136, 0.26) 100%);
+    border-color: rgba(94, 234, 212, 0.92);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 16px -4px rgba(45, 212, 191, 0.50);
 }
 
 .btn-3d-ctrl:active {
     transform: translateY(0);
 }
 
-.btn-3d-ctrl:focus-visible,
+.btn-3d-ctrl:focus-visible {
+    outline: 2px solid #2dd4bf;
+    outline-offset: 2px;
+}
+
 .btn-engine-ctrl:focus-visible {
     outline: 2px solid #ef4444;
     outline-offset: 2px;
@@ -1054,6 +1115,20 @@ body.fine-tuner-page-open .config-bar-inferior {
     font-weight: 700;
     letter-spacing: 0.06em;
     padding: 6px 11px;
+}
+
+.btn-lang-toggle.ativo {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(217, 119, 6, 0.16) 100%);
+    border-color: rgba(245, 158, 11, 0.78);
+    color: #fde68a;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22), 0 0 14px -4px rgba(245, 158, 11, 0.42);
+}
+
+.btn-lang-toggle.ativo:hover {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.24) 100%);
+    border-color: rgba(251, 191, 36, 0.92);
+    color: #ffffff;
+    box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.48);
 }
 
 .widget-card {
@@ -1218,6 +1293,12 @@ select.input-cyber option {
     color: #f3f4f6;
 }
 
+select.input-cyber optgroup {
+    background-color: #0d0f14;
+    color: #9ca3af;
+    font-style: normal;
+}
+
 .input-cyber:hover {
     border-color: var(--border-strong);
 }
@@ -1228,9 +1309,18 @@ select.input-cyber option {
     box-shadow: 0 0 0 3px var(--accent-primary-soft);
 }
 
-.input-cyber:disabled {
+.input-cyber:disabled,
+.input-cyber:disabled:hover {
     opacity: 0.42;
+    background-color: rgba(15, 18, 25, 0.42);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
     cursor: not-allowed;
+}
+
+.campo-grupo:has(> select:disabled) label,
+.campo-grupo:has(> input:disabled) label {
+    opacity: 0.55;
 }
 
 .input-cyber.input-alerta {
@@ -1508,14 +1598,14 @@ select.input-cyber option {
 }
 
 .btn-damper-ideal:hover {
-    background: var(--btn-hover-grad);
-    border-color: #ef4444;
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.32) 0%, rgba(13, 148, 136, 0.24) 100%);
+    border-color: rgba(45, 212, 191, 0.85);
     color: #ffffff;
-    box-shadow: 0 4px 12px -4px rgba(220, 38, 38, 0.55);
+    box-shadow: 0 4px 12px -4px rgba(20, 184, 166, 0.45);
 }
 
 .btn-damper-ideal:focus-visible {
-    outline: 2px solid #ef4444;
+    outline: 2px solid #2dd4bf;
     outline-offset: 2px;
 }
 
@@ -1526,6 +1616,29 @@ select.input-cyber option {
     height: 100%;
     display: block;
     cursor: crosshair;
+}
+
+.dyno-draw-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: block;
+    overflow: visible;
+}
+
+.dyno-draw-path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: dkDynoStrokeDraw 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dyno-draw-path.dyno-draw-torque {
+    animation-delay: 40ms;
 }
 
 /* Barra Inferior Compacta com Paginação por Setas */
@@ -1648,6 +1761,11 @@ select.input-cyber option {
 
 .config-page.ativo {
     display: block;
+    animation: dkPageIn 0.20s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.config-bar-inferior[data-page-dir="prev"] .config-page.ativo {
+    animation-name: dkPagePrevIn;
 }
 
 .config-page-grid {
@@ -1881,22 +1999,41 @@ body.clear-view-active .motor-3d-canvas {
 }
 
 .btn-clear-view-bottom {
-    border-color: rgba(56, 189, 248, 0.36);
-    background: rgba(56, 189, 248, 0.08);
-    color: #bae6fd;
+    border-color: rgba(45, 212, 191, 0.40);
+    background: rgba(45, 212, 191, 0.10);
+    color: #99f6e4;
     font-size: 0.67rem;
     padding: 4px 10px;
 }
 
 .btn-clear-view-bottom:hover {
-    border-color: rgba(56, 189, 248, 0.78);
-    background: rgba(56, 189, 248, 0.20);
+    border-color: rgba(45, 212, 191, 0.82);
+    background: rgba(45, 212, 191, 0.22);
     color: #ffffff;
+    box-shadow: 0 4px 14px -4px rgba(20, 184, 166, 0.45);
 }
 
-.btn-clear-view-bottom.ativo {
-    border-color: rgba(56, 189, 248, 0.90);
-    background: rgba(56, 189, 248, 0.24);
+.btn-clear-view-bottom.ativo,
+.btn-clear-view-bottom.ativo:hover {
+    border-color: rgba(245, 158, 11, 0.88);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.26) 0%, rgba(217, 119, 6, 0.18) 100%);
+    color: #fef3c7;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.28);
+}
+
+.btn-clear-view-bottom.ativo:hover {
     color: #ffffff;
-    box-shadow: 0 0 12px rgba(56, 189, 248, 0.30);
+    border-color: rgba(251, 191, 36, 0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .subsystem-popover.aberto,
+    .config-page.ativo,
+    .config-bar-inferior[data-page-dir="prev"] .config-page.ativo,
+    .dyno-draw-path {
+        animation: none;
+    }
+    .dyno-draw-path {
+        stroke-dashoffset: 0;
+    }
 }

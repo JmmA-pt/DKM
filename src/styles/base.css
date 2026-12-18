@@ -66,6 +66,7 @@ body {
     height: 100%;
     display: block;
     opacity: 0.78;
+    transition: opacity 0.25s ease;
     cursor: grab;
     touch-action: none;
     user-select: none;

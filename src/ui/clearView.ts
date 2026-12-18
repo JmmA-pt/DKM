@@ -64,11 +64,6 @@ export function initClearViewControls(): ClearViewController {
 
   function setActive(next: boolean) {
     active = Boolean(next);
-    if (active) {
-      document.querySelectorAll('.subsystem-popover.aberto').forEach((el) => {
-        el.classList.remove('aberto');
-      });
-    }
     syncUI();
   }
 

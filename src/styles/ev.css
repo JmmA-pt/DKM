@@ -115,13 +115,13 @@
 }
 
 .btn-rotor-ideal:hover {
-    background: var(--btn-hover-grad);
-    border-color: #ef4444;
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.32) 0%, rgba(13, 148, 136, 0.24) 100%);
+    border-color: rgba(45, 212, 191, 0.85);
     color: #ffffff;
-    box-shadow: 0 4px 12px -4px rgba(220, 38, 38, 0.55);
+    box-shadow: 0 4px 12px -4px rgba(20, 184, 166, 0.45);
 }
 
 .btn-rotor-ideal:focus-visible {
-    outline: 2px solid #ef4444;
+    outline: 2px solid #2dd4bf;
     outline-offset: 2px;
 }

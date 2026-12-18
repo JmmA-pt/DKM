@@ -25,13 +25,88 @@ export interface DynoChartOptions {
   sidePadding?: number;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+interface DynoDrawInState {
+  until: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  svg: SVGSVGElement | null;
+  lastSig: string;
+  lastSim: DynoChartSimState | null;
+  lastOpts: DynoChartOptions;
+}
+
+const drawInMap = new WeakMap<HTMLCanvasElement, DynoDrawInState>();
+
+function buildSvgPathD(coords: Array<[number, number]>): string {
+  if (!coords.length) return '';
+  let d = `M ${coords[0][0].toFixed(2)} ${coords[0][1].toFixed(2)}`;
+  for (let i = 1; i < coords.length; i++) {
+    d += ` L ${coords[i][0].toFixed(2)} ${coords[i][1].toFixed(2)}`;
+  }
+  return d;
+}
+
+function clearDynoDrawInSvg(state: DynoDrawInState | undefined) {
+  if (!state) return;
+  if (state.timer !== null) {
+    clearTimeout(state.timer);
+    state.timer = null;
+  }
+  if (state.svg) {
+    state.svg.remove();
+    state.svg = null;
+  }
+  state.lastSig = '';
+}
+
+/**
+ * Triggers a one-shot SVG stroke-dashoffset draw-in animation for Dyno curves.
+ */
+export function triggerDynoDrawIn(
+  canvas: HTMLCanvasElement | null,
+  durationMs = 560
+): void {
+  if (!canvas || typeof document === 'undefined') return;
+  const reduceMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) return;
+
+  const prev = drawInMap.get(canvas);
+  clearDynoDrawInSvg(prev);
+
+  const state: DynoDrawInState = {
+    until: performance.now() + durationMs,
+    timer: null,
+    svg: null,
+    lastSig: '',
+    lastSim: prev?.lastSim ?? null,
+    lastOpts: prev?.lastOpts ?? {},
+  };
+  state.timer = setTimeout(() => {
+    state.timer = null;
+    if (state.svg) {
+      state.svg.remove();
+      state.svg = null;
+    }
+    state.until = 0;
+    if (state.lastSim) {
+      drawDynoChart(canvas, state.lastSim, state.lastOpts);
+    }
+  }, durationMs + 40);
+
+  drawInMap.set(canvas, state);
+}
+
 export function getDynoChartPadding(cw: number, ch: number, sidePadding = 40) {
   const compact = cw < 320 || ch < 175;
   return {
     compact,
     padL: compact ? 33 : sidePadding,
     padR: compact ? 33 : sidePadding,
-    padT: compact ? 15 : 18,
+    padT: compact ? 24 : 28,
     padB: compact ? 25 : 34,
   };
 }
@@ -93,12 +168,13 @@ export function drawDynoChart(
   ctx.font = compact
     ? '600 8.5px "JetBrains Mono", monospace'
     : '600 9.5px "JetBrains Mono", monospace';
+  const unitLabelY = compact ? 10 : 12;
   ctx.fillStyle = 'rgba(248, 113, 113, 0.90)';
   ctx.textAlign = 'right';
-  ctx.fillText(powerUnitLabel(sim.unitMode), padL - 5, padT - 4);
+  ctx.fillText(powerUnitLabel(sim.unitMode), padL - 6, unitLabelY);
   ctx.fillStyle = 'rgba(212, 155, 75, 0.92)';
   ctx.textAlign = 'left';
-  ctx.fillText(torqueUnitLabel(sim.unitMode), padL + pw + 5, padT - 4);
+  ctx.fillText(torqueUnitLabel(sim.unitMode), padL + pw + 6, unitLabelY);
 
   ctx.font = compact
     ? '600 8.5px "JetBrains Mono", monospace'
@@ -166,6 +242,19 @@ export function drawDynoChart(
   const axisLabel = useRawRpmScale ? 'RPM' : compact ? 'RPM ×1k' : 'RPM (×1000)';
   ctx.fillText(axisLabel, padL + pw * 0.5, ch - (compact ? 3 : 4));
 
+  const drawState = drawInMap.get(canvas);
+  const drawInActive = Boolean(
+    drawState && pts.length >= 2 && performance.now() < drawState.until
+  );
+  if (drawState) {
+    drawState.lastSim = sim;
+    drawState.lastOpts = opts;
+    if (!drawInActive && drawState.svg) {
+      drawState.svg.remove();
+      drawState.svg = null;
+    }
+  }
+
   const showHybrid = Boolean(opts.showHybridBand && opts.showHybridBand());
   if (showHybrid && pts[0].icePowerKw !== undefined) {
     ctx.beginPath();
@@ -183,30 +272,32 @@ export function drawDynoChart(
     ctx.fillStyle = 'rgba(45, 212, 191, 0.14)';
     ctx.fill();
 
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    pts.forEach((p, idx) => {
-      const x = xOf(p.rpm);
-      const y = yTorque(convertTorque(p.iceTorqueNm ?? 0, sim.unitMode));
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = 'rgba(212, 155, 75, 0.45)';
-    ctx.lineWidth = compact ? 1.2 : 1.4;
-    ctx.stroke();
+    if (!drawInActive) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = xOf(p.rpm);
+        const y = yTorque(convertTorque(p.iceTorqueNm ?? 0, sim.unitMode));
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = 'rgba(212, 155, 75, 0.45)';
+      ctx.lineWidth = compact ? 1.2 : 1.4;
+      ctx.stroke();
 
-    ctx.beginPath();
-    pts.forEach((p, idx) => {
-      const x = xOf(p.rpm);
-      const y = yPower(convertPower(p.icePowerKw ?? 0, sim.unitMode));
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
-    ctx.lineWidth = compact ? 1.3 : 1.6;
-    ctx.stroke();
-    ctx.restore();
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = xOf(p.rpm);
+        const y = yPower(convertPower(p.icePowerKw ?? 0, sim.unitMode));
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = compact ? 1.3 : 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   const gradArea = ctx.createLinearGradient(0, padT, 0, padT + ph);
@@ -225,27 +316,99 @@ export function drawDynoChart(
   ctx.fillStyle = gradArea;
   ctx.fill();
 
-  ctx.beginPath();
-  pts.forEach((p, idx) => {
-    const x = xOf(p.rpm);
-    const y = yTorque(convertTorque(p.torqueNm, sim.unitMode));
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = '#d49b4b';
-  ctx.lineWidth = compact ? 1.8 : 2.2;
-  ctx.stroke();
+  const powerCoords: Array<[number, number]> = pts.map((p) => [
+    xOf(p.rpm),
+    yPower(convertPower(p.powerKw, sim.unitMode)),
+  ]);
+  const torqueCoords: Array<[number, number]> = pts.map((p) => [
+    xOf(p.rpm),
+    yTorque(convertTorque(p.torqueNm, sim.unitMode)),
+  ]);
 
-  ctx.beginPath();
-  pts.forEach((p, idx) => {
-    const x = xOf(p.rpm);
-    const y = yPower(convertPower(p.powerKw, sim.unitMode));
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = '#ef4444';
-  ctx.lineWidth = compact ? 2.1 : 2.5;
-  ctx.stroke();
+  if (drawInActive && drawState && typeof document !== 'undefined') {
+    const powerD = buildSvgPathD(powerCoords);
+    const torqueD = buildSvgPathD(torqueCoords);
+    const icePowerD =
+      showHybrid && pts[0].icePowerKw !== undefined
+        ? buildSvgPathD(
+            pts.map((p) => [xOf(p.rpm), yPower(convertPower(p.icePowerKw ?? 0, sim.unitMode))])
+          )
+        : '';
+    const iceTorqueD =
+      showHybrid && pts[0].iceTorqueNm !== undefined
+        ? buildSvgPathD(
+            pts.map((p) => [xOf(p.rpm), yTorque(convertTorque(p.iceTorqueNm ?? 0, sim.unitMode))])
+          )
+        : '';
+    const sig = `${Math.round(cw)}x${Math.round(ch)}|${powerD}|${torqueD}|${icePowerD}`;
+    if (!drawState.svg || drawState.lastSig !== sig) {
+      drawState.lastSig = sig;
+      let svg = drawState.svg;
+      if (!svg) {
+        svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('class', 'dyno-draw-svg');
+        svg.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(svg);
+        drawState.svg = svg;
+      }
+      svg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
+      const syncPath = (
+        cls: string,
+        d: string,
+        stroke: string,
+        width: number,
+        dash?: string
+      ) => {
+        let pathEl = svg!.querySelector<SVGPathElement>(`path.${cls.split(' ')[0]}`);
+        if (!d) {
+          pathEl?.remove();
+          return;
+        }
+        if (!pathEl) {
+          pathEl = document.createElementNS(SVG_NS, 'path');
+          pathEl.setAttribute('class', `dyno-draw-path ${cls}`);
+          pathEl.setAttribute('pathLength', '1000');
+          svg!.appendChild(pathEl);
+        }
+        pathEl.setAttribute('d', d);
+        pathEl.setAttribute('stroke', stroke);
+        pathEl.setAttribute('stroke-width', String(width));
+        if (dash) pathEl.setAttribute('data-dash', dash);
+      };
+      syncPath(
+        'dyno-draw-ice-torque',
+        iceTorqueD,
+        'rgba(212, 155, 75, 0.45)',
+        compact ? 1.2 : 1.4
+      );
+      syncPath(
+        'dyno-draw-ice-power',
+        icePowerD,
+        'rgba(45, 212, 191, 0.72)',
+        compact ? 1.3 : 1.6
+      );
+      syncPath('dyno-draw-torque', torqueD, '#d49b4b', compact ? 1.8 : 2.2);
+      syncPath('dyno-draw-power', powerD, '#ef4444', compact ? 2.1 : 2.5);
+    }
+  } else {
+    ctx.beginPath();
+    torqueCoords.forEach(([x, y], idx) => {
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#d49b4b';
+    ctx.lineWidth = compact ? 1.8 : 2.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    powerCoords.forEach(([x, y], idx) => {
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = compact ? 2.1 : 2.5;
+    ctx.stroke();
+  }
 
   const activeRpm =
     sim.hoverRpm !== null

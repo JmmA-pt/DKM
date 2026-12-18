@@ -102,6 +102,9 @@ export abstract class BaseMotor3DViewer {
   public targetCam: CamState;
   public baseDist = 7.4;
   public sceneCenterX = 0;
+  private currentBaseDist = 7.4;
+  private currentSceneCenterX = 0;
+  private framingInitialized = false;
 
   public crankAngle = 0;
   public lastTime = performance.now();
@@ -180,6 +183,9 @@ export abstract class BaseMotor3DViewer {
     }
     this.bindEvents();
     this.rebuildScene();
+    this.currentBaseDist = this.baseDist;
+    this.currentSceneCenterX = this.sceneCenterX;
+    this.framingInitialized = true;
     this.resize();
     this.loop(performance.now());
   }
@@ -1800,8 +1806,8 @@ export abstract class BaseMotor3DViewer {
   public setRightPanelVisible(visible: boolean, compact = false): void {
     const isDesktop = window.innerWidth > 1020;
     const prevPanX = this.defaultCam.panX;
-    const nextPanX = visible && isDesktop ? (compact ? 0.44 : 0.78) : 0.0;
-    const nextPanY = isDesktop ? (visible ? (compact ? -0.01 : -0.05) : 0.04) : 0.12;
+    const nextPanX = visible && isDesktop ? (compact ? 0.58 : 0.78) : 0.0;
+    const nextPanY = isDesktop ? (visible ? (compact ? -0.02 : -0.05) : 0.04) : 0.12;
     this.defaultCam.panX = nextPanX;
     this.defaultCam.panY = nextPanY;
     if (Math.abs(this.targetCam.panX - prevPanX) < 0.12) {
@@ -1816,8 +1822,8 @@ export abstract class BaseMotor3DViewer {
     const dyEl = document.getElementById(this.dashboardMainId);
     const rightVis = dyEl ? !dyEl.classList.contains('dyno-hidden') : false;
     const rightCompact = dyEl ? dyEl.classList.contains('dyno-compact') : false;
-    this.defaultCam.panX = rightVis && isDesktop ? (rightCompact ? 0.44 : 0.78) : 0.0;
-    this.defaultCam.panY = isDesktop ? (rightVis ? (rightCompact ? -0.01 : -0.05) : 0.04) : 0.12;
+    this.defaultCam.panX = rightVis && isDesktop ? (rightCompact ? 0.58 : 0.78) : 0.0;
+    this.defaultCam.panY = isDesktop ? (rightVis ? (rightCompact ? -0.02 : -0.05) : 0.04) : 0.12;
     this.targetCam = { ...this.defaultCam };
     this._needsRender = true;
   }
@@ -1889,7 +1895,8 @@ export abstract class BaseMotor3DViewer {
       Math.abs(this.targetCam.panY - this.cam.panY) > 1e-4;
 
     if (camMoving) {
-      const damp = 1 - Math.exp(-(this.assemblyAnimActive ? 18 : 14) * dt);
+      const rate = this.assemblyAnimActive ? 15 : this.pointers.size > 0 ? 14 : 9.0;
+      const damp = 1 - Math.exp(-rate * dt);
       this.cam.yaw += (this.targetCam.yaw - this.cam.yaw) * damp;
       this.cam.pitch += (this.targetCam.pitch - this.cam.pitch) * damp;
       this.cam.zoom += (this.targetCam.zoom - this.cam.zoom) * damp;
@@ -1902,12 +1909,34 @@ export abstract class BaseMotor3DViewer {
       this.cam.panX = this.targetCam.panX;
       this.cam.panY = this.targetCam.panY;
     }
-    return camMoving;
+
+    let framingMoving = false;
+    if (!this.framingInitialized) {
+      this.currentBaseDist = this.baseDist;
+      this.currentSceneCenterX = this.sceneCenterX;
+      this.framingInitialized = true;
+    } else {
+      framingMoving =
+        Math.abs(this.baseDist - this.currentBaseDist) > 1e-3 ||
+        Math.abs(this.sceneCenterX - this.currentSceneCenterX) > 1e-3;
+      if (framingMoving) {
+        const framingDamp = 1 - Math.exp(-8.5 * dt);
+        this.currentBaseDist += (this.baseDist - this.currentBaseDist) * framingDamp;
+        this.currentSceneCenterX += (this.sceneCenterX - this.currentSceneCenterX) * framingDamp;
+      } else {
+        this.currentBaseDist = this.baseDist;
+        this.currentSceneCenterX = this.sceneCenterX;
+      }
+    }
+
+    return camMoving || framingMoving;
   }
 
   protected computeCameraFraming(w: number, h: number): { eye: Vec3; viewProj: Float32Array } {
     const exp = this.getExplodeScale();
-    const dist = (this.baseDist / this.cam.zoom) * (1.0 + 0.72 * exp);
+    const effBaseDist = this.framingInitialized ? this.currentBaseDist : this.baseDist;
+    const effSceneCenterX = this.framingInitialized ? this.currentSceneCenterX : this.sceneCenterX;
+    const dist = (effBaseDist / this.cam.zoom) * (1.0 + 0.72 * exp);
     const cy = Math.cos(this.cam.pitch);
     const sy = Math.sin(this.cam.pitch);
     const cx = Math.cos(this.cam.yaw);
@@ -1915,7 +1944,7 @@ export abstract class BaseMotor3DViewer {
 
     const rightX = cx;
     const rightZ = -sx;
-    const tx = (this.sceneCenterX || 0) + this.cam.panX * rightX;
+    const tx = (effSceneCenterX || 0) + this.cam.panX * rightX;
     const ty = this.cam.panY + 0.72 * exp;
     const tz = this.cam.panX * rightZ;
 

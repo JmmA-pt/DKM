@@ -1,5 +1,5 @@
 import { engineAudio } from '../audio/engineAudio';
-import { bindDynoCanvasHover, drawDynoChart } from '../charts/dynoChart';
+import { bindDynoCanvasHover, drawDynoChart, triggerDynoDrawIn } from '../charts/dynoChart';
 import { IceMotor3DViewer } from '../graphics/iceViewer';
 import { ICE_I18N } from '../i18n/ice';
 import { getRotatingClue } from '../physics/easterEggs';
@@ -807,7 +807,21 @@ export function createIceController(
     const lblPisMat = byId('lbl-piston-material');
     if (lblPisMat) lblPisMat.textContent = isWankel ? t.lblRotorMaterial : t.lblPistonMaterial;
 
-    if (selectVAngle) selectVAngle.disabled = fmt !== 'V' && fmt !== 'W';
+    const vAngleEnabled = fmt === 'V' || fmt === 'W';
+    if (selectVAngle) {
+      selectVAngle.disabled = !vAngleEnabled;
+      selectVAngle.setAttribute('aria-disabled', vAngleEnabled ? 'false' : 'true');
+      selectVAngle.title = vAngleEnabled
+        ? ''
+        : currentLang === 'en'
+          ? 'Only available for V and W formats'
+          : 'Disponível apenas para formatos V e W';
+      if (!vAngleEnabled && document.activeElement === selectVAngle) {
+        selectVAngle.blur();
+      }
+    }
+    const lblVAngle = byId('lbl-v-angle');
+    if (lblVAngle) lblVAngle.style.opacity = vAngleEnabled ? '' : '0.5';
     syncCycleAndValvetrainUI();
   }
 
@@ -882,8 +896,15 @@ export function createIceController(
   }
 
   function setActivePage(pageIdx: number) {
+    const prevPageIdx = currentPageIdx;
     const clamped = Math.max(0, Math.min(4, pageIdx | 0));
     currentPageIdx = clamped;
+    if (clamped !== prevPageIdx) {
+      cfgPageTitle?.closest('.config-bar-inferior')?.setAttribute(
+        'data-page-dir',
+        clamped > prevPageIdx ? 'next' : 'prev'
+      );
+    }
     const t = ICE_I18N[currentLang];
     const isLast = clamped === 4;
     const isFineTunerPage = clamped === 4;
@@ -920,6 +941,9 @@ export function createIceController(
     }
     if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
     if (showDyno) {
+      if (clamped === 3 && prevPageIdx !== 3) {
+        triggerDynoDrawIn(dynoCanvas);
+      }
       redrawDyno();
       requestAnimationFrame(() => redrawDyno());
     }
@@ -1697,11 +1721,13 @@ export function createIceController(
     }
   });
 
-  selectFormato?.addEventListener('change', () => {
+  const onFormatChanged = () => {
     syncCylinderOptionsForFormat();
     syncSubsystemUI();
     atualizarDados();
-  });
+  };
+  selectFormato?.addEventListener('input', onFormatChanged);
+  selectFormato?.addEventListener('change', onFormatChanged);
   selectCilindros?.addEventListener('change', atualizarDados);
   selectAdmissao?.addEventListener('change', () => {
     syncBoostControls(true);
@@ -1760,9 +1786,31 @@ export function createIceController(
   btnElViewBoth?.addEventListener('click', () => setViewAndPopover('electric', 'electric'));
   btnElViewMotor?.addEventListener('click', () => setViewAndPopover('emotor', 'electric'));
   btnElViewBattery?.addEventListener('click', () => setViewAndPopover('battery', 'electric'));
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(null, null));
-  btnCloseExhaust?.addEventListener('click', () => setViewAndPopover(null, null));
-  btnCloseElectric?.addEventListener('click', () => setViewAndPopover(null, null));
+  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover('engine', null));
+  btnCloseExhaust?.addEventListener('click', () => setViewAndPopover('engine', null));
+  btnCloseElectric?.addEventListener('click', () => setViewAndPopover('engine', null));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (
+      appState.activePowertrainMode !== 'ice' &&
+      appState.activePowertrainMode !== 'hybrid'
+    ) {
+      return;
+    }
+    if (document.body.classList.contains('clear-view-active')) return;
+    const settingsModal = document.getElementById('settings-backdrop');
+    const dbModal = document.getElementById('db-backdrop');
+    const guideModal = document.getElementById('guide-backdrop');
+    const modalOpen =
+      (settingsModal && !settingsModal.hidden) ||
+      (dbModal && !dbModal.hidden) ||
+      (guideModal && !guideModal.hidden);
+    if (modalOpen) return;
+    if (activeTopPopover !== null || viewMode !== 'engine') {
+      setViewAndPopover('engine', null);
+    }
+  });
 
   selectHybridType?.addEventListener('change', () => {
     const pre = HYBRID_PRESETS[selectHybridType.value];
@@ -2025,7 +2073,7 @@ export function createIceController(
         engineSim.on = false;
         syncEnginePowerUI();
       }
-      setViewAndPopover(viewMode, null);
+      setViewAndPopover('engine', null);
       document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
     },
     setLang(lang: AppLang) {
