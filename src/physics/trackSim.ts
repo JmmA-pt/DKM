@@ -907,44 +907,26 @@ export function estimateTrackLap(
     }
   }
 
-  // 2. Backward braking pass (2 full loop passes so finish-to-turn-1 wraps accurately)
+  // 2. Backward braking pass from lap end to start
   const vAllowedMs = vMaxCornerMs.slice();
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = n - 1; i >= 0; i--) {
-      const nextIdx = (i + 1) % n;
-      const vNext = vAllowedMs[nextIdx];
-      const aBrake = computeBrakeAccelMs2(vNext, vp, gripMult);
-      const vBack = Math.sqrt(Math.max(0, vNext * vNext + 2 * aBrake * samples[i].ds));
-      if (vBack < vAllowedMs[i]) vAllowedMs[i] = vBack;
-    }
+  for (let i = n - 2; i >= 0; i--) {
+    const vNext = vAllowedMs[i + 1];
+    const aBrake = computeBrakeAccelMs2(vNext, vp, gripMult);
+    const vBack = Math.sqrt(Math.max(0, vNext * vNext + 2 * aBrake * samples[i].ds));
+    if (vBack < vAllowedMs[i]) vAllowedMs[i] = vBack;
   }
 
-  // 3. Forward acceleration pass (standing start on drag strip, flying-lap loop on circuits)
+  // 3. Forward acceleration pass (standing start from 0 m/s on every track)
   const vProfileMs = vAllowedMs.slice();
-  if (geom.spec.isDragStrip) {
-    vProfileMs[0] = 2.0;
-    for (let i = 0; i < n - 1; i++) {
-      const vCurr = vProfileMs[i];
-      const best = evaluateBestGearForSpeed(vCurr, vp, input);
-      const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
-      const roll = vp.massKg * g * vp.arch.crr;
-      const aAccel = Math.max(0.1, (best.wheelForceN - aeroDrag - roll) / vp.massKg);
-      const vFwd = Math.sqrt(Math.max(4, vCurr * vCurr + 2 * aAccel * samples[i].ds));
-      vProfileMs[i + 1] = Math.min(vAllowedMs[i + 1], vFwd);
-    }
-  } else {
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < n; i++) {
-        const nextIdx = (i + 1) % n;
-        const vCurr = vProfileMs[i];
-        const best = evaluateBestGearForSpeed(vCurr, vp, input);
-        const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
-        const roll = vp.massKg * g * vp.arch.crr;
-        const aAccel = (best.wheelForceN - aeroDrag - roll) / vp.massKg;
-        const vFwd = Math.sqrt(Math.max(25, vCurr * vCurr + 2 * aAccel * samples[i].ds));
-        vProfileMs[nextIdx] = Math.min(vAllowedMs[nextIdx], vFwd);
-      }
-    }
+  vProfileMs[0] = 0.0;
+  for (let i = 0; i < n - 1; i++) {
+    const vCurr = vProfileMs[i];
+    const best = evaluateBestGearForSpeed(vCurr, vp, input);
+    const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
+    const roll = vp.massKg * g * vp.arch.crr;
+    const aAccel = Math.max(0.1, (best.wheelForceN - aeroDrag - roll) / vp.massKg);
+    const vFwd = Math.sqrt(Math.max(1.0, vCurr * vCurr + 2 * aAccel * samples[i].ds));
+    vProfileMs[i + 1] = Math.min(vAllowedMs[i + 1], vFwd);
   }
 
   // 4. Integrate estimated lap time, sectors, and fuel/energy
@@ -957,8 +939,8 @@ export function estimateTrackLap(
   const s2Dist = geom.totalLengthMeters * geom.spec.sectorSplits[1];
 
   for (let i = 0; i < n; i++) {
-    const nextIdx = geom.spec.isDragStrip ? Math.min(n - 1, i + 1) : (i + 1) % n;
-    const vAvg = Math.max(geom.spec.isDragStrip ? 2.5 : 6, 0.5 * (vProfileMs[i] + vProfileMs[nextIdx]));
+    const nextIdx = Math.min(n - 1, i + 1);
+    const vAvg = Math.max(2.0, 0.5 * (vProfileMs[i] + vProfileMs[nextIdx]));
     const dt = samples[i].ds / vAvg;
     estLapTimeSec += dt;
     if (samples[i].s < s1Dist) s1Time = estLapTimeSec;
@@ -997,15 +979,11 @@ export function estimateTrackLap(
 
 export function createTrackRunState(
   geom: TrackGeometry,
-  profile: TrackProfileEstimate,
+  _profile: TrackProfileEstimate,
   input: TrackVehicleInput,
   simSpeed = 2
 ): TrackRunState {
   const vp = resolveVehicleParams(input);
-  const startV = geom.spec.isDragStrip ? 1.5 : Math.max(12, profile.vProfileMs[0] || 30);
-  const best = geom.spec.isDragStrip
-    ? { gear: 1, rpm: Math.max(vp.idleRpm, 1200) }
-    : evaluateBestGearForSpeed(startV, vp, input);
   const s0 = geom.samples[0];
 
   return {
@@ -1015,10 +993,10 @@ export function createTrackRunState(
     distanceM: 0,
     progress: 0,
     elapsedSec: 0,
-    speedMs: startV,
-    speedKmh: Math.round(startV * 3.6),
-    rpm: best.rpm,
-    gear: best.gear,
+    speedMs: 0,
+    speedKmh: 0,
+    rpm: vp.isEv ? 0 : vp.idleRpm,
+    gear: 1,
     maxGears: vp.maxGears,
     isContinuousGearbox: vp.behavior.isContinuous,
     throttle: 0,
@@ -1032,8 +1010,8 @@ export function createTrackRunState(
     ty: s0.ty,
     currentSector: 1,
     sectorTimesSec: [null, null, null],
-    peakSpeedKmh: Math.round(startV * 3.6),
-    avgSpeedKmh: Math.round(startV * 3.6),
+    peakSpeedKmh: 0,
+    avgSpeedKmh: 0,
     peakLatG: 0,
     peakAccelG: 0,
     peakBrakeG: 0,
@@ -1110,8 +1088,8 @@ export function stepTrackSimulation(
     if (run.lapFinished) break;
 
     const pos = sampleTrackAtDistance(geom, run.distanceM);
-    const look1 = geom.spec.isDragStrip ? Math.min(n - 1, pos.idx + 1) : (pos.idx + 1) % n;
-    const look2 = geom.spec.isDragStrip ? Math.min(n - 1, pos.idx + 2) : (pos.idx + 2) % n;
+    const look1 = Math.min(n - 1, pos.idx + 1);
+    const look2 = Math.min(n - 1, pos.idx + 2);
     const vTarget = Math.min(
       profile.vAllowedMs[pos.idx],
       profile.vAllowedMs[look1],
@@ -1157,12 +1135,14 @@ export function stepTrackSimulation(
     }
 
     const activeGr = vp.gearRatios[Math.max(0, Math.min(vp.gearRatios.length - 1, run.gear - 1))];
+    const wheelRpm = computeRpmForSpeed(run.speedMs, activeGr, vp.finalDrive, vp.wheelRadiusM);
+    const launchSlipRpm =
+      !vp.isEv && !vp.behavior.isContinuous && run.speedMs < 5.5 && throttle > 0.2
+        ? Math.min(vp.maxRpm * 0.42, vp.idleRpm + 1300) * Math.max(0, 1 - run.speedMs / 5.5)
+        : 0;
     const activeRpm = vp.behavior.isContinuous
       ? best.rpm
-      : Math.max(
-          vp.idleRpm,
-          Math.min(vp.maxRpm * 1.01, computeRpmForSpeed(run.speedMs, activeGr, vp.finalDrive, vp.wheelRadiusM))
-        );
+      : Math.max(vp.idleRpm, launchSlipRpm, Math.min(vp.maxRpm * 1.01, wheelRpm));
     const dynoNow = sampleDynoAtRpm(input.dynoPoints, Math.min(vp.maxRpm, activeRpm), !vp.isEv);
 
     const shiftFactor = run.shiftCutTimerSec > 0 ? 0.12 : 1.0;
@@ -1183,8 +1163,7 @@ export function stepTrackSimulation(
     const netAccel = (wheelForceN - aeroDrag - roll) / vp.massKg - brakeAccel;
 
     const prevSpeed = run.speedMs;
-    const minSpeedMs = geom.spec.isDragStrip ? 1.0 : 6.0;
-    run.speedMs = Math.max(minSpeedMs, Math.min(vp.vMaxStraightMs * 1.01, run.speedMs + netAccel * subDt));
+    run.speedMs = Math.max(0, Math.min(vp.vMaxStraightMs * 1.01, run.speedMs + netAccel * subDt));
     const dv = run.speedMs - prevSpeed;
 
     run.distanceM += run.speedMs * subDt;

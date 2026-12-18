@@ -180,6 +180,9 @@ describe('trackSim', () => {
 
     const profile = estimateTrackLap(laguna, input);
     const run = createTrackRunState(laguna, profile, input, 10);
+    expect(run.speedMs).toBe(0);
+    expect(run.speedKmh).toBe(0);
+    expect(run.gear).toBe(1);
     run.running = true;
 
     let steps = 0;
@@ -256,7 +259,9 @@ describe('trackSim', () => {
     expect(odEst.estTopSpeedKmh).toBeGreaterThan(shortEst.estTopSpeedKmh);
 
     const run = createTrackRunState(drag, odEst, overdriveInput, 10);
-    expect(run.speedMs).toBeLessThan(5);
+    expect(run.speedMs).toBe(0);
+    expect(run.speedKmh).toBe(0);
+    expect(run.gear).toBe(1);
     run.running = true;
 
     let steps = 0;
@@ -322,6 +327,9 @@ describe('trackSim', () => {
       expect(est.estTopSpeedKmh).toBeGreaterThan(180);
 
       const run = createTrackRunState(monza, est, input, 10);
+      expect(run.speedMs).toBe(0);
+      expect(run.speedKmh).toBe(0);
+      expect(run.gear).toBe(1);
       run.running = true;
       let guard = 0;
       while (!run.lapFinished && guard < 800) {
