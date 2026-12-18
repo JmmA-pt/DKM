@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EV_I18N } from '../src/i18n/ev';
 import { ICE_I18N } from '../src/i18n/ice';
+import { matchEngineEasterEgg } from '../src/physics/easterEggs';
 import { computeEvDyno, evaluateEvLimits, TOPOLOGY_UNIT_COUNTS } from '../src/physics/evPhysics';
 import {
   clampVehicleWeightTonnes,
@@ -283,5 +284,17 @@ describe('fineTunerPhysics', () => {
     });
     expect(wankelRes.recommendedIcePatch?.formato).toBe('WANKEL');
     expect(wankelRes.recommendedSummary).toContain('WANKEL');
+  });
+
+  it('matches "Screaming engine" easter egg to the 19,000 RPM F1 V10 configuration', () => {
+    const egg = matchEngineEasterEgg('Screaming engine');
+    expect(egg).not.toBeNull();
+    expect(egg?.id).toBe('f1_v10_screaming');
+    expect(egg?.config.formato).toBe('V');
+    expect(egg?.config.cilindros).toBe(10);
+    expect(egg?.config.max_rpm).toBe(19000);
+    expect(egg?.config.valve_type).toBe('Pneumático');
+    expect(egg?.config.gearbox_type).toBe('Sequencial');
+    expect(egg?.config.gear_ratios).toEqual([2.85, 2.26, 1.84, 1.54, 1.31, 1.14, 1]);
   });
 });
