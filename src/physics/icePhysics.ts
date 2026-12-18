@@ -275,7 +275,7 @@ export function computeIceDyno(
 
   const perfilComb = fatoresComb[params.combustivel] || fatoresComb['Gasolina 95'];
   const pInt = intTypeMap[params.intake_type] || intTypeMap['Plenum OEM'];
-  const pIMat = intMatMap[params.intake_material] || intMatMap['Alumínio Fundido'];
+  const pIMat = intMatMap[params.intake_material] || intMatMap['Plástico ABS'];
   const isDiesel = params.combustivel === 'Diesel' || params.combustivel === 'Biodiesel';
   const isCarburetor = !isDiesel && params.fuel_system === 'Carburador';
   const isBoostedAdm = admKey !== 'Atmosférico';

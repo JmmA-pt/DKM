@@ -97,7 +97,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     turboConfig: 'Paralelo',
     fuelSystem: 'Injeção',
     intakeType: 'Plenum OEM',
-    intakeMaterial: 'Alumínio Fundido',
+    intakeMaterial: 'Plástico ABS',
     flywheel: 'Monomassa Aço',
     damper: 'Elastómero OEM',
     damperWeight: 3.2,
@@ -1720,7 +1720,7 @@ getIntakeAppearance(matName: string) {
         'Magnésio':         { col: [0.62, 0.54, 0.43, 1.0], runner: [0.56, 0.49, 0.40, 1.0], spec: [0.50, 38], rSpec: [0.50, 38], accent: [0.78, 0.68, 0.54, 1.0], isCarbon: false, isTitanium: false },
         'Titânio':          { col: [0.64, 0.61, 0.56, 1.0], runner: [0.60, 0.58, 0.66, 1.0], spec: [0.76, 62], rSpec: [0.74, 58], accent: [0.38, 0.48, 0.78, 1.0], isCarbon: false, isTitanium: true }
     };
-    return map[matName] || map['Alumínio Fundido'];
+    return map[matName] || map['Plástico ABS'];
 }
 
 addPlenumRibsAndFinish(x: number, y: number, z: number, plenumW: number, radY: number, radZ: number, isCyl: boolean, app: any) {
@@ -2095,7 +2095,7 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
     const stroke = Math.round(this.config.stroke || 86);
     const matOpt = this.config.material || 'Alumínio';
     const pMatOpt = this.config.pistonMaterial || 'Alumínio';
-    const intMat = this.config.intakeMaterial || 'Alumínio Fundido';
+    const intMat = this.config.intakeMaterial || 'Plástico ABS';
     const intType = this.config.intakeType || 'Plenum OEM';
     const camMode = this.config.camshaft || 'DOHC';
     const valvesCount = parseInt(String(this.config.numValvulas), 10) === 2 ? 2 : 4;
@@ -2352,7 +2352,7 @@ rebuildScene() {
     const fmt = ['I', 'V', 'VR', 'W', 'B', 'WANKEL'].includes(this.config.formato) ? this.config.formato : 'I';
     const adm = this.config.admissao || 'Atmosférico';
     const intType = this.config.intakeType || 'Plenum OEM';
-    const intMat = this.config.intakeMaterial || 'Alumínio Fundido';
+    const intMat = this.config.intakeMaterial || 'Plástico ABS';
     const intApp = this.getIntakeAppearance(intMat);
     const isDiesel = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
     const isCarb = !isDiesel && this.config.fuelSystem === 'Carburador';

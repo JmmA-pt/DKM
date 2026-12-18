@@ -1181,7 +1181,7 @@ const BASE_ICE_FALLBACK: IceConfig = {
   turbo_config: 'Paralelo',
   fuel_system: 'Injeção',
   intake_type: 'Plenum OEM',
-  intake_material: 'Alumínio Fundido',
+  intake_material: 'Plástico ABS',
   radiator_type: 'OEM Alumínio',
   flywheel: 'Monomassa Aço',
   damper: 'Elastómero OEM',

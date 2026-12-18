@@ -334,7 +334,7 @@ export function createIceController(
             ? 'Carburador'
             : 'Injeção',
       intake_type: selectIntakeType ? selectIntakeType.value : 'Plenum OEM',
-      intake_material: selectIntakeMaterial ? selectIntakeMaterial.value : 'Alumínio Fundido',
+      intake_material: selectIntakeMaterial ? selectIntakeMaterial.value : 'Plástico ABS',
       radiator_type: selectRadiatorType ? selectRadiatorType.value : 'OEM Alumínio',
       flywheel: selectFlywheel ? selectFlywheel.value : 'Monomassa Aço',
       damper: selectDamper ? selectDamper.value : 'Elastómero OEM',
