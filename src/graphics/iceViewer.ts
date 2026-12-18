@@ -4489,13 +4489,14 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    // Fluxo animado dos gases de escape (no modo Escape ou Tudo Junto) + chamas nas ponteiras
+    // Fluxo animado dos gases de escape (no modo Escape ou Tudo Junto) + chamas/fumo nas ponteiras
     if (this.exhaustGasPaths.length && (curViewMode === 'exhaust' || curViewMode === 'all')) {
+        const isDieselExh = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.blendFunc(gl.SRC_ALPHA, isDieselExh ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
         gl.depthMask(false);
         const isActive = this.hooks.isOn() && this.hooks.getCurrentRpm() > 20;
-        const alphaScale = isActive ? 0.92 : 0.34;
+        const alphaScale = isActive ? (isDieselExh ? 0.78 : 0.92) : 0.34;
         const rScale = isActive ? (0.95 + 0.35 * (this.hooks.getCurrentRpm() / Math.max(1500, this.hooks.getMaxRpm() || 6500))) : 0.75;
         const nitroExh = this.config.combustivel === 'Nitrometano';
         const gasCnt = lowPerf > 0.5 ? 1 : 3;
@@ -4504,7 +4505,15 @@ renderGL() {
                 const s = (this.gasFlowPhase + gp.phaseOff + k * 0.3333) % 1.0;
                 const pt = this.samplePolyline(gp.pts, s);
                 let gCol;
-                if (s < 0.24) {
+                if (isDieselExh) {
+                    if (s < 0.28) {
+                        gCol = [0.22, 0.20, 0.18, alphaScale];
+                    } else if (s < 0.65) {
+                        gCol = [0.10, 0.11, 0.13, alphaScale * 0.92];
+                    } else {
+                        gCol = [0.05, 0.06, 0.08, alphaScale * 0.85];
+                    }
+                } else if (s < 0.24) {
                     gCol = [1.0, 0.72, 0.24, alphaScale];
                 } else if (s < 0.58) {
                     gCol = [0.96, 0.42, 0.14, alphaScale * 0.85];
@@ -4513,7 +4522,7 @@ renderGL() {
                 } else {
                     gCol = [0.46, 0.66, 0.95, alphaScale * 0.55];
                 }
-                const rad = gp.r * rScale * (s > 0.85 ? 1.25 : 1.0);
+                const rad = gp.r * rScale * (s > 0.85 ? (isDieselExh ? 1.55 : 1.25) : 1.0);
                 const gM = this.matTRS(pt[0], pt[1], pt[2], 0, 0, 0, rad, rad, rad);
                 this.drawItem(this.meshes.sphere, gM, gCol, [0.0, 1.0], viewProj);
             }
@@ -4798,17 +4807,35 @@ renderGL() {
         if (this.exhaustTips.length && (curViewMode === 'exhaust' || curViewMode === 'all')) {
             const rpmRatio = this.hooks.getCurrentRpm() / Math.max(1, this.hooks.getMaxRpm() || 6500);
             const nitro = this.config.combustivel === 'Nitrometano';
-            const thr = nitro ? 0.55 : 0.84;
+            const isDieselTip = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
+            const thr = isDieselTip ? 0.40 : nitro ? 0.55 : 0.84;
             if (rpmRatio > thr) {
                 const pulse = Math.max(0, Math.sin(this.crankAngle * 1.5) * 0.65 + 0.35);
-                for (const tip of this.exhaustTips) {
-                    const fBoost = tip.hot || nitro ? 1.0 : 0.45;
-                    const flLen = (0.16 + 0.28 * pulse) * fBoost;
-                    const flM = this.matTRS(tip.x + flLen * 0.45, tip.y, tip.z, 0, 0, -Math.PI * 0.5, tip.r * 0.78, flLen, tip.r * 0.78);
-                    const fCol = nitro
-                        ? [1.0, 0.64, 0.16, 0.82 * pulse]
-                        : [0.36, 0.66, 1.0, 0.75 * pulse * fBoost];
-                    this.drawItem(this.meshes.cone, flM, fCol, [0.0, 1.0], viewProj);
+                if (isDieselTip) {
+                    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                    for (const tip of this.exhaustTips) {
+                        for (let p = 0; p < 3; p++) {
+                            const drift = ((this.gasFlowPhase * 1.4 + p * 0.33) % 1.0);
+                            const puffR = tip.r * (0.95 + drift * 1.45);
+                            const puffM = this.matTRS(
+                                tip.x + 0.08 + drift * 0.55,
+                                tip.y + drift * 0.14,
+                                tip.z + Math.sin(drift * 6 + p) * 0.04,
+                                0, 0, 0, puffR, puffR, puffR
+                            );
+                            this.drawItem(this.meshes.sphere, puffM, [0.06, 0.07, 0.09, (1 - drift * 0.7) * 0.76 * pulse], [0.0, 1.0], viewProj);
+                        }
+                    }
+                } else {
+                    for (const tip of this.exhaustTips) {
+                        const fBoost = tip.hot || nitro ? 1.0 : 0.45;
+                        const flLen = (0.16 + 0.28 * pulse) * fBoost;
+                        const flM = this.matTRS(tip.x + flLen * 0.45, tip.y, tip.z, 0, 0, -Math.PI * 0.5, tip.r * 0.78, flLen, tip.r * 0.78);
+                        const fCol = nitro
+                            ? [1.0, 0.64, 0.16, 0.82 * pulse]
+                            : [0.36, 0.66, 1.0, 0.75 * pulse * fBoost];
+                        this.drawItem(this.meshes.cone, flM, fCol, [0.0, 1.0], viewProj);
+                    }
                 }
             }
         }

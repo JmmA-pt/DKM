@@ -297,4 +297,17 @@ describe('fineTunerPhysics', () => {
     expect(egg?.config.gearbox_type).toBe('Sequencial');
     expect(egg?.config.gear_ratios).toEqual([2.85, 2.26, 1.84, 1.54, 1.31, 1.14, 1]);
   });
+
+  it('matches "1.9 Nokia Squid" easter egg to the indestructible 1.9 TDI diesel', () => {
+    const egg = matchEngineEasterEgg('1.9 Nokia Squid');
+    expect(egg).not.toBeNull();
+    expect(egg?.id).toBe('vw_19_tdi_squid');
+    expect(egg?.config.formato).toBe('I');
+    expect(egg?.config.cilindros).toBe(4);
+    expect(egg?.config.bore).toBe(79.5);
+    expect(egg?.config.stroke).toBe(95.5);
+    expect(egg?.config.combustivel).toBe('Diesel');
+    expect(egg?.config.material).toBe('Ferro Fundido');
+    expect(egg?.config.camshaft).toBe('SOHC');
+  });
 });
