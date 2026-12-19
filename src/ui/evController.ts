@@ -36,7 +36,7 @@ import type {
   EvEngineSim,
   EvViewMode,
 } from '../types/powertrain';
-import { updateRpmRedlineVisual } from './redlineVisual';
+import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 
@@ -1100,8 +1100,12 @@ export function createEvController(
 
   btnEnginePower?.addEventListener('click', (e) => {
     engineSim.on = !engineSim.on;
-    if (engineSim.on) engineAudio.unlock();
-    else engineAudio.silence();
+    if (engineSim.on) {
+      engineAudio.unlock();
+      triggerEngineStartPulse(btnEnginePower, throttleControlWrap);
+    } else {
+      engineAudio.silence();
+    }
     if (e.detail > 0) btnEnginePower.blur();
     syncEnginePowerUI();
   });

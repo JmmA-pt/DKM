@@ -88,7 +88,22 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   let launchTransitionTimer: ReturnType<typeof setTimeout> | null = null;
   let shellEnterTimer: ReturnType<typeof setTimeout> | null = null;
   let overlayFadeTimer: ReturnType<typeof setTimeout> | null = null;
+  let overlayDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  let launcherEnterTimer: ReturnType<typeof setTimeout> | null = null;
   let isLaunchingMode = false;
+
+  function triggerLauncherEntrance() {
+    if (!screenLauncher) return;
+    if (launcherEnterTimer) clearTimeout(launcherEnterTimer);
+    screenLauncher.classList.remove('is-entering-launcher');
+    void screenLauncher.offsetWidth;
+    screenLauncher.classList.add('is-entering-launcher');
+    launcherEnterTimer = setTimeout(() => {
+      launcherEnterTimer = null;
+      screenLauncher?.classList.remove('is-entering-launcher');
+    }, 650);
+  }
+  triggerLauncherEntrance();
 
   const settingsEggsRow = document.getElementById('settings-eggs-row') as HTMLElement | null;
   const settingsEggsCount = document.getElementById('settings-eggs-count');
@@ -288,8 +303,16 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       clearTimeout(overlayFadeTimer);
       overlayFadeTimer = null;
     }
+    if (overlayDelayTimer) {
+      clearTimeout(overlayDelayTimer);
+      overlayDelayTimer = null;
+    }
+    if (launcherEnterTimer) {
+      clearTimeout(launcherEnterTimer);
+      launcherEnterTimer = null;
+    }
     isLaunchingMode = false;
-    screenLauncher?.classList.remove('is-launching');
+    screenLauncher?.classList.remove('is-launching', 'is-entering-launcher');
     launcherCards.forEach((card) => {
       card.classList.remove('is-selected-launch', 'is-dismissed-launch');
     });
@@ -388,9 +411,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
 
     if (mode === 'steam') {
       engineAudio.playSteamWhistle();
+      screenLauncher?.classList.add('is-launching');
     } else if (mode === 'jet') {
       engineAudio.playJetIgnitionCue();
+      screenLauncher?.classList.add('is-launching');
     } else {
+      engineAudio.playLauncherCue(mode);
       screenLauncher?.classList.add('is-launching');
       launcherCards.forEach((card) => {
         if (card === selectedCard) {
@@ -403,22 +429,32 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       });
     }
 
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const overlayDelayMs = reduceMotion || !selectedCard ? 0 : 145;
+
     if (launchOverlay) {
       launchOverlay.setAttribute('data-mode', mode);
       if (launchOverlayTitle && modeMeta) launchOverlayTitle.textContent = modeMeta.title;
       if (launchOverlayStatus && modeMeta) launchOverlayStatus.textContent = modeMeta.status;
       launchOverlay.hidden = false;
-      launchOverlay.classList.remove('is-active');
+      launchOverlay.classList.remove('is-active', 'is-fading-out');
       void launchOverlay.offsetWidth;
-      requestAnimationFrame(() => {
-        if (launchOverlay && isLaunchingMode) launchOverlay.classList.add('is-active');
-      });
+      if (overlayDelayTimer) clearTimeout(overlayDelayTimer);
+      if (overlayDelayMs > 0) {
+        overlayDelayTimer = setTimeout(() => {
+          overlayDelayTimer = null;
+          if (launchOverlay && isLaunchingMode) launchOverlay.classList.add('is-active');
+        }, overlayDelayMs);
+      } else {
+        requestAnimationFrame(() => {
+          if (launchOverlay && isLaunchingMode) launchOverlay.classList.add('is-active');
+        });
+      }
     }
 
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const durationMs = reduceMotion ? 120 : mode === 'steam' || mode === 'jet' ? 1150 : 1050;
+    const durationMs = reduceMotion ? 120 : mode === 'steam' || mode === 'jet' ? 1150 : 1140;
     const prepPromise = Promise.resolve(hooks.onPrepareMode?.(mode));
 
     launchTransitionTimer = setTimeout(() => {
@@ -473,7 +509,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       shellJet.classList.remove('is-entering');
       shellJet.hidden = true;
     }
-    if (screenLauncher) screenLauncher.hidden = false;
+    if (screenLauncher) {
+      screenLauncher.hidden = false;
+      triggerLauncherEntrance();
+    }
   }
 
   const bindCardPrewarm = (btn: HTMLElement | null, mode: LaunchableMode) => {

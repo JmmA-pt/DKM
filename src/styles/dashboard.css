@@ -432,6 +432,55 @@ body.fine-tuner-page-open .config-bar-inferior {
     box-shadow: var(--shadow-card);
 }
 
+.engine-dock-main {
+    display: contents;
+}
+
+.engine-action-dock.has-analog-dock {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    max-width: 100%;
+}
+
+.engine-action-dock.has-analog-dock > .engine-dock-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.engine-action-dock.has-analog-dock .engine-dock-buttons {
+    max-width: 100%;
+}
+
+.engine-action-dock.has-analog-dock .engine-dock-telemetry {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+}
+
+.engine-action-dock.has-analog-dock .telemetry-pill:not(.telemetry-gear-pill):not(.has-analog-tach) {
+    align-items: flex-start;
+}
+
+.engine-action-dock.has-analog-dock > .telemetry-pill.has-analog-tach {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+#track-engine-dock.has-analog-dock .engine-dock-telemetry {
+    flex-wrap: wrap;
+}
+
+#track-engine-dock.has-analog-dock .telemetry-pill.has-analog-tach {
+    order: 99;
+    margin-left: auto;
+}
+
 .cyl-phase-hud {
     align-self: flex-start;
     background: rgba(13, 15, 20, 0.78);
@@ -578,6 +627,7 @@ body.fine-tuner-page-open .config-bar-inferior {
     align-items: center;
     justify-content: center;
     gap: 7px;
+    white-space: nowrap;
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
@@ -634,6 +684,31 @@ body.fine-tuner-page-open .config-bar-inferior {
 
 .btn-engine-ctrl:not(:disabled):active {
     transform: translateY(0);
+}
+
+@keyframes btnStarterCrank {
+    0% { transform: scale(0.97); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55); }
+    38% { transform: scale(1.03); box-shadow: 0 0 18px 2px rgba(249, 115, 22, 0.48); }
+    72% { transform: scale(0.99); box-shadow: 0 0 12px 1px rgba(74, 222, 128, 0.45); }
+    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+}
+
+.btn-engine-ctrl.is-cranking {
+    animation: btnStarterCrank 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.btn-engine-ctrl.is-cranking .dot-ind {
+    background: #fbbf24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.92);
+}
+
+@keyframes throttleArmWake {
+    0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); border-color: rgba(56, 189, 248, 0.72); }
+    100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
+
+.throttle-bar-control.is-arming {
+    animation: throttleArmWake 0.55s ease-out;
 }
 
 .throttle-bar-control {
@@ -1928,6 +2003,13 @@ select.input-cyber optgroup {
     .engine-action-dock {
         padding: 10px 12px;
     }
+    .engine-action-dock.has-analog-dock {
+        flex-wrap: wrap;
+        gap: 10px 14px;
+    }
+    .engine-action-dock.has-analog-dock > .telemetry-pill.has-analog-tach {
+        margin: 0 auto;
+    }
     .throttle-bar-control {
         min-width: 150px;
         flex: 1 1 160px;
@@ -2031,7 +2113,9 @@ body.clear-view-active .motor-3d-canvas {
     .subsystem-popover.aberto,
     .config-page.ativo,
     .config-bar-inferior[data-page-dir="prev"] .config-page.ativo,
-    .dyno-draw-path {
+    .dyno-draw-path,
+    .btn-engine-ctrl.is-cranking,
+    .throttle-bar-control.is-arming {
         animation: none;
     }
     .dyno-draw-path {

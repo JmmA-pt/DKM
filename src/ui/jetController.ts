@@ -32,7 +32,9 @@ import type {
   JetStationPoint,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
+import { triggerEngineStartPulse } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
+import { evaluateJetStartupStep } from '../physics/engineStartup';
 
 export interface JetController extends ActiveModeController {
   activate(lang: AppLang): void;
@@ -206,6 +208,7 @@ export function createJetController(onShowLauncher: () => void): JetController {
   let viewer: JetMotor3DViewer | null = null;
   let inspectHandle: ExplodedInspectHandle | null = null;
   let currentPageIdx = 0;
+  let jetStartAt = 0;
 
   const sim: JetEngineSim = {
     on: false,
@@ -532,7 +535,10 @@ export function createJetController(onShowLauncher: () => void): JetController {
     sim.on = on;
     if (on) {
       engineAudio.unlock();
+      triggerEngineStartPulse(btnPower, throttleWrap);
+      jetStartAt = sim.currentRpm < sim.idleRpm * 0.3 ? performance.now() : 0;
     } else {
+      jetStartAt = 0;
       sim.throttlePct = 0;
       sim.spaceHeld = false;
       engineAudio.silence();
@@ -543,12 +549,18 @@ export function createJetController(onShowLauncher: () => void): JetController {
   function stepJetSim(dt: number) {
     if (appState.activePowertrainMode !== 'jet') return;
     const inertia = getJetSpoolInertia(currentCfg.spools);
-    const targetRpm = sim.on
+    const spoolsCount = currentCfg.spools === '1 Eixo' ? 1 : currentCfg.spools === '3 Eixos' ? 3 : 2;
+    const idleU = Math.max(0, Math.min(1, sim.idleRpm / Math.max(1000, sim.maxRpm)));
+    const idleEgtBase = 320 + (lastDyno.egtC - 320) * Math.pow(idleU, 1.15);
+
+    if (!sim.on || sim.throttlePct > 1) {
+      jetStartAt = 0;
+    }
+
+    let targetRpm = sim.on
       ? sim.idleRpm + ((sim.maxRpm - sim.idleRpm) * Math.max(0, Math.min(100, sim.throttlePct))) / 100
       : 0;
-    const rate = sim.on ? (sim.throttlePct > 10 ? 1.8 : 0.9) / inertia : 0.65 / inertia;
-    sim.currentRpm += (targetRpm - sim.currentRpm) * Math.min(1, dt * rate);
-    if (!sim.on && sim.currentRpm < 15) sim.currentRpm = 0;
+    let rate = sim.on ? (sim.throttlePct > 10 ? 1.8 : 0.9) / inertia : 0.65 / inertia;
 
     const u = Math.max(0, Math.min(1, sim.currentRpm / Math.max(1000, sim.maxRpm)));
     const abLit =
@@ -557,10 +569,29 @@ export function createJetController(onShowLauncher: () => void): JetController {
       sim.throttlePct > 65 &&
       canJetEngineUseAfterburner(currentCfg);
     const targetThrust = sim.on ? (abLit ? lastDyno.wetThrustKn : lastDyno.dryThrustKn) * (0.04 + 0.96 * Math.pow(u, 1.85)) : 0;
-    const targetEgt = sim.on ? 320 + (lastDyno.egtC - 320) * Math.pow(u, 1.15) : 22;
+    let targetEgt = sim.on ? 320 + (lastDyno.egtC - 320) * Math.pow(u, 1.15) : 22;
+
+    if (sim.on && jetStartAt > 0) {
+      const jStep = evaluateJetStartupStep(Math.max(0, performance.now() - jetStartAt), {
+        idleRpm: sim.idleRpm,
+        maxRpm: sim.maxRpm,
+        idleEgtC: idleEgtBase,
+        spools: spoolsCount,
+      });
+      if (jStep.active) {
+        targetRpm = jStep.targetRpm;
+        targetEgt = jStep.targetEgtC;
+        rate *= jStep.climbRateMult;
+      } else {
+        jetStartAt = 0;
+      }
+    }
+
+    sim.currentRpm += (targetRpm - sim.currentRpm) * Math.min(1, dt * rate);
+    if (!sim.on && sim.currentRpm < 15) sim.currentRpm = 0;
 
     sim.liveThrustKn += (targetThrust - sim.liveThrustKn) * Math.min(1, dt * 3.0);
-    sim.liveEgtC += (targetEgt - sim.liveEgtC) * Math.min(1, dt * 2.4);
+    sim.liveEgtC += (targetEgt - sim.liveEgtC) * Math.min(1, dt * 2.8);
 
     engineAudio.updateJet(currentCfg, sim);
     updateTelemetryUI();

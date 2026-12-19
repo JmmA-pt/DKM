@@ -74,3 +74,18 @@ export function updateRpmRedlineVisual(
   liveRpmValue.style.backgroundClip = 'text';
   liveRpmValue.style.webkitTextFillColor = 'transparent';
 }
+
+/** Triggers a short mechanical cranking / HV-arming highlight on Start + Throttle dock controls. */
+export function triggerEngineStartPulse(
+  btn: HTMLElement | null,
+  throttleWrap: HTMLElement | null
+): void {
+  const triggerClass = (el: HTMLElement | null, cls: string) => {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  };
+  triggerClass(btn, 'is-cranking');
+  triggerClass(throttleWrap, 'is-arming');
+}

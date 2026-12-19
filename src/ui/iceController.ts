@@ -44,8 +44,9 @@ import type {
   IceViewMode,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
-import { updateRpmRedlineVisual } from './redlineVisual';
+import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
+import { evaluateIceStartupStep } from '../physics/engineStartup';
 
 export interface IceController extends ActiveModeController {
   activate(isHybrid: boolean, lang: AppLang): void;
@@ -240,6 +241,7 @@ export function createIceController(
   let hasCustomGearRatios = false;
   let lastGearCountForRatios = 6;
   let savedManualClutch = 'Monodisco Orgânica';
+  let starterStartAt = 0;
 
   const engineSim: IceEngineSim = {
     on: false,
@@ -474,6 +476,7 @@ export function createIceController(
     const inertiaMult = Math.max(0.28, Math.min(20.0, (engineSim.inertiaFactor || 1.0) * gearLoad));
     const invInertia = 1.0 / inertiaMult;
     if (!engineSim.on) {
+      starterStartAt = 0;
       shiftCutUntil = 0;
       if (engineSim.throttlePct !== 0 || engineSim.spaceHeld) {
         engineSim.spaceHeld = false;
@@ -496,16 +499,34 @@ export function createIceController(
       const idle = Math.min(maxR - 200, Math.max(600, engineSim.idleRpm || 950));
       const idleJitter = idle + Math.sin(now * 0.008) * 18;
       if (thr <= 0.005) {
-        if (engineSim.currentRpm > idle + 25) {
-          const coastDrop =
-            (engineSim.currentRpm - idleJitter) * Math.min(1, dt * 1.55 * invInertia) +
-            dt * 220 * invInertia;
-          engineSim.currentRpm = Math.max(idleJitter, engineSim.currentRpm - coastDrop);
-        } else {
-          engineSim.currentRpm +=
-            (idleJitter - engineSim.currentRpm) * Math.min(1, dt * 2.8 * invInertia);
+        if (starterStartAt > 0) {
+          const startStep = evaluateIceStartupStep(Math.max(0, now - starterStartAt), {
+            idleRpm: idle,
+            maxRpm: maxR,
+            cylinders: pNow.cilindros,
+            isDiesel: pNow.combustivel === 'Diesel' || pNow.combustivel === 'Biodiesel',
+            isWankel: pNow.formato === 'WANKEL',
+          });
+          if (startStep.active) {
+            const blend = Math.min(1, dt * (startStep.phase === 'crank' ? 28 : 16));
+            engineSim.currentRpm += (startStep.rpm - engineSim.currentRpm) * blend;
+          } else {
+            starterStartAt = 0;
+          }
+        }
+        if (starterStartAt <= 0) {
+          if (engineSim.currentRpm > idle + 25) {
+            const coastDrop =
+              (engineSim.currentRpm - idleJitter) * Math.min(1, dt * 1.55 * invInertia) +
+              dt * 220 * invInertia;
+            engineSim.currentRpm = Math.max(idleJitter, engineSim.currentRpm - coastDrop);
+          } else {
+            engineSim.currentRpm +=
+              (idleJitter - engineSim.currentRpm) * Math.min(1, dt * 2.8 * invInertia);
+          }
         }
       } else {
+        starterStartAt = 0;
         const rpmSpan = maxR - idle;
         const rpmFrac = Math.max(0, (engineSim.currentRpm - idle) / Math.max(1, rpmSpan));
         const converterFlare =
@@ -1620,10 +1641,18 @@ export function createIceController(
 
   btnEnginePower?.addEventListener('click', () => {
     engineSim.on = !engineSim.on;
-    if (engineSim.on) engineAudio.unlock();
-    else engineAudio.silence();
-    if (engineSim.on && engineSim.currentRpm < engineSim.idleRpm) {
-      engineSim.currentRpm = Math.max(engineSim.currentRpm, engineSim.idleRpm * 0.7);
+    if (engineSim.on) {
+      engineAudio.unlock();
+      triggerEngineStartPulse(btnEnginePower, throttleControlWrap);
+      if (engineSim.currentRpm < Math.max(300, engineSim.idleRpm * 0.45)) {
+        starterStartAt = performance.now();
+      } else {
+        starterStartAt = 0;
+        engineSim.currentRpm = Math.max(engineSim.currentRpm, engineSim.idleRpm * 0.7);
+      }
+    } else {
+      starterStartAt = 0;
+      engineAudio.silence();
     }
     syncEnginePowerUI();
   });
@@ -2068,6 +2097,7 @@ export function createIceController(
     },
     deactivate() {
       explodedHandle?.clear();
+      starterStartAt = 0;
       engineAudio.silence();
       if (engineSim.on) {
         engineSim.on = false;

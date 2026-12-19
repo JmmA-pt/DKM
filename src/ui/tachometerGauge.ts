@@ -117,6 +117,22 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
   wrap.append(svg, needleLayer, hubCap, mixReadout);
   pillEl.appendChild(wrap);
 
+  const homeParent = pillEl.parentElement;
+  const homeNext = pillEl.nextElementSibling;
+  const dockEl = pillEl.closest('.engine-action-dock') as HTMLElement | null;
+  const hasDockMain = Boolean(dockEl?.querySelector('.engine-dock-main'));
+
+  function restoreHomeSlot() {
+    dockEl?.classList.remove('has-analog-dock');
+    if (homeParent && pillEl!.parentElement !== homeParent) {
+      if (homeNext && homeNext.parentElement === homeParent) {
+        homeParent.insertBefore(pillEl!, homeNext);
+      } else {
+        homeParent.prepend(pillEl!);
+      }
+    }
+  }
+
   let builtScaleKey = '';
   let currentScaleMax = 8000;
   let lastRpm = 0;
@@ -210,6 +226,14 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
     const isAnalog = mode === 'analog' || mode === 'mix';
     pillEl!.classList.toggle('has-analog-tach', isAnalog);
     pillEl!.classList.toggle('is-tach-mix', mode === 'mix');
+    if (isAnalog) {
+      dockEl?.classList.add('has-analog-dock');
+      if (hasDockMain && dockEl && pillEl!.parentElement !== dockEl) {
+        dockEl.appendChild(pillEl!);
+      }
+    } else {
+      restoreHomeSlot();
+    }
     wrap.hidden = !isAnalog;
     mixReadout.hidden = mode !== 'mix';
     lastRenderedDeg = Number.NaN;
@@ -231,6 +255,7 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
     syncMode,
     destroy() {
       unsub();
+      restoreHomeSlot();
       wrap.remove();
       pillEl.classList.remove('has-analog-tach', 'is-tach-mix');
     },

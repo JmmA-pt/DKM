@@ -643,8 +643,9 @@
             <div class="launch-overlay-stage">
                 <div class="launch-emblem-wrap">
                     <span class="launch-emblem-aura"></span>
+                    <span class="launch-hud-ticks" aria-hidden="true"></span>
 
-                    <!-- ICE: Redline Tachometer + Fogo lateral (backfire) -->
+                    <!-- ICE: Redline Tachometer + Torque Kick + Backfire Lateral -->
                     <div class="launch-fx-layer launch-fx-ice" aria-hidden="true">
                         <svg class="ice-redline-svg" viewBox="0 0 210 210" fill="none">
                             <defs>
@@ -654,16 +655,17 @@
                                     <stop offset="100%" stop-color="#ef4444"/>
                                 </linearGradient>
                             </defs>
-                            <!-- Arco base do conta-rotações -->
+                            <!-- Arco base e marcações radiais -->
                             <path d="M41 158 A82 82 0 1 1 169 158" stroke="rgba(255,255,255,0.14)" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M41 158 A82 82 0 1 1 169 158" stroke="rgba(255,255,255,0.32)" stroke-width="9" stroke-dasharray="2 19.4" stroke-linecap="butt"/>
                             <!-- Zona Redline -->
-                            <path d="M160 51 A82 82 0 0 1 169 158" stroke="rgba(239,68,68,0.85)" stroke-width="7" stroke-linecap="round"/>
+                            <path d="M160 51 A82 82 0 0 1 169 158" stroke="rgba(239,68,68,0.88)" stroke-width="7.5" stroke-linecap="round"/>
                             <!-- Barra de aceleração até ao redline -->
-                            <path class="ice-tach-sweep" d="M41 158 A82 82 0 1 1 169 158" stroke="url(#ice-tach-grad)" stroke-width="6" stroke-linecap="round"/>
+                            <path class="ice-tach-sweep" d="M41 158 A82 82 0 1 1 169 158" stroke="url(#ice-tach-grad)" stroke-width="6.5" stroke-linecap="round"/>
                             <!-- Ponteiro -->
                             <g class="ice-tach-needle-wrap">
-                                <line x1="105" y1="105" x2="105" y2="26" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
-                                <circle cx="105" cy="28" r="3" fill="#fef08a"/>
+                                <line x1="105" y1="112" x2="105" y2="24" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/>
+                                <circle cx="105" cy="27" r="3.4" fill="#fef08a"/>
                             </g>
                         </svg>
                         <!-- Chama lateral esquerda -->
@@ -683,9 +685,10 @@
                             </defs>
                             <path d="M188 43 C152 14, 114 22, 68 12 C90 28, 44 30, 8 43 C44 56, 90 58, 68 74 C114 64, 152 72, 188 43 Z" fill="url(#ice-jet-outer)"/>
                             <path d="M188 43 C162 28, 134 32, 92 26 C108 38, 76 38, 48 43 C76 48, 108 48, 92 60 C134 54, 162 58, 188 43 Z" fill="url(#ice-jet-core)"/>
-                            <circle cx="38" cy="24" r="2.4" fill="#fde047"/>
-                            <circle cx="20" cy="54" r="2" fill="#fb923c"/>
-                            <circle cx="56" cy="64" r="1.8" fill="#fef08a"/>
+                            <circle cx="38" cy="24" r="2.6" fill="#fde047"/>
+                            <circle cx="16" cy="52" r="2.2" fill="#fb923c"/>
+                            <circle cx="56" cy="64" r="1.9" fill="#fef08a"/>
+                            <circle cx="4" cy="39" r="1.6" fill="#ffffff"/>
                         </svg>
                         <!-- Chama lateral direita -->
                         <svg class="ice-side-flame flame-right" viewBox="0 0 190 86" fill="none">
@@ -704,77 +707,104 @@
                             </defs>
                             <path d="M2 43 C38 14, 76 22, 122 12 C100 28, 146 30, 182 43 C146 56, 100 58, 122 74 C76 64, 38 72, 2 43 Z" fill="url(#ice-jet-outer-r)"/>
                             <path d="M2 43 C28 28, 56 32, 98 26 C82 38, 114 38, 142 43 C114 48, 82 48, 98 60 C56 54, 28 58, 2 43 Z" fill="url(#ice-jet-core-r)"/>
-                            <circle cx="152" cy="24" r="2.4" fill="#fde047"/>
-                            <circle cx="170" cy="54" r="2" fill="#fb923c"/>
-                            <circle cx="134" cy="64" r="1.8" fill="#fef08a"/>
+                            <circle cx="152" cy="24" r="2.6" fill="#fde047"/>
+                            <circle cx="174" cy="52" r="2.2" fill="#fb923c"/>
+                            <circle cx="134" cy="64" r="1.9" fill="#fef08a"/>
+                            <circle cx="186" cy="39" r="1.6" fill="#ffffff"/>
                         </svg>
                     </div>
 
-                    <!-- ELÉTRICO: Raios de Alta Tensão e Ondas de Campo -->
+                    <!-- ELÉTRICO: Raios de Alta Tensão 360°, Estator Trifásico e Ondas de Campo -->
                     <div class="launch-fx-layer launch-fx-electric" aria-hidden="true">
+                        <span class="ev-stator-ring"></span>
+                        <span class="ev-rotor-halo"></span>
                         <span class="ev-pulse-ring"></span>
                         <span class="ev-pulse-ring ring-2"></span>
-                        <svg class="ev-electric-svg" viewBox="0 0 460 240" fill="none">
-                            <path class="ev-arc-bolt" d="M172 120 L132 104 L112 126 L70 108 L42 132 L12 118" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path class="ev-arc-bolt arc-delay-1" d="M176 106 L146 72 L118 82 L88 46 L52 54 L24 28" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path class="ev-arc-bolt arc-delay-2" d="M178 136 L142 162 L114 152 L82 186 L46 178 L18 206" stroke="#818cf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path class="ev-arc-bolt" d="M288 120 L328 104 L348 126 L390 108 L418 132 L448 118" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path class="ev-arc-bolt arc-delay-1" d="M284 106 L314 72 L342 82 L372 46 L408 54 L436 28" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path class="ev-arc-bolt arc-delay-2" d="M282 136 L318 162 L346 152 L378 186 L414 178 L442 206" stroke="#818cf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <span class="ev-pulse-ring ring-3"></span>
+                        <span class="ev-pulse-ring ring-4"></span>
+                        <svg class="ev-electric-svg" viewBox="0 0 540 280" fill="none">
+                            <!-- Raios horizontais esquerda/direita + núcleos brancos -->
+                            <path class="ev-arc-bolt" d="M210 140 L166 122 L142 148 L96 126 L62 152 L16 136" stroke="#38bdf8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt ev-arc-core" d="M210 140 L166 122 L142 148 L96 126 L62 152 L16 136" stroke="#f0f9ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt" d="M330 140 L374 122 L398 148 L444 126 L478 152 L524 136" stroke="#38bdf8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt ev-arc-core" d="M330 140 L374 122 L398 148 L444 126 L478 152 L524 136" stroke="#f0f9ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Raios diagonais superiores e inferiores -->
+                            <path class="ev-arc-bolt arc-delay-1" d="M214 118 L178 82 L148 94 L112 52 L72 64 L36 30" stroke="#bae6fd" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt arc-delay-1" d="M326 118 L362 82 L392 94 L428 52 L468 64 L504 30" stroke="#bae6fd" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt arc-delay-2" d="M214 162 L176 196 L146 184 L108 224 L68 212 L34 248" stroke="#818cf8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt arc-delay-2" d="M326 162 L364 196 L394 184 L432 224 L472 212 L506 248" stroke="#818cf8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Descargas verticais corona -->
+                            <path class="ev-arc-bolt arc-delay-1" d="M270 84 L256 60 L278 44 L264 16" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="ev-arc-bolt arc-delay-2" d="M270 196 L284 220 L262 236 L276 264" stroke="#a5b4fc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Faíscas nos terminais -->
+                            <circle class="ev-spark-node" cx="96" cy="126" r="3.4" fill="#e0f2fe"/>
+                            <circle class="ev-spark-node d1" cx="444" cy="126" r="3.4" fill="#e0f2fe"/>
+                            <circle class="ev-spark-node d2" cx="148" cy="94" r="3" fill="#7dd3fc"/>
+                            <circle class="ev-spark-node d2" cx="392" cy="94" r="3" fill="#a5b4fc"/>
                         </svg>
                     </div>
 
-                    <!-- HÍBRIDO: Junção (Chama Térmica da Esquerda + Eletricidade da Direita) -->
+                    <!-- HÍBRIDO: Junção (Chama Térmica da Esquerda + Alta Tensão da Direita -> Fusão Central) -->
                     <div class="launch-fx-layer launch-fx-hybrid" aria-hidden="true">
-                        <svg class="hyb-junction-svg" viewBox="0 0 460 200" fill="none">
+                        <span class="hyb-fusion-wave"></span>
+                        <span class="hyb-fusion-wave wave-2"></span>
+                        <svg class="hyb-junction-svg" viewBox="0 0 560 240" fill="none">
                             <defs>
-                                <linearGradient id="hyb-join-ice" x1="20" y1="100" x2="215" y2="100" gradientUnits="userSpaceOnUse">
+                                <linearGradient id="hyb-join-ice" x1="16" y1="120" x2="255" y2="120" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stop-color="#dc2626" stop-opacity="0"/>
-                                    <stop offset="45%" stop-color="#f97316"/>
-                                    <stop offset="100%" stop-color="#fde047"/>
+                                    <stop offset="42%" stop-color="#f97316"/>
+                                    <stop offset="100%" stop-color="#fef08a"/>
                                 </linearGradient>
-                                <linearGradient id="hyb-join-ev" x1="440" y1="100" x2="245" y2="100" gradientUnits="userSpaceOnUse">
+                                <linearGradient id="hyb-join-ev" x1="544" y1="120" x2="305" y2="120" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
                                     <stop offset="45%" stop-color="#2dd4bf"/>
-                                    <stop offset="100%" stop-color="#ccfbf1"/>
+                                    <stop offset="100%" stop-color="#f0fdfa"/>
                                 </linearGradient>
                                 <radialGradient id="hyb-fusion-grad" cx="50%" cy="50%" r="50%">
                                     <stop offset="0%" stop-color="#ffffff"/>
-                                    <stop offset="35%" stop-color="#5eead4" stop-opacity="0.9"/>
-                                    <stop offset="68%" stop-color="#f97316" stop-opacity="0.45"/>
+                                    <stop offset="32%" stop-color="#5eead4" stop-opacity="0.95"/>
+                                    <stop offset="66%" stop-color="#f97316" stop-opacity="0.58"/>
                                     <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
                                 </radialGradient>
                             </defs>
                             <!-- Fluxo Combustão (Esquerda -> Centro) -->
                             <g class="hyb-stream-ice">
-                                <path d="M24 100 C74 70, 128 76, 214 100 C128 124, 74 130, 24 100 Z" fill="url(#hyb-join-ice)"/>
-                                <path d="M44 76 Q128 84 206 96 M44 124 Q128 116 206 104" stroke="#fed7aa" stroke-width="2" stroke-linecap="round"/>
-                                <circle cx="90" cy="84" r="3" fill="#fde047"/>
-                                <circle cx="122" cy="116" r="2.5" fill="#fb923c"/>
+                                <path d="M18 120 C84 78, 160 88, 256 120 C160 152, 84 162, 18 120 Z" fill="url(#hyb-join-ice)"/>
+                                <path d="M42 86 Q152 100 250 116 M42 154 Q152 140 250 124" stroke="#fed7aa" stroke-width="2.6" stroke-linecap="round"/>
+                                <path d="M84 120 Q168 110 248 120" stroke="#fef9c3" stroke-width="2" stroke-linecap="round"/>
+                                <circle cx="96" cy="96" r="3.4" fill="#fde047"/>
+                                <circle cx="142" cy="144" r="3" fill="#fb923c"/>
+                                <circle cx="182" cy="102" r="2.4" fill="#fef08a"/>
                             </g>
                             <!-- Fluxo Elétrico (Direita -> Centro) -->
                             <g class="hyb-stream-ev">
-                                <path d="M436 100 L382 84 L356 108 L308 88 L278 106 L246 100" stroke="url(#hyb-join-ev)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M416 74 L362 66 L332 86 L286 78 L250 96" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M416 126 L362 134 L332 114 L286 122 L250 104" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <circle cx="366" cy="82" r="2.8" fill="#ccfbf1"/>
-                                <circle cx="330" cy="116" r="2.6" fill="#38bdf8"/>
+                                <path class="hyb-bolt-draw" d="M542 120 L468 96 L432 132 L372 102 L336 128 L302 120" stroke="url(#hyb-join-ev)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path class="hyb-bolt-draw d1" d="M510 82 L440 72 L404 102 L348 92 L308 114" stroke="#5eead4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path class="hyb-bolt-draw d2" d="M510 158 L440 168 L404 138 L348 148 L308 126" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                <circle cx="436" cy="96" r="3.2" fill="#ccfbf1"/>
+                                <circle cx="388" cy="142" r="3" fill="#38bdf8"/>
                             </g>
                             <!-- Ponto de Junção / Fusão Central -->
                             <g class="hyb-merge-core">
-                                <circle cx="230" cy="100" r="64" fill="url(#hyb-fusion-grad)"/>
-                                <circle cx="230" cy="100" r="46" stroke="#5eead4" stroke-width="2" stroke-dasharray="6 4"/>
-                                <circle cx="230" cy="100" r="54" stroke="#fb923c" stroke-width="1.6" stroke-dasharray="4 6"/>
+                                <circle cx="280" cy="120" r="82" fill="url(#hyb-fusion-grad)"/>
+                                <circle class="hyb-ring-teal" cx="280" cy="120" r="54" stroke="#5eead4" stroke-width="2.6" stroke-dasharray="10 6"/>
+                                <circle class="hyb-ring-amber" cx="280" cy="120" r="66" stroke="#fb923c" stroke-width="2.2" stroke-dasharray="6 8"/>
                             </g>
                         </svg>
                     </div>
 
-                    <!-- TRACK: Traçado de Circuito & Pulso de Telemetria -->
+                    <!-- TRACK: Traçado de Circuito + Carro em Movimento + Setores de Telemetria -->
                     <div class="launch-fx-layer launch-fx-track" aria-hidden="true">
                         <svg class="track-launch-svg" viewBox="0 0 260 200" fill="none">
-                            <path class="track-launch-loop" d="M46 138 C32 95, 58 46, 112 42 C156 38, 174 74, 214 68 C240 64, 242 108, 212 128 C178 150, 128 118, 92 146 C68 164, 54 156, 46 138 Z" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                            <circle class="track-launch-car" cx="112" cy="42" r="5.5" fill="#fde047" stroke="#ffffff" stroke-width="1.5"/>
+                            <path class="track-launch-base" d="M46 138 C32 95, 58 46, 112 42 C156 38, 174 74, 214 68 C240 64, 242 108, 212 128 C178 150, 128 118, 92 146 C68 164, 54 156, 46 138 Z" stroke="rgba(16,185,129,0.22)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path class="track-launch-loop" d="M46 138 C32 95, 58 46, 112 42 C156 38, 174 74, 214 68 C240 64, 242 108, 212 128 C178 150, 128 118, 92 146 C68 164, 54 156, 46 138 Z" stroke="#10b981" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle class="track-sector-dot s1" cx="112" cy="42" r="3.4" fill="#38bdf8"/>
+                            <circle class="track-sector-dot s2" cx="228" cy="100" r="3.4" fill="#10b981"/>
+                            <circle class="track-sector-dot s3" cx="92" cy="146" r="3.4" fill="#fbbf24"/>
                         </svg>
+                        <div class="track-launch-racer">
+                            <span class="track-racer-glow"></span>
+                        </div>
                     </div>
 
                     <!-- STEAM: Manómetro de Latão & Jatos de Vapor Laterais -->
@@ -788,42 +818,54 @@
                                 </linearGradient>
                             </defs>
                             <path d="M41 158 A82 82 0 1 1 169 158" stroke="rgba(212,155,75,0.22)" stroke-width="6" stroke-linecap="round"/>
-                            <path d="M158 52 A82 82 0 0 1 169 158" stroke="rgba(245,158,11,0.72)" stroke-width="7" stroke-linecap="round"/>
-                            <path class="steam-gauge-sweep" d="M41 158 A82 82 0 1 1 169 158" stroke="url(#steam-gauge-grad)" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M41 158 A82 82 0 1 1 169 158" stroke="rgba(254,243,199,0.28)" stroke-width="9" stroke-dasharray="2 19.4"/>
+                            <path d="M158 52 A82 82 0 0 1 169 158" stroke="rgba(245,158,11,0.78)" stroke-width="7.5" stroke-linecap="round"/>
+                            <path class="steam-gauge-sweep" d="M41 158 A82 82 0 1 1 169 158" stroke="url(#steam-gauge-grad)" stroke-width="6.5" stroke-linecap="round"/>
                             <g class="steam-gauge-needle-wrap">
-                                <line x1="105" y1="105" x2="105" y2="26" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
-                                <circle cx="105" cy="28" r="3.2" fill="#f59e0b"/>
+                                <line x1="105" y1="112" x2="105" y2="24" stroke="#fde68a" stroke-width="3.2" stroke-linecap="round"/>
+                                <circle cx="105" cy="27" r="3.4" fill="#f59e0b"/>
                             </g>
                         </svg>
                         <svg class="steam-plume steam-plume-left" viewBox="0 0 210 110" fill="none">
-                            <circle cx="165" cy="55" r="22" fill="rgba(254,243,199,0.45)"/>
-                            <circle cx="122" cy="48" r="28" fill="rgba(226,232,240,0.38)"/>
-                            <circle cx="76" cy="56" r="34" fill="rgba(203,213,225,0.28)"/>
-                            <circle cx="34" cy="44" r="26" fill="rgba(148,163,184,0.16)"/>
+                            <circle cx="170" cy="55" r="24" fill="rgba(254,243,199,0.52)"/>
+                            <circle cx="124" cy="46" r="30" fill="rgba(226,232,240,0.44)"/>
+                            <circle cx="76" cy="56" r="36" fill="rgba(203,213,225,0.32)"/>
+                            <circle cx="32" cy="42" r="28" fill="rgba(148,163,184,0.20)"/>
                         </svg>
                         <svg class="steam-plume steam-plume-right" viewBox="0 0 210 110" fill="none">
-                            <circle cx="45" cy="55" r="22" fill="rgba(254,243,199,0.45)"/>
-                            <circle cx="88" cy="48" r="28" fill="rgba(226,232,240,0.38)"/>
-                            <circle cx="134" cy="56" r="34" fill="rgba(203,213,225,0.28)"/>
-                            <circle cx="176" cy="44" r="26" fill="rgba(148,163,184,0.16)"/>
+                            <circle cx="40" cy="55" r="24" fill="rgba(254,243,199,0.52)"/>
+                            <circle cx="86" cy="46" r="30" fill="rgba(226,232,240,0.44)"/>
+                            <circle cx="134" cy="56" r="36" fill="rgba(203,213,225,0.32)"/>
+                            <circle cx="178" cy="42" r="28" fill="rgba(148,163,184,0.20)"/>
                         </svg>
                     </div>
 
-                    <!-- JET: Pós-Combustão com Diamantes de Choque Mach -->
+                    <!-- JET: Admissão Supersónica + Pós-Combustão com Diamantes Mach -->
                     <div class="launch-fx-layer launch-fx-jet" aria-hidden="true">
                         <svg class="jet-afterburner-svg" viewBox="0 0 460 160" fill="none">
                             <defs>
                                 <linearGradient id="jet-ab-grad" x1="220" y1="80" x2="455" y2="80" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stop-color="#38bdf8"/>
-                                    <stop offset="32%" stop-color="#a855f7"/>
+                                    <stop offset="30%" stop-color="#a855f7"/>
                                     <stop offset="68%" stop-color="#f97316"/>
                                     <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
                                 </linearGradient>
+                                <linearGradient id="jet-intake-grad" x1="20" y1="80" x2="185" y2="80" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+                                    <stop offset="65%" stop-color="#7dd3fc" stop-opacity="0.78"/>
+                                    <stop offset="100%" stop-color="#e0f2fe"/>
+                                </linearGradient>
                             </defs>
-                            <path class="jet-ab-cone" d="M235 80 L452 38 L420 80 L452 122 Z" fill="url(#jet-ab-grad)"/>
-                            <polygon class="jet-shock-diamond d1" points="278,80 298,64 318,80 298,96" fill="#e0f2fe"/>
-                            <polygon class="jet-shock-diamond d2" points="326,80 344,67 362,80 344,93" fill="#bae6fd"/>
-                            <polygon class="jet-shock-diamond d3" points="370,80 385,70 400,80 385,90" fill="#fed7aa"/>
+                            <!-- Fluxo de admissão supersónica à esquerda -->
+                            <path class="jet-intake-stream" d="M22 60 Q110 66 184 74" stroke="url(#jet-intake-grad)" stroke-width="2.2" stroke-linecap="round"/>
+                            <path class="jet-intake-stream d1" d="M10 80 L182 80" stroke="url(#jet-intake-grad)" stroke-width="2.8" stroke-linecap="round"/>
+                            <path class="jet-intake-stream d2" d="M22 100 Q110 94 184 86" stroke="url(#jet-intake-grad)" stroke-width="2.2" stroke-linecap="round"/>
+                            <!-- Pluma Pós-Combustão & Diamantes Mach à direita -->
+                            <path class="jet-ab-cone" d="M235 80 L456 36 L422 80 L456 124 Z" fill="url(#jet-ab-grad)"/>
+                            <polygon class="jet-shock-diamond d1" points="274,80 296,62 318,80 296,98" fill="#e0f2fe"/>
+                            <polygon class="jet-shock-diamond d2" points="322,80 342,66 362,80 342,94" fill="#bae6fd"/>
+                            <polygon class="jet-shock-diamond d3" points="368,80 385,69 402,80 385,91" fill="#fed7aa"/>
+                            <polygon class="jet-shock-diamond d4" points="408,80 421,73 434,80 421,87" fill="#fb923c"/>
                         </svg>
                     </div>
 
@@ -1164,42 +1206,44 @@
                 </div>
 
                 <div class="engine-action-dock">
-                    <div class="engine-dock-buttons">
-                        <button type="button" class="btn-engine-ctrl" id="btn-engine-power" aria-pressed="false">
-                            <span class="dot-ind" aria-hidden="true"></span>
-                            <span id="btn-engine-power-label">Ligar Motor</span>
-                        </button>
-                        <div class="throttle-bar-control disabled" id="throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
-                            <div class="throttle-bar-header">
-                                <label for="range-throttle" id="lbl-throttle-pos">ACELERADOR</label>
-                                <strong id="throttle-pct-value">0%</strong>
+                    <div class="engine-dock-main">
+                        <div class="engine-dock-buttons">
+                            <button type="button" class="btn-engine-ctrl" id="btn-engine-power" aria-pressed="false">
+                                <span class="dot-ind" aria-hidden="true"></span>
+                                <span id="btn-engine-power-label">Ligar Motor</span>
+                            </button>
+                            <div class="throttle-bar-control disabled" id="throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
+                                <div class="throttle-bar-header">
+                                    <label for="range-throttle" id="lbl-throttle-pos">ACELERADOR</label>
+                                    <strong id="throttle-pct-value">0%</strong>
+                                </div>
+                                <input type="range" id="range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
                             </div>
-                            <input type="range" id="range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
+                            <button type="button" class="btn-engine-ctrl" id="btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
+                                <span id="btn-slow-mo-label">Slow Mo</span>
+                            </button>
                         </div>
-                        <button type="button" class="btn-engine-ctrl" id="btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
-                            <span id="btn-slow-mo-label">Slow Mo</span>
-                        </button>
-                    </div>
-                    <div class="engine-dock-telemetry">
-                        <div class="telemetry-pill" id="telemetry-rpm-pill">
-                            <span id="lbl-tel-rpm">ROTAÇÃO ATUAL</span>
-                            <strong id="live-rpm-value">0 RPM</strong>
-                        </div>
-                        <div class="telemetry-pill telemetry-gear-pill" id="telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
-                            <span id="lbl-tel-gear">MUDANÇA</span>
-                            <div class="gear-ctrl-row">
-                                <button type="button" class="btn-gear-step" id="btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
-                                <strong class="gear-badge" id="live-gear-value">1 / 6</strong>
-                                <button type="button" class="btn-gear-step" id="btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill" id="telemetry-rpm-pill">
+                                <span id="lbl-tel-rpm">ROTAÇÃO ATUAL</span>
+                                <strong id="live-rpm-value">0 RPM</strong>
                             </div>
-                        </div>
-                        <div class="telemetry-pill">
-                            <span id="lbl-tel-cyl">CILINDROS</span>
-                            <strong id="motor-num-cilindros">4</strong>
-                        </div>
-                        <div class="telemetry-pill">
-                            <span id="lbl-tel-geo">GEOMETRIA</span>
-                            <strong id="motor-3d-spec">I · 86×86 mm</strong>
+                            <div class="telemetry-pill telemetry-gear-pill" id="telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
+                                <span id="lbl-tel-gear">MUDANÇA</span>
+                                <div class="gear-ctrl-row">
+                                    <button type="button" class="btn-gear-step" id="btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
+                                    <strong class="gear-badge" id="live-gear-value">1 / 6</strong>
+                                    <button type="button" class="btn-gear-step" id="btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                                </div>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="lbl-tel-cyl">CILINDROS</span>
+                                <strong id="motor-num-cilindros">4</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="lbl-tel-geo">GEOMETRIA</span>
+                                <strong id="motor-3d-spec">I · 86×86 mm</strong>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1659,42 +1703,44 @@
                 <div class="engine-viewport-space"></div>
 
                 <div class="engine-action-dock">
-                    <div class="engine-dock-buttons">
-                        <button type="button" class="btn-engine-ctrl" id="ev-btn-engine-power" aria-pressed="false">
-                            <span class="dot-ind" aria-hidden="true"></span>
-                            <span id="ev-btn-engine-power-label">Ligar Motor</span>
-                        </button>
-                        <div class="throttle-bar-control disabled" id="ev-throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
-                            <div class="throttle-bar-header">
-                                <label for="ev-range-throttle" id="ev-lbl-throttle-pos">ACELERADOR</label>
-                                <strong id="ev-throttle-pct-value">0%</strong>
+                    <div class="engine-dock-main">
+                        <div class="engine-dock-buttons">
+                            <button type="button" class="btn-engine-ctrl" id="ev-btn-engine-power" aria-pressed="false">
+                                <span class="dot-ind" aria-hidden="true"></span>
+                                <span id="ev-btn-engine-power-label">Ligar Motor</span>
+                            </button>
+                            <div class="throttle-bar-control disabled" id="ev-throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
+                                <div class="throttle-bar-header">
+                                    <label for="ev-range-throttle" id="ev-lbl-throttle-pos">ACELERADOR</label>
+                                    <strong id="ev-throttle-pct-value">0%</strong>
+                                </div>
+                                <input type="range" id="ev-range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
                             </div>
-                            <input type="range" id="ev-range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
+                            <button type="button" class="btn-engine-ctrl" id="ev-btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
+                                <span id="ev-btn-slow-mo-label">Slow Mo</span>
+                            </button>
                         </div>
-                        <button type="button" class="btn-engine-ctrl" id="ev-btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
-                            <span id="ev-btn-slow-mo-label">Slow Mo</span>
-                        </button>
-                    </div>
-                    <div class="engine-dock-telemetry">
-                        <div class="telemetry-pill" id="ev-telemetry-rpm-pill">
-                            <span id="ev-lbl-tel-rpm">ROTAÇÃO ATUAL</span>
-                            <strong id="ev-live-rpm-value">0 RPM</strong>
-                        </div>
-                        <div class="telemetry-pill telemetry-gear-pill" id="ev-telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
-                            <span id="ev-lbl-tel-gear">MUDANÇA</span>
-                            <div class="gear-ctrl-row">
-                                <button type="button" class="btn-gear-step" id="ev-btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
-                                <strong class="gear-badge" id="ev-live-gear-value">1 / 1</strong>
-                                <button type="button" class="btn-gear-step" id="ev-btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill" id="ev-telemetry-rpm-pill">
+                                <span id="ev-lbl-tel-rpm">ROTAÇÃO ATUAL</span>
+                                <strong id="ev-live-rpm-value">0 RPM</strong>
                             </div>
-                        </div>
-                        <div class="telemetry-pill">
-                            <span id="ev-lbl-tel-units">UNIDADES</span>
-                            <strong id="ev-motor-num-units">1</strong>
-                        </div>
-                        <div class="telemetry-pill">
-                            <span id="ev-lbl-tel-geo">ARQUITETURA</span>
-                            <strong id="ev-motor-3d-spec">PMSM · 8P · Ø240×165 mm</strong>
+                            <div class="telemetry-pill telemetry-gear-pill" id="ev-telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
+                                <span id="ev-lbl-tel-gear">MUDANÇA</span>
+                                <div class="gear-ctrl-row">
+                                    <button type="button" class="btn-gear-step" id="ev-btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
+                                    <strong class="gear-badge" id="ev-live-gear-value">1 / 1</strong>
+                                    <button type="button" class="btn-gear-step" id="ev-btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                                </div>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="ev-lbl-tel-units">UNIDADES</span>
+                                <strong id="ev-motor-num-units">1</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="ev-lbl-tel-geo">ARQUITETURA</span>
+                                <strong id="ev-motor-3d-spec">PMSM · 8P · Ø240×165 mm</strong>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2426,45 +2472,47 @@
 
                     <!-- Controlo Live Vapor (Regulador, Apito & Telemetria) -->
                     <div class="engine-action-dock" id="steam-engine-dock">
-                        <div class="engine-dock-buttons">
-                            <button type="button" class="btn-engine-ctrl" id="steam-btn-power" aria-pressed="false">
-                                <span class="dot-ind" aria-hidden="true"></span>
-                                <span id="steam-btn-power-label">Abrir Regulador</span>
-                            </button>
-                            <div class="throttle-bar-control disabled" id="steam-throttle-wrap">
-                                <div class="throttle-bar-header">
-                                    <label for="steam-range-throttle" id="steam-lbl-throttle">REGULADOR DE VAPOR</label>
-                                    <strong id="steam-throttle-pct-value">0%</strong>
+                        <div class="engine-dock-main">
+                            <div class="engine-dock-buttons">
+                                <button type="button" class="btn-engine-ctrl" id="steam-btn-power" aria-pressed="false">
+                                    <span class="dot-ind" aria-hidden="true"></span>
+                                    <span id="steam-btn-power-label">Abrir Regulador</span>
+                                </button>
+                                <div class="throttle-bar-control disabled" id="steam-throttle-wrap">
+                                    <div class="throttle-bar-header">
+                                        <label for="steam-range-throttle" id="steam-lbl-throttle">REGULADOR DE VAPOR</label>
+                                        <strong id="steam-throttle-pct-value">0%</strong>
+                                    </div>
+                                    <input type="range" id="steam-range-throttle" min="0" max="100" step="1" value="0" disabled>
                                 </div>
-                                <input type="range" id="steam-range-throttle" min="0" max="100" step="1" value="0" disabled>
+                                <button type="button" class="btn-engine-ctrl" id="steam-btn-slow-mo" aria-pressed="false">
+                                    <span id="steam-btn-slow-mo-label">Slow Mo</span>
+                                </button>
+                                <button type="button" class="btn-engine-ctrl steam-whistle-btn" id="steam-btn-whistle">
+                                    <span id="steam-btn-whistle-lbl">Apito</span>
+                                </button>
                             </div>
-                            <button type="button" class="btn-engine-ctrl" id="steam-btn-slow-mo" aria-pressed="false">
-                                <span id="steam-btn-slow-mo-label">Slow Mo</span>
-                            </button>
-                            <button type="button" class="btn-engine-ctrl steam-whistle-btn" id="steam-btn-whistle">
-                                <span id="steam-btn-whistle-lbl">Apito</span>
-                            </button>
-                        </div>
-                        <div class="engine-dock-telemetry">
-                            <div class="telemetry-pill" id="steam-telemetry-rpm-pill">
-                                <span id="steam-lbl-tel-rpm">ROTAÇÃO</span>
-                                <strong id="steam-live-rpm-value">0 RPM</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="steam-lbl-tel-pressure">CALDEIRA</span>
-                                <strong id="steam-live-pressure-value">15.5 bar</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="steam-lbl-tel-cutoff">CUT-OFF</span>
-                                <strong id="steam-live-cutoff-value">45%</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="steam-lbl-tel-power">POTÊNCIA</span>
-                                <strong id="steam-live-power-value">0 kW</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="steam-lbl-tel-torque">BINÁRIO</span>
-                                <strong id="steam-live-torque-value">0 Nm</strong>
+                            <div class="engine-dock-telemetry">
+                                <div class="telemetry-pill" id="steam-telemetry-rpm-pill">
+                                    <span id="steam-lbl-tel-rpm">ROTAÇÃO</span>
+                                    <strong id="steam-live-rpm-value">0 RPM</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="steam-lbl-tel-pressure">CALDEIRA</span>
+                                    <strong id="steam-live-pressure-value">15.5 bar</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="steam-lbl-tel-cutoff">CUT-OFF</span>
+                                    <strong id="steam-live-cutoff-value">45%</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="steam-lbl-tel-power">POTÊNCIA</span>
+                                    <strong id="steam-live-power-value">0 kW</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="steam-lbl-tel-torque">BINÁRIO</span>
+                                    <strong id="steam-live-torque-value">0 Nm</strong>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2727,45 +2775,47 @@
                     <div class="engine-viewport-space"></div>
 
                     <div class="engine-action-dock" id="jet-engine-dock">
-                        <div class="engine-dock-buttons">
-                            <button type="button" class="btn-engine-ctrl" id="jet-btn-power" aria-pressed="false">
-                                <span class="dot-ind" aria-hidden="true"></span>
-                                <span id="jet-btn-power-label">Ligar Turbina</span>
-                            </button>
-                            <div class="throttle-bar-control disabled" id="jet-throttle-wrap">
-                                <div class="throttle-bar-header">
-                                    <label for="jet-range-throttle" id="jet-lbl-throttle">MANETE DE POTÊNCIA</label>
-                                    <strong id="jet-throttle-pct-value">0%</strong>
+                        <div class="engine-dock-main">
+                            <div class="engine-dock-buttons">
+                                <button type="button" class="btn-engine-ctrl" id="jet-btn-power" aria-pressed="false">
+                                    <span class="dot-ind" aria-hidden="true"></span>
+                                    <span id="jet-btn-power-label">Ligar Turbina</span>
+                                </button>
+                                <div class="throttle-bar-control disabled" id="jet-throttle-wrap">
+                                    <div class="throttle-bar-header">
+                                        <label for="jet-range-throttle" id="jet-lbl-throttle">MANETE DE POTÊNCIA</label>
+                                        <strong id="jet-throttle-pct-value">0%</strong>
+                                    </div>
+                                    <input type="range" id="jet-range-throttle" min="0" max="100" step="1" value="0" disabled>
                                 </div>
-                                <input type="range" id="jet-range-throttle" min="0" max="100" step="1" value="0" disabled>
+                                <button type="button" class="btn-engine-ctrl" id="jet-btn-slow-mo" aria-pressed="false">
+                                    <span id="jet-btn-slow-mo-label">Slow Mo</span>
+                                </button>
+                                <button type="button" class="btn-engine-ctrl jet-ab-btn" id="jet-btn-afterburner" aria-pressed="false">
+                                    <span id="jet-btn-afterburner-lbl">Afterburner</span>
+                                </button>
                             </div>
-                            <button type="button" class="btn-engine-ctrl" id="jet-btn-slow-mo" aria-pressed="false">
-                                <span id="jet-btn-slow-mo-label">Slow Mo</span>
-                            </button>
-                            <button type="button" class="btn-engine-ctrl jet-ab-btn" id="jet-btn-afterburner" aria-pressed="false">
-                                <span id="jet-btn-afterburner-lbl">Afterburner</span>
-                            </button>
-                        </div>
-                        <div class="engine-dock-telemetry">
-                            <div class="telemetry-pill" id="jet-telemetry-rpm-pill">
-                                <span id="jet-lbl-tel-rpm">ROTAÇÃO N1</span>
-                                <strong id="jet-live-rpm-value">0 RPM</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="jet-lbl-tel-egt">EGT</span>
-                                <strong id="jet-live-egt-value">22 °C</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="jet-lbl-tel-thrust">EMPUXO</span>
-                                <strong id="jet-live-thrust-value">0.0 kN</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="jet-lbl-tel-opr">OPR</span>
-                                <strong id="jet-live-opr-value">28.0:1</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="jet-lbl-tel-tsfc">TSFC</span>
-                                <strong id="jet-live-tsfc-value">0.0 g/kN·s</strong>
+                            <div class="engine-dock-telemetry">
+                                <div class="telemetry-pill" id="jet-telemetry-rpm-pill">
+                                    <span id="jet-lbl-tel-rpm">ROTAÇÃO N1</span>
+                                    <strong id="jet-live-rpm-value">0 RPM</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="jet-lbl-tel-egt">EGT</span>
+                                    <strong id="jet-live-egt-value">22 °C</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="jet-lbl-tel-thrust">EMPUXO</span>
+                                    <strong id="jet-live-thrust-value">0.0 kN</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="jet-lbl-tel-opr">OPR</span>
+                                    <strong id="jet-live-opr-value">28.0:1</strong>
+                                </div>
+                                <div class="telemetry-pill">
+                                    <span id="jet-lbl-tel-tsfc">TSFC</span>
+                                    <strong id="jet-live-tsfc-value">0.0 g/kN·s</strong>
+                                </div>
                             </div>
                         </div>
                     </div>

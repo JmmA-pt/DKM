@@ -30,7 +30,9 @@ import type {
   SteamValveGearType,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
+import { triggerEngineStartPulse } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
+import { evaluateSteamStartupStep } from '../physics/engineStartup';
 
 export interface SteamController extends ActiveModeController {
   activate(lang: AppLang): void;
@@ -186,6 +188,7 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
   let viewer: SteamMotor3DViewer | null = null;
   let inspectHandle: ExplodedInspectHandle | null = null;
   let currentPageIdx = 0;
+  let steamStartAt = 0;
 
   const sim: SteamEngineSim = {
     on: false,
@@ -453,7 +456,10 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
     sim.on = on;
     if (on) {
       engineAudio.unlock();
+      triggerEngineStartPulse(btnPower, throttleWrap);
+      steamStartAt = sim.currentRpm < sim.idleRpm * 0.35 ? performance.now() : 0;
     } else {
+      steamStartAt = 0;
       sim.throttlePct = 0;
       sim.spaceHeld = false;
       engineAudio.silence();
@@ -464,17 +470,37 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
   function stepSteamSim(dt: number) {
     if (appState.activePowertrainMode !== 'steam') return;
     const inertiaMult = getSteamFlywheelInertia(currentCfg.flywheel);
-    const targetRpm = sim.on
+    if (!sim.on || sim.throttlePct > 1) steamStartAt = 0;
+
+    let targetRpm = sim.on
       ? sim.idleRpm + ((sim.maxRpm - sim.idleRpm) * Math.max(0, Math.min(100, sim.throttlePct))) / 100
       : 0;
-    const responseRate = sim.on
+    let responseRate = sim.on
       ? (sim.throttlePct > 10 ? 2.4 : 1.1) / inertiaMult
       : 0.75 / inertiaMult;
+    let pressureDipBar = 0;
+
+    if (sim.on && steamStartAt > 0) {
+      const stStep = evaluateSteamStartupStep(Math.max(0, performance.now() - steamStartAt), {
+        idleRpm: sim.idleRpm,
+        maxRpm: sim.maxRpm,
+        boilerBar: currentCfg.boiler_pressure_bar,
+        inertiaMult,
+      });
+      if (stStep.active) {
+        targetRpm = stStep.targetRpm;
+        responseRate *= stStep.responseMult;
+        pressureDipBar = stStep.pressureDipBar;
+      } else {
+        steamStartAt = 0;
+      }
+    }
+
     sim.currentRpm += (targetRpm - sim.currentRpm) * Math.min(1, dt * responseRate);
     if (!sim.on && sim.currentRpm < 0.4) sim.currentRpm = 0;
 
     const loadRatio = sim.on ? (sim.throttlePct / 100) * (currentCfg.cutoff_pct / 85) : 0;
-    const targetBar = Math.max(0.4, currentCfg.boiler_pressure_bar * (1 - 0.10 * loadRatio));
+    const targetBar = Math.max(0.4, currentCfg.boiler_pressure_bar * (1 - 0.10 * loadRatio) - pressureDipBar);
     sim.liveBoilerBar += (targetBar - sim.liveBoilerBar) * Math.min(1, dt * 1.8);
 
     engineAudio.updateSteam(currentCfg, sim);

@@ -1503,6 +1503,76 @@ class EngineAudioSynthesizer {
     src.stop(now + 1.0);
   }
 
+  public playLauncherCue(mode: 'ice' | 'hybrid' | 'electric' | 'track'): void {
+    if (this.muted || this.volume <= 0.01) return;
+    if (!this.unlock() || !this.ctx || !this.nodes) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.30, this.volume * 0.26);
+
+    const playTone = (
+      type: OscillatorType,
+      f0: number,
+      f1: number,
+      offset: number,
+      dur: number,
+      gain: number
+    ) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(25, f1), now + offset + dur);
+      g.gain.setValueAtTime(0.0001, now + offset);
+      g.gain.linearRampToValueAtTime(gain, now + offset + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.02);
+    };
+
+    if (mode === 'electric') {
+      playTone('sine', 240, 1180, 0, 0.42, vol * 0.45);
+      playTone('triangle', 480, 1760, 0.06, 0.38, vol * 0.24);
+      const spark = ctx.createBufferSource();
+      spark.buffer = this.nodes.pinkNoiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400, now + 0.08);
+      bp.frequency.exponentialRampToValueAtTime(900, now + 0.36);
+      bp.Q.value = 3.2;
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.0001, now + 0.08);
+      sg.gain.linearRampToValueAtTime(vol * 0.38, now + 0.11);
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      spark.connect(bp);
+      bp.connect(sg);
+      sg.connect(ctx.destination);
+      spark.start(now + 0.08);
+      spark.stop(now + 0.38);
+      return;
+    }
+
+    if (mode === 'hybrid') {
+      playTone('sawtooth', 78, 175, 0, 0.38, vol * 0.28);
+      playTone('sine', 220, 760, 0.05, 0.44, vol * 0.42);
+      playTone('triangle', 330, 1040, 0.22, 0.30, vol * 0.25);
+      return;
+    }
+
+    if (mode === 'track') {
+      playTone('sine', 660, 660, 0.02, 0.09, vol * 0.36);
+      playTone('sine', 660, 660, 0.16, 0.09, vol * 0.36);
+      playTone('triangle', 990, 1120, 0.30, 0.22, vol * 0.45);
+      return;
+    }
+
+    // 'ice': punchy thermal exhaust bark
+    playTone('sawtooth', 85, 225, 0, 0.34, vol * 0.34);
+    playTone('triangle', 120, 68, 0.14, 0.32, vol * 0.42);
+  }
+
   public playGearShift(
     isUp: boolean,
     style: 'manual' | 'gated' | 'dogbox' | 'dct' | 'auto' | 'amt' | 'cvt' | 'ev2' | 'ev1' = 'manual'
