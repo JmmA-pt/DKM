@@ -1209,14 +1209,20 @@ export function createIceController(
     }
   }
 
-  function aplicarAlertaRpm(alerta: boolean, motivos: string[]) {
-    if (!inputRpm) return;
-    if (alerta) {
-      inputRpm.classList.add('input-alerta');
-      if (rpmAlertaMsg) rpmAlertaMsg.textContent = (motivos || []).join(' | ');
-    } else {
-      inputRpm.classList.remove('input-alerta');
-      if (rpmAlertaMsg) rpmAlertaMsg.textContent = '';
+  function aplicarAlertaLimits(lim: ReturnType<typeof evaluateIceLimits>) {
+    if (inputRpm) inputRpm.classList.toggle('input-alerta', lim.overSpeed);
+    if (inputCr) inputCr.classList.toggle('input-alerta', lim.overCr);
+    const turboAlert =
+      Boolean(inputTurboBoost && !inputTurboBoost.disabled) &&
+      (lim.overTurboBoost || (lim.overBoost && !lim.overScBoost));
+    const scAlert =
+      Boolean(inputScBoost && !inputScBoost.disabled) &&
+      (lim.overScBoost || (lim.overBoost && !lim.overTurboBoost));
+    if (inputTurboBoost) inputTurboBoost.classList.toggle('input-alerta', turboAlert);
+    if (inputScBoost) inputScBoost.classList.toggle('input-alerta', scAlert);
+    if (rpmAlertaMsg) {
+      rpmAlertaMsg.textContent = lim.alerta ? (lim.motivos || []).join(' | ') : '';
+      rpmAlertaMsg.classList.toggle('ativo', lim.alerta);
     }
   }
 
@@ -1224,8 +1230,8 @@ export function createIceController(
     const payload = readEnginePayload();
     syncDamperSuggestionUI(payload);
     computeDynoData(payload);
-    const { alerta, motivos } = evaluateIceLimits(payload, ICE_I18N[currentLang]);
-    aplicarAlertaRpm(alerta, motivos);
+    const lim = evaluateIceLimits(payload, ICE_I18N[currentLang]);
+    aplicarAlertaLimits(lim);
   }
 
   function atualizarDados() {

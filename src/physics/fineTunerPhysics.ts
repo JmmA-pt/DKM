@@ -1346,13 +1346,27 @@ export function enforceIcePhysicsLimits(
   // 6. Match harmonic damper weight to this engine before evaluating stress limits
   cfg.damper_weight = computeIdealDamperKg(cfg);
 
-  // 7. Iterative piston speed & compression ratio ceiling enforcement
+  // 7. Iterative boost, compression ratio & piston speed ceiling enforcement
   for (let pass = 0; pass < 3; pass++) {
-    const lim = evaluateIceLimits(cfg, ICE_I18N.en);
-    if (cfg.compression_ratio > lim.limiteCr - 0.2) {
+    let lim = evaluateIceLimits(cfg, ICE_I18N.en);
+    if (lim.overBoost) {
+      if (lim.limiteTurboBar > 0 && cfg.turbo_bar > lim.limiteTurboBar) {
+        cfg.turbo_bar = Math.max(0.1, Math.floor((lim.limiteTurboBar - 0.1) * 10) / 10);
+      }
+      if (lim.limiteScBar > 0 && cfg.sc_bar > lim.limiteScBar) {
+        cfg.sc_bar = Math.max(0.1, Math.floor((lim.limiteScBar - 0.1) * 10) / 10);
+      }
+      lim = evaluateIceLimits(cfg, ICE_I18N.en);
+      if (lim.overBoost && cfg.admissao === 'Twincharge') {
+        cfg.turbo_bar = Math.min(cfg.turbo_bar, Math.max(0.4, Number((lim.limiteBoostBar * 0.45).toFixed(1))));
+        cfg.sc_bar = Math.min(cfg.sc_bar, Math.max(0.3, Number((lim.limiteBoostBar * 0.35).toFixed(1))));
+        lim = evaluateIceLimits(cfg, ICE_I18N.en);
+      }
+    }
+    if (cfg.compression_ratio > lim.limiteCr - 0.1) {
       cfg.compression_ratio = Math.max(
-        isDiesel ? 14.5 : 7.5,
-        Math.floor((lim.limiteCr - 0.3) * 10) / 10
+        isDiesel ? 14.0 : 7.0,
+        Math.floor((lim.limiteCr - 0.2) * 10) / 10
       );
     }
     if (lim.velMediaPistao > lim.limiteVm * 0.95) {
@@ -1620,8 +1634,8 @@ export function evaluateFineTunerAi(params: {
     tips.push({
       severity: 'warn',
       text: en
-        ? `Mechanical stress alert active — upgrade pistons to Forged/Titanium or lower RPM / compression ratio.`
-        : `Alerta de esforço mecânico ativo — usa pistões Forged/Titânio ou reduz RPM / compressão.`,
+        ? `Mechanical stress alert active — lower boost pressure, compression ratio, or RPM (or upgrade pistons/block/intercooler).`
+        : `Alerta de esforço mecânico ativo — reduz boost, compressão ou RPM (ou reforça pistões/bloco/intercooler).`,
     });
   }
 

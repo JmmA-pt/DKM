@@ -442,6 +442,10 @@ export const ICE_I18N = {
         },
         warnPiston: (v: string, lim: string) => `Vel. média do pistão elevada (${v} m/s > ${lim} m/s)`,
         warnCr: (lim: number | string) => `Taxa de compressão > ${lim}:1`,
+        warnCrBoost: (cr: string, boost: string, lim: number | string) =>
+            `Compressão alta para +${boost} bar (${cr}:1 > máx. ${lim}:1)`,
+        warnBoost: (boost: string, lim: string, peakCyl: number) =>
+            `Pressão demasiado alta (${boost} bar > máx. ${lim} bar · pico ~${peakCyl} bar)`,
         phaseHudTitle: 'CICLO DOS CILINDROS',
         phaseIntake: 'Admissão',
         phaseComp: 'Compressão',
@@ -891,6 +895,10 @@ export const ICE_I18N = {
         },
         warnPiston: (v: string, lim: string) => `High mean piston speed (${v} m/s > ${lim} m/s)`,
         warnCr: (lim: number | string) => `Compression ratio > ${lim}:1`,
+        warnCrBoost: (cr: string, boost: string, lim: number | string) =>
+            `Compression too high for +${boost} bar (${cr}:1 > ${lim}:1 max)`,
+        warnBoost: (boost: string, lim: string, peakCyl: number) =>
+            `Boost pressure too high (${boost} bar > ${lim} bar max · ~${peakCyl} bar cyl peak)`,
         phaseHudTitle: 'CYLINDER CYCLES',
         phaseIntake: 'Intake',
         phaseComp: 'Compression',

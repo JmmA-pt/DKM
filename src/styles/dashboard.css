@@ -1410,6 +1410,7 @@ select.input-cyber optgroup {
     font-size: 0.72rem;
     line-height: 1.35;
     min-height: 0;
+    max-width: min(100%, 760px);
 }
 
 .rpm-alerta-msg:not(:empty) {
@@ -1757,6 +1758,7 @@ select.input-cyber optgroup {
 
 .page-nav {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 5px;
     background: rgba(9, 11, 16, 0.72);

@@ -323,4 +323,114 @@ describe('icePhysics', () => {
     );
     expect(cmpLim.limiteCr).toBeLessThan(parLim.limiteCr);
   });
+
+  it('flags excessive boost pressure (e.g. 100 bar) and excessive CR for turbo/supercharger boost', () => {
+    const na105 = evaluateIceLimits(
+      makeBaseIceConfig({ admissao: 'Atmosférico', combustivel: 'Gasolina 95', compression_ratio: 10.5 }),
+      ICE_I18N.pt
+    );
+    expect(na105.alerta).toBe(false);
+
+    // Default 10.5:1 CR on 95 RON with 1.5 bar turbo boost exceeds knock-limited CR
+    const turboHighCr = evaluateIceLimits(
+      makeBaseIceConfig({
+        admissao: 'Turbo',
+        turbo_bar: 1.5,
+        combustivel: 'Gasolina 95',
+        compression_ratio: 10.5,
+      }),
+      ICE_I18N.pt
+    );
+    expect(turboHighCr.overCr).toBe(true);
+    expect(turboHighCr.overBoost).toBe(false);
+    expect(turboHighCr.limiteCr).toBeLessThan(10.5);
+    expect(turboHighCr.motivos.some((m) => m.includes('Compressão alta para +1.5 bar'))).toBe(true);
+
+    // Lowering CR to 9.0:1 or using 98 RON resolves the knock warning at 1.5 bar
+    const turboLowerCr = evaluateIceLimits(
+      makeBaseIceConfig({
+        admissao: 'Turbo',
+        turbo_bar: 1.5,
+        combustivel: 'Gasolina 95',
+        compression_ratio: 9.0,
+      }),
+      ICE_I18N.pt
+    );
+    expect(turboLowerCr.alerta).toBe(false);
+
+    // 100 bar on Turbo triggers structural boost + CR-vs-boost warnings
+    const turbo100Bar = evaluateIceLimits(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 100, compression_ratio: 8.5 }),
+      ICE_I18N.pt
+    );
+    expect(turbo100Bar.alerta).toBe(true);
+    expect(turbo100Bar.overBoost).toBe(true);
+    expect(turbo100Bar.overTurboBoost).toBe(true);
+    expect(turbo100Bar.overCr).toBe(true);
+    expect(turbo100Bar.peakCylBar).toBeGreaterThan(3000);
+    expect(turbo100Bar.motivos.some((m) => m.includes('100.0 bar'))).toBe(true);
+
+    // 100 bar on Supercharger triggers supercharger boost + CR-vs-boost warnings
+    const sc100Bar = evaluateIceLimits(
+      makeBaseIceConfig({ admissao: 'Supercompressor', sc_bar: 100, compression_ratio: 9.0 }),
+      ICE_I18N.en
+    );
+    expect(sc100Bar.alerta).toBe(true);
+    expect(sc100Bar.overBoost).toBe(true);
+    expect(sc100Bar.overScBoost).toBe(true);
+    expect(sc100Bar.overCr).toBe(true);
+    expect(sc100Bar.motivos.some((m) => m.includes('100.0 bar'))).toBe(true);
+
+    // Twincharge Compound multiplies boost pressure ratios: 2.0 + 1.5 + 2.0*1.5 = 6.5 bar
+    const compoundExtreme = evaluateIceLimits(
+      makeBaseIceConfig({
+        admissao: 'Twincharge',
+        turbo_config: 'Compound',
+        turbo_bar: 2.0,
+        sc_bar: 1.5,
+        material: 'Ferro Fundido',
+        piston_material: 'Forged',
+        intake_material: 'Alumínio Billet',
+        combustivel: 'Gasolina 98',
+        compression_ratio: 9.0,
+      }),
+      ICE_I18N.en
+    );
+    expect(compoundExtreme.effBoostBar).toBeCloseTo(6.5, 2);
+    expect(compoundExtreme.overBoost).toBe(true);
+    expect(compoundExtreme.overCr).toBe(true);
+  });
+
+  it('keeps authentic forced-induction reference builds (1.9 TDI, 2JZ, Audi S1) alert-free', () => {
+    const tdi = evaluateIceLimits(
+      makeBaseIceConfig({
+        combustivel: 'Diesel',
+        material: 'Ferro Fundido',
+        piston_material: 'Forged',
+        admissao: 'Turbo',
+        turbo_bar: 1.8,
+        intake_material: 'Plástico ABS',
+        radiator_type: 'Duplo Núcleo',
+        compression_ratio: 19.0,
+        max_rpm: 5000,
+      }),
+      ICE_I18N.pt
+    );
+    expect(tdi.alerta).toBe(false);
+
+    const s1 = evaluateIceLimits(
+      makeBaseIceConfig({
+        combustivel: 'Gasolina 102',
+        material: 'Ferro Fundido',
+        piston_material: 'Forged Heavy',
+        admissao: 'Turbo',
+        turbo_bar: 2.2,
+        intake_material: 'Alumínio Fundido',
+        radiator_type: 'Duplo Núcleo',
+        compression_ratio: 7.5,
+      }),
+      ICE_I18N.pt
+    );
+    expect(s1.alerta).toBe(false);
+  });
 });

@@ -829,15 +829,55 @@ export function computeIceDyno(
   };
 }
 
+const MAT_BOOST_CAP: Record<string, number> = {
+  Alumínio: 1.8,
+  Magnésio: 1.4,
+  'Ferro Fundido': 3.2,
+  'Alumínio Billet': 3.6,
+  Forged: 3.4,
+  'Forged Heavy': 4.4,
+  Billet: 4.2,
+  Titanium: 4.0,
+  'Titanium Billet': 5.2,
+  'Titanium Forged': 5.0,
+};
+
+const PIS_BOOST_TOL: Record<string, number> = {
+  Alumínio: 0.0,
+  Forged: 0.7,
+  'Forged Heavy': 1.5,
+  Titânio: 0.9,
+};
+
+const INT_BOOST_CAP: Record<string, number> = {
+  'Plástico ABS': 2.4,
+  Magnésio: 3.2,
+  'Alumínio Fundido': 4.0,
+  'Fibra de Carbono': 4.8,
+  'Alumínio Billet': 7.0,
+  Titânio: 6.5,
+};
+
 export function evaluateIceLimits(
   payload: IceConfig,
-  t: Pick<IceTranslations, 'warnPiston' | 'warnCr'>
+  t: Pick<IceTranslations, 'warnPiston' | 'warnCr'> &
+    Partial<Pick<IceTranslations, 'warnCrBoost' | 'warnBoost'>>
 ): {
   alerta: boolean;
   motivos: string[];
+  overSpeed: boolean;
+  overCr: boolean;
+  overBoost: boolean;
+  overTurboBoost: boolean;
+  overScBoost: boolean;
   velMediaPistao: number;
   limiteVm: number;
   limiteCr: number;
+  limiteBoostBar: number;
+  limiteTurboBar: number;
+  limiteScBar: number;
+  effBoostBar: number;
+  peakCylBar: number;
 } {
   const isWankel = payload.formato === 'WANKEL';
   const is2T = !isWankel && payload.ciclo === '2T';
@@ -861,8 +901,94 @@ export function evaluateIceLimits(
   );
 
   const motivos: string[] = [];
-  if (velMediaPistao > limiteVm) {
+  const overSpeed = velMediaPistao > limiteVm;
+  if (overSpeed) {
     motivos.push(t.warnPiston(velMediaPistao.toFixed(1), limiteVm.toFixed(1)));
+  }
+
+  const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(payload.admissao);
+  const hasSc = payload.admissao === 'Supercompressor' || payload.admissao === 'Twincharge';
+  const turboBar = hasTurbo ? Math.max(0, Number(payload.turbo_bar) || 0) : 0;
+  const scBar = hasSc ? Math.max(0, Number(payload.sc_bar) || 0) : 0;
+  const isTwinCompound =
+    payload.admissao === 'Twincharge' && payload.turbo_config === 'Compound';
+
+  const effBoostBar = isTwinCompound
+    ? turboBar + scBar + turboBar * scBar
+    : payload.admissao === 'Twincharge'
+      ? Math.max(turboBar, scBar) + 0.35 * Math.min(turboBar, scBar)
+      : turboBar + scBar;
+
+  const isDiesel = payload.combustivel === 'Diesel' || payload.combustivel === 'Biodiesel';
+  const isHighOctaneRaceFuel = [
+    'Gasolina 102',
+    'Gasolina 110',
+    'Etanol (E85)',
+    'Metanol',
+    'Nitrometano',
+  ].includes(payload.combustivel);
+  const heavyBlowerSpec =
+    ['Forged Heavy', 'Billet', 'Titanium', 'Titanium Billet', 'Titanium Forged'].includes(
+      payload.material
+    ) || payload.piston_material === 'Forged Heavy';
+  const scMax = heavyBlowerSpec && isHighOctaneRaceFuel ? 3.5 : 2.8;
+  const admMaxMap: Record<string, number> = {
+    Atmosférico: 0,
+    Turbo: 4.2,
+    Biturbo: 5.2,
+    'Quad Turbo': 6.2,
+    Supercompressor: scMax,
+    Twincharge: 5.4,
+  };
+  const admBoostMax = admMaxMap[payload.admissao] ?? 4.2;
+  const matBoostCap =
+    MAT_BOOST_CAP[payload.material] !== undefined ? MAT_BOOST_CAP[payload.material] : 2.2;
+  const pisBoostTol = PIS_BOOST_TOL[payload.piston_material] || 0.0;
+  const intBoostCap =
+    INT_BOOST_CAP[payload.intake_material] !== undefined
+      ? INT_BOOST_CAP[payload.intake_material]
+      : 4.0;
+  const cycleBoostMult = isWankel ? 0.68 : is2T ? 0.65 : 1.0;
+  const dieselBoostBonus = isDiesel ? 0.5 : 0.0;
+
+  const structBoostCap =
+    payload.admissao === 'Atmosférico'
+      ? 0
+      : Math.min(
+          admBoostMax,
+          (matBoostCap + pisBoostTol + dieselBoostBonus) * cycleBoostMult,
+          intBoostCap
+        );
+  const limiteBoostBar = Number(Math.max(0, structBoostCap).toFixed(1));
+  const limiteTurboBar = hasTurbo ? limiteBoostBar : 0;
+  const limiteScBar = hasSc ? Number(Math.min(limiteBoostBar, scMax).toFixed(1)) : 0;
+
+  const crSafe = Math.max(2.0, Number(payload.compression_ratio) || 10.5);
+  const manAbsBar = 1.013 + effBoostBar;
+  const pressureRatio = manAbsBar / 1.013;
+  const compCylBar = manAbsBar * Math.pow(crSafe, 1.3);
+  const burnMult = isDiesel ? 1.55 : payload.combustivel === 'Nitrometano' ? 3.2 : 2.55;
+  const peakCylBar = compCylBar * burnMult;
+
+  const overTurboBoost = hasTurbo && turboBar > limiteTurboBar;
+  const overScBoost = hasSc && scBar > limiteScBar;
+  const overEffBoost = (hasTurbo || hasSc) && effBoostBar > limiteBoostBar;
+  const overBoost = overEffBoost || overTurboBoost || overScBoost;
+
+  if (overBoost) {
+    const worstActual = Math.max(
+      effBoostBar,
+      overTurboBoost ? turboBar : 0,
+      overScBoost ? scBar : 0
+    );
+    const worstLimit =
+      overScBoost && !overTurboBoost && scBar > effBoostBar * 0.99
+        ? limiteScBar
+        : limiteBoostBar;
+    const msg = t.warnBoost
+      ? t.warnBoost(worstActual.toFixed(1), worstLimit.toFixed(1), Math.round(peakCylBar))
+      : `Boost pressure too high (${worstActual.toFixed(1)} bar > ${worstLimit.toFixed(1)} bar)`;
+    motivos.push(msg);
   }
 
   const crLimMap: Record<string, number> = {
@@ -885,32 +1011,78 @@ export function evaluateIceLimits(
     'Cobre / Latão': 0.4,
     'Água-Ar (Charge Cooler)': 1.2,
   };
-  const isDiesel = payload.combustivel === 'Diesel' || payload.combustivel === 'Biodiesel';
+  const radCoolRecMap: Record<string, number> = {
+    'OEM Alumínio': 0.62,
+    'Cobre / Latão': 0.68,
+    'Duplo Núcleo': 0.76,
+    'Triple-Pass Racing': 0.84,
+    'Água-Ar (Charge Cooler)': 0.9,
+  };
   const isCarb = !isDiesel && payload.fuel_system === 'Carburador';
-  const isTwinCompound =
-    payload.admissao === 'Twincharge' && payload.turbo_config === 'Compound';
   const carbCrPenalty = isCarb ? 0.5 : 0.0;
   const compoundCrPenalty = isTwinCompound ? 0.5 : 0.0;
   const hasRad = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(payload.admissao);
   const radCrTol = hasRad ? radCrTolMap[payload.radiator_type] || 0.0 : 0.0;
   const baseCrLim =
     crLimMap[payload.combustivel] !== undefined ? crLimMap[payload.combustivel] : 12.5;
-  const limiteCr =
+  const limiteCrBase =
     baseCrLim +
     (PIS_CR_TOL[payload.piston_material] || 0.0) +
     radCrTol -
     carbCrPenalty -
     compoundCrPenalty;
-  if (payload.compression_ratio > limiteCr) {
-    motivos.push(t.warnCr(Number(limiteCr.toFixed(1))));
+
+  let limiteCr = limiteCrBase;
+  if (effBoostBar > 0.01) {
+    const latentCoolBonus = ['Etanol (E85)', 'Metanol', 'Nitrometano'].includes(
+      payload.combustivel
+    )
+      ? 0.08
+      : 0.0;
+    const radRec = hasRad
+      ? radCoolRecMap[payload.radiator_type] ?? 0.62
+      : 0.35;
+    const coolRec = Math.min(0.96, Math.max(0.25, radRec + latentCoolBonus - (isTwinCompound ? 0.08 : 0)));
+    if (isDiesel) {
+      const prExcess = Math.max(1.0, pressureRatio / 1.8);
+      limiteCr = Math.max(10.0, limiteCrBase / Math.pow(prExcess, 0.18));
+    } else {
+      const alpha = 0.34 - 0.10 * coolRec;
+      limiteCr = Math.max(4.0, limiteCrBase / Math.pow(pressureRatio, alpha));
+    }
+  }
+  const limiteCrRounded = Number(limiteCr.toFixed(1));
+  const overCr = payload.compression_ratio > limiteCrRounded;
+  if (overCr) {
+    if (effBoostBar > 0.01 && t.warnCrBoost) {
+      motivos.push(
+        t.warnCrBoost(
+          payload.compression_ratio.toFixed(1),
+          effBoostBar.toFixed(1),
+          limiteCrRounded
+        )
+      );
+    } else {
+      motivos.push(t.warnCr(limiteCrRounded));
+    }
   }
 
   return {
     alerta: motivos.length > 0,
     motivos,
+    overSpeed,
+    overCr,
+    overBoost,
+    overTurboBoost,
+    overScBoost,
     velMediaPistao,
     limiteVm,
-    limiteCr,
+    limiteCr: limiteCrRounded,
+    limiteBoostBar,
+    limiteTurboBar,
+    limiteScBar,
+    effBoostBar,
+    peakCylBar,
   };
 }
 
