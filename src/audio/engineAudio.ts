@@ -829,10 +829,19 @@ class EngineAudioSynthesizer {
       harmAmt = 0.28;
       harm2Ratio = 3.008;
       harm2Amt = 0.16;
+      const wPort = String(p.camshaft || 'Side Port');
+      const brapDepth =
+        wPort === 'Full-Bridge' || wPort === 'Peripheral Port'
+          ? 0.36
+          : wPort === 'Half-Bridge'
+            ? 0.31
+            : wPort === 'Street Port'
+              ? 0.25
+              : 0.19;
       const brapFade = Math.max(0, 1.0 - Math.max(0, rpm - 1100) / 2400);
       lfoHz = 8.5 + (rpm / 1000) * 3.2;
-      lfoAmt = 0.26 * brapFade;
-      lfoFilterAmt = 200 * brapFade;
+      lfoAmt = brapDepth * brapFade;
+      lfoFilterAmt = (150 + brapDepth * 190) * brapFade;
     } else if (fmt === 'V' && cyl === 8) {
       subRatio = 0.25;
       subAmt = 0.54;

@@ -69,6 +69,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   ) as HTMLInputElement | null;
   const btnSettingsBg = document.getElementById('settings-btn-bg-toggle');
   const inputGarageRgb = document.getElementById('settings-input-garage-rgb') as HTMLInputElement | null;
+  const btnGaragePeek = document.getElementById('settings-btn-garage-peek') as HTMLButtonElement | null;
   const btnGarageRgbReset = document.getElementById('settings-btn-garage-rgb-reset');
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
   const btnSettingsCad = document.getElementById('settings-btn-cad-toggle');
@@ -91,6 +92,43 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   let overlayDelayTimer: ReturnType<typeof setTimeout> | null = null;
   let launcherEnterTimer: ReturnType<typeof setTimeout> | null = null;
   let isLaunchingMode = false;
+  let isPeekingGarage = false;
+
+  function syncGaragePeekUI() {
+    const canPeek = appState.activePowertrainMode !== 'launcher';
+    if (!canPeek && isPeekingGarage) {
+      isPeekingGarage = false;
+    }
+    if (settingsBackdrop) {
+      settingsBackdrop.classList.toggle('is-peeking-garage', isPeekingGarage);
+    }
+    if (document.body) {
+      document.body.classList.toggle('garage-peek-active', isPeekingGarage);
+    }
+    const lang: AppLang = appState.appLang === 'en' ? 'en' : 'pt';
+    const t = LAUNCHER_I18N[lang] || LAUNCHER_I18N.pt;
+    const sub = document.getElementById('settings-modal-subtitle');
+    if (sub) {
+      sub.textContent = isPeekingGarage ? t.settingsGaragePeekSubtitle : t.settingsSubtitle;
+    }
+    if (btnGaragePeek) {
+      btnGaragePeek.hidden = !canPeek;
+      btnGaragePeek.classList.toggle('ativo', isPeekingGarage);
+      btnGaragePeek.setAttribute('aria-pressed', isPeekingGarage ? 'true' : 'false');
+      btnGaragePeek.textContent = isPeekingGarage
+        ? t.settingsGaragePeekBack
+        : t.settingsGaragePeekBtn;
+    }
+  }
+
+  function setGaragePeek(next: boolean) {
+    const allow = Boolean(next) && appState.activePowertrainMode !== 'launcher';
+    isPeekingGarage = allow;
+    if (allow && !appState.isStudioBgEnabled()) {
+      appState.setStudioBgEnabled(true);
+    }
+    syncGaragePeekUI();
+  }
 
   function triggerLauncherEntrance() {
     if (!screenLauncher) return;
@@ -171,10 +209,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   function setSettingsOpen(isOpen: boolean) {
     if (isOpen) {
       renderSettingsEasterEggs();
-    } else if (settingsCadWarning) {
-      settingsCadWarning.hidden = true;
+    } else {
+      if (settingsCadWarning) settingsCadWarning.hidden = true;
+      setGaragePeek(false);
     }
     if (settingsBackdrop) settingsBackdrop.hidden = !isOpen;
+    syncGaragePeekUI();
     settingsTriggers.forEach((btn) => {
       if (!btn) return;
       btn.classList.toggle('ativo', Boolean(isOpen));
@@ -248,6 +288,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-garage-rgb-lbl', t.settingsGarageRgbLbl);
     setTxt('settings-garage-rgb-desc', t.settingsGarageRgbDesc);
     setTxt('settings-btn-garage-rgb-reset', t.settingsGarageRgbReset);
+    syncGaragePeekUI();
     setTxt('settings-perf-lbl', t.settingsPerfLbl);
     setTxt('settings-perf-desc', t.settingsPerfDesc);
     setTxt('settings-cad-lbl', t.settingsCadLbl);
@@ -557,10 +598,27 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   });
   btnSettingsBg?.addEventListener('click', () => appState.toggleStudioBg());
   if (inputGarageRgb) {
-    const onRgb = () => appState.setGarageRgb(inputGarageRgb.value);
+    const onRgb = () => {
+      if (!appState.isStudioBgEnabled()) {
+        appState.setStudioBgEnabled(true);
+      }
+      appState.setGarageRgb(inputGarageRgb.value);
+      if (appState.activePowertrainMode !== 'launcher') {
+        setGaragePeek(true);
+      }
+    };
+    inputGarageRgb.addEventListener('click', () => {
+      // Wait one tick so the OS color popup opens at click coords before docking the bar
+      window.setTimeout(() => {
+        if (settingsBackdrop && !settingsBackdrop.hidden && appState.activePowertrainMode !== 'launcher') {
+          setGaragePeek(true);
+        }
+      }, 90);
+    });
     inputGarageRgb.addEventListener('input', onRgb);
     inputGarageRgb.addEventListener('change', onRgb);
   }
+  btnGaragePeek?.addEventListener('click', () => setGaragePeek(!isPeekingGarage));
   btnGarageRgbReset?.addEventListener('click', () => appState.setGarageRgb(''));
   btnSettingsPerf?.addEventListener('click', () => {
     appState.togglePerfMode();
@@ -600,7 +658,12 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     if (e.target === settingsBackdrop) setSettingsOpen(false);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && settingsBackdrop && !settingsBackdrop.hidden) setSettingsOpen(false);
+    if (e.key !== 'Escape' || !settingsBackdrop || settingsBackdrop.hidden) return;
+    if (isPeekingGarage) {
+      setGaragePeek(false);
+    } else {
+      setSettingsOpen(false);
+    }
   });
 
   return {

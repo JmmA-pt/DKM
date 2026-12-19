@@ -8,7 +8,62 @@ const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
 const TACH_MODE_STORAGE_KEY = 'dkm_tachometer_mode';
-const DEFAULT_GARAGE_RGB = '#1e293b';
+export const DEFAULT_GARAGE_RGB = '#73777d';
+
+export interface GaragePalette {
+  tileA: [number, number, number, number];
+  tileB: [number, number, number, number];
+  tileC: [number, number, number, number];
+  floor: [number, number, number, number];
+  floorSeam: [number, number, number, number];
+  grout: [number, number, number, number];
+  ceil: [number, number, number, number];
+  wallStrip: [number, number, number, number];
+  accent: [number, number, number, number];
+}
+
+export function hexToRgbVec3(hex: string): [number, number, number] | null {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return null;
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+export function computeGaragePalette(
+  customRgb: [number, number, number] | null,
+  fallbackAccent: [number, number, number, number] = [0.95, 0.42, 0.16, 1.0]
+): GaragePalette {
+  if (!customRgb) {
+    return {
+      tileA: [0.184, 0.189, 0.197, 1.0],
+      tileB: [0.224, 0.23, 0.24, 1.0],
+      tileC: [0.204, 0.21, 0.219, 1.0],
+      floor: [0.036, 0.038, 0.042, 1.0],
+      floorSeam: [0.018, 0.019, 0.022, 1.0],
+      grout: [0.056, 0.059, 0.065, 1.0],
+      ceil: [0.038, 0.04, 0.045, 1.0],
+      wallStrip: [0.88, 0.9, 0.94, 1.0],
+      accent: [fallbackAccent[0], fallbackAccent[1], fallbackAccent[2], 1.0],
+    };
+  }
+  const [r, g, b] = customRgb;
+  const tintTile = (gain: number): [number, number, number, number] => [
+    0.03 + r * gain,
+    0.031 + g * gain,
+    0.033 + b * gain,
+    1.0,
+  ];
+  return {
+    tileA: tintTile(0.34),
+    tileB: tintTile(0.43),
+    tileC: tintTile(0.38),
+    floor: [0.022 + r * 0.055, 0.023 + g * 0.055, 0.025 + b * 0.055, 1.0],
+    floorSeam: [0.014 + r * 0.018, 0.015 + g * 0.018, 0.017 + b * 0.018, 1.0],
+    grout: [0.026 + r * 0.065, 0.028 + g * 0.065, 0.031 + b * 0.065, 1.0],
+    ceil: [0.02 + r * 0.042, 0.021 + g * 0.042, 0.024 + b * 0.042, 1.0],
+    wallStrip: [0.28 + r * 0.72, 0.28 + g * 0.72, 0.28 + b * 0.72, 1.0],
+    accent: [r, g, b, 1.0],
+  };
+}
 
 class AppStateStore {
   public activePowertrainMode: PowertrainMode = 'launcher';
@@ -222,9 +277,11 @@ class AppStateStore {
   }
 
   public getGarageRgbVec3(): [number, number, number] | null {
-    if (!/^#[0-9a-fA-F]{6}$/.test(this.garageRgb)) return null;
-    const n = parseInt(this.garageRgb.slice(1), 16);
-    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    return hexToRgbVec3(this.garageRgb);
+  }
+
+  public getEffectiveGarageHex(): string {
+    return this.garageRgb || DEFAULT_GARAGE_RGB;
   }
 
   public setGarageRgb(hex: string): void {
@@ -246,9 +303,14 @@ class AppStateStore {
   }
 
   public syncGarageRgbUI(): void {
+    const effectiveHex = this.getEffectiveGarageHex();
     const input = document.getElementById('settings-input-garage-rgb') as HTMLInputElement | null;
     if (input) {
-      input.value = this.garageRgb || DEFAULT_GARAGE_RGB;
+      input.value = effectiveHex;
+    }
+    const hexPill = document.getElementById('settings-garage-hex');
+    if (hexPill) {
+      hexPill.textContent = effectiveHex.toUpperCase();
     }
   }
 

@@ -1,5 +1,5 @@
 import { ENGINE_EASTER_EGGS, getDiscoveredEasterEggIds } from '../physics/easterEggs';
-import { appState } from '../state/appState';
+import { appState, computeGaragePalette } from '../state/appState';
 import type { BaseMotor3DViewer, Color4, MeshType, ScenePart, Spec2 } from './webglCore';
 
 export function buildStudioEnvironment(
@@ -13,9 +13,14 @@ export function buildStudioEnvironment(
   const cx = viewer.sceneCenterX || 0;
   const floorY = typeof opts.floorY === 'number' ? opts.floorY : -1.62;
   const customRgb = appState.getGarageRgbVec3();
-  const accent: Color4 = customRgb
-    ? [customRgb[0], customRgb[1], customRgb[2], 1.0]
-    : opts.accent || [0.95, 0.42, 0.16, 1.0];
+  const fallbackAccent = opts.accent;
+  const pal = computeGaragePalette(
+    customRgb,
+    fallbackAccent
+      ? [fallbackAccent[0], fallbackAccent[1], fallbackAccent[2], fallbackAccent[3] ?? 1.0]
+      : [0.95, 0.42, 0.16, 1.0]
+  );
+  const accent: Color4 = pal.accent;
 
   const halfW = 9.6;
   const halfZ = 7.6;
@@ -34,26 +39,16 @@ export function buildStudioEnvironment(
     list.push({ type, model, color, spec, clipSide: clipSide || null, clipLim: clipLim || 0 });
   };
 
-  const tintTile = (base: number, mult: number): Color4 =>
-    customRgb
-      ? [
-          base * 0.45 + customRgb[0] * mult,
-          base * 0.45 + customRgb[1] * mult,
-          base * 0.45 + customRgb[2] * mult,
-          1.0,
-        ]
-      : [base, base * 1.06, base * 1.24, 1.0];
-
-  const C_FLOOR: Color4 = customRgb
-    ? [0.02 + customRgb[0] * 0.03, 0.022 + customRgb[1] * 0.03, 0.028 + customRgb[2] * 0.03, 1.0]
-    : [0.028, 0.031, 0.038, 1.0];
-  const C_FLOOR_SEAM: Color4 = [0.014, 0.016, 0.02, 1.0];
-  const C_GROUT: Color4 = [0.015, 0.017, 0.022, 1.0];
-  const C_TILE_A: Color4 = tintTile(0.038, 0.09);
-  const C_TILE_B: Color4 = tintTile(0.052, 0.13);
-  const C_TILE_C: Color4 = tintTile(0.044, 0.11);
-  const C_STEEL: Color4 = [0.18, 0.2, 0.24, 1.0];
-  const C_STEEL_DARK: Color4 = [0.1, 0.11, 0.14, 1.0];
+  const C_FLOOR: Color4 = pal.floor;
+  const C_FLOOR_SEAM: Color4 = pal.floorSeam;
+  const C_GROUT: Color4 = pal.grout;
+  const C_TILE_A: Color4 = pal.tileA;
+  const C_TILE_B: Color4 = pal.tileB;
+  const C_TILE_C: Color4 = pal.tileC;
+  const C_WALL_STRIP: Color4 = pal.wallStrip;
+  const C_CEIL: Color4 = pal.ceil;
+  const C_STEEL: Color4 = [0.21, 0.22, 0.24, 1.0];
+  const C_STEEL_DARK: Color4 = [0.11, 0.115, 0.128, 1.0];
   const C_STEEL_BRUSH: Color4 = [0.46, 0.5, 0.56, 1.0];
   const C_CHROME: Color4 = [0.76, 0.8, 0.86, 1.0];
   const C_LED: Color4 = [0.94, 0.97, 1.0, 1.0];
@@ -103,7 +98,7 @@ export function buildStudioEnvironment(
     pushPart('box', viewer.matTRS(cx, wallMidY, wallZ, 0, 0, 0, halfW * 2.04, wallH + 0.4, 0.14), C_GROUT, [0.18, 12], clipSide, clipLim);
     pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.14, side * (halfZ - 0.02), 0, 0, 0, halfW * 2.02, 0.28, 0.1), C_STEEL_DARK, [0.66, 48], clipSide, clipLim);
     pushPart('bevelBox', viewer.matTRS(cx, ceilY - 0.16, side * (halfZ - 0.02), 0, 0, 0, halfW * 2.02, 0.14, 0.12), C_STEEL, [0.7, 52], clipSide, clipLim);
-    pushPart('box', viewer.matTRS(cx, floorY + 2.38, side * (halfZ - 0.055), 0, 0, 0, halfW * 1.94, 0.032, 0.03), [0.78, 0.88, 1.0, 1.0], [1.05, -1.0], clipSide, clipLim);
+    pushPart('box', viewer.matTRS(cx, floorY + 2.38, side * (halfZ - 0.055), 0, 0, 0, halfW * 1.94, 0.032, 0.03), C_WALL_STRIP, [1.05, -1.0], clipSide, clipLim);
 
     if (!lowPerf) {
       for (let r = 0; r < rows; r++) {
@@ -129,7 +124,7 @@ export function buildStudioEnvironment(
     pushPart('box', viewer.matTRS(wallX, wallMidY, 0, 0, 0, 0, 0.14, wallH + 0.4, halfZ * 2.06), C_GROUT, [0.18, 12], 'negX', negXLim);
     pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.02, floorY + 0.14, 0, 0, 0, 0, 0.1, 0.28, halfZ * 2.04), C_STEEL_DARK, [0.66, 48], 'negX', negXLim);
     pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.02, ceilY - 0.16, 0, 0, 0, 0, 0.12, 0.14, halfZ * 2.04), C_STEEL, [0.7, 52], 'negX', negXLim);
-    pushPart('box', viewer.matTRS(cx - halfW + 0.055, floorY + 2.38, 0, 0, 0, 0, 0.03, 0.032, halfZ * 1.94), [0.78, 0.88, 1.0, 1.0], [1.05, -1.0], 'negX', negXLim);
+    pushPart('box', viewer.matTRS(cx - halfW + 0.055, floorY + 2.38, 0, 0, 0, 0, 0.03, 0.032, halfZ * 1.94), C_WALL_STRIP, [1.05, -1.0], 'negX', negXLim);
     if (!lowPerf) {
       for (let r = 0; r < rows; r++) {
         const ty = floorY + 0.34 + (r + 0.5) * tileH;
@@ -224,7 +219,7 @@ export function buildStudioEnvironment(
       const flankW = halfZ - doorHalfW - 0.12;
       const flankMidZ = side * (doorHalfW + 0.12 + flankW * 0.5);
       pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.02, floorY + 0.14, flankMidZ, 0, 0, 0, 0.1, 0.28, flankW), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(cx + halfW - 0.055, floorY + 2.38, flankMidZ, 0, 0, 0, 0.03, 0.032, flankW * 0.94), [0.78, 0.88, 1.0, 1.0], [1.05, -1.0], 'posX', posXLim);
+      pushPart('box', viewer.matTRS(cx + halfW - 0.055, floorY + 2.38, flankMidZ, 0, 0, 0, 0.03, 0.032, flankW * 0.94), C_WALL_STRIP, [1.05, -1.0], 'posX', posXLim);
     }
 
     if (!lowPerf) {
@@ -314,7 +309,7 @@ export function buildStudioEnvironment(
   };
 
   const ceilClipLim = ceilY - 0.48;
-  pushPart('box', viewer.matTRS(cx, ceilY + 0.34, 0, 0, 0, 0, halfW * 2.08, 0.14, halfZ * 2.08), [0.015, 0.017, 0.022, 1.0], [0.22, 14], 'ceil', ceilClipLim);
+  pushPart('box', viewer.matTRS(cx, ceilY + 0.34, 0, 0, 0, 0, halfW * 2.08, 0.14, halfZ * 2.08), C_CEIL, [0.22, 14], 'ceil', ceilClipLim);
 
   for (const lz of [-4.2, 4.2]) {
     addIBeamX(cx - halfW, cx + halfW, ceilY - 0.12, lz, 0.3, 0.2, 'ceil', ceilClipLim);

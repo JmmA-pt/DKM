@@ -2076,11 +2076,13 @@
                         </span>
                         <div class="settings-row-info">
                             <span class="settings-row-label" id="settings-garage-rgb-lbl">Cor da Garagem (RGB)</span>
-                            <small class="settings-row-desc" id="settings-garage-rgb-desc">Personaliza a cor RGB das paredes e iluminação da garagem 3D</small>
+                            <small class="settings-row-desc" id="settings-garage-rgb-desc">Personaliza a cor das paredes e iluminação (padrão: cinzento)</small>
                         </div>
                     </div>
-                    <div class="settings-sound-controls">
-                        <input type="color" id="settings-input-garage-rgb" class="settings-color-input" value="#1e293b" aria-label="Cor RGB da garagem">
+                    <div class="settings-sound-controls settings-garage-controls">
+                        <input type="color" id="settings-input-garage-rgb" class="settings-color-input" value="#73777d" aria-label="Cor RGB da garagem">
+                        <span class="settings-garage-hex" id="settings-garage-hex">#73777D</span>
+                        <button type="button" class="btn-3d-ctrl settings-garage-peek-btn" id="settings-btn-garage-peek" aria-pressed="false" hidden>Ver Garagem 3D</button>
                         <button type="button" class="btn-3d-ctrl" id="settings-btn-garage-rgb-reset">Padrão</button>
                     </div>
                 </div>

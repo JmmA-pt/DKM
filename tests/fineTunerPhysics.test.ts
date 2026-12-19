@@ -12,7 +12,12 @@ import {
   MIN_VEHICLE_WEIGHT_T,
   VEHICLE_ARCHETYPES,
 } from '../src/physics/fineTunerPhysics';
-import { evaluateIceLimits, FORMAT_CYL_LIMITS } from '../src/physics/icePhysics';
+import {
+  evaluateIceLimits,
+  FORMAT_CYL_LIMITS,
+  WANKEL_APEX_SEALS,
+  WANKEL_PORTING_TYPES,
+} from '../src/physics/icePhysics';
 import type { EvConfig, FineTunerGoal, IceConfig, VehicleArchetypeId } from '../src/types/powertrain';
 
 function makeIce(overrides: Partial<IceConfig> = {}): IceConfig {
@@ -283,6 +288,9 @@ describe('fineTunerPhysics', () => {
       lang: 'pt',
     });
     expect(wankelRes.recommendedIcePatch?.formato).toBe('WANKEL');
+    expect(WANKEL_PORTING_TYPES).toContain(wankelRes.recommendedIcePatch?.camshaft);
+    expect(WANKEL_APEX_SEALS).toContain(wankelRes.recommendedIcePatch?.valve_type);
+    expect([4, 6]).toContain(wankelRes.recommendedIcePatch?.num_valvulas);
     expect(wankelRes.recommendedSummary).toContain('WANKEL');
   });
 

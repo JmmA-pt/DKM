@@ -3394,6 +3394,12 @@ rebuildScene() {
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, tby, tbz, 0, 0, Math.PI * 0.5, 0.022, stackW * 1.04, 0.022), C_BOLT, [0.78, 62]);
         }
 
+        const wSealColor: Color4 =
+            vType === 'Cerâmica Carbono'
+                ? [0.14, 0.16, 0.20, 1.0]
+                : vType === 'Aço Nitretado 3mm'
+                  ? [0.80, 0.62, 0.26, 1.0]
+                  : C_RING;
         for (let rIdx = 0; rIdx < nRotors; rIdx++) {
             const rx = startRx + rIdx * pitchX;
             this.addPart(this.staticTrans, 'wankelHousing', this.matTRS(rx, 0, 0, 0, 0, 0, housingW, rotorR, rotorR), C_BLOCK, BLK_SPEC);
@@ -3413,7 +3419,7 @@ rebuildScene() {
                 rotorR: rotorR * 0.99,
                 rotorW: housingW * 0.88,
                 cRotor: C_PISTON,
-                cSeal: C_RING,
+                cSeal: wSealColor,
                 cGear: C_BRASS,
                 cShaft: C_CRANK
             });
@@ -3458,12 +3464,21 @@ rebuildScene() {
         const intY = 1.54 * rotorR;
         const intZ = 0.20 * rotorR;
         const plenW = Math.max(0.85, stackW * 0.92);
+        const isPeripheralPort = this.config.camshaft === 'Peripheral Port';
+        const isSixPort = parseInt(String(this.config.numValvulas), 10) === 6;
         const rotorRunnersX = [];
         for (let rIdx = 0; rIdx < nRotors; rIdx++) {
             const rx = startRx + rIdx * pitchX;
             rotorRunnersX.push(rx);
             this.addPipe(this.staticOpaque, [[rx, -0.35 * rotorR, -0.98 * rotorR], [rx, exhY, exhZ]], 0.088 * wScale, C_EXHAUST, [0.4, 28]);
-            this.addPipe(this.staticOpaque, [[rx, 0.48 * rotorR, -0.96 * rotorR], [rx, 1.15 * rotorR, -0.82 * rotorR], [rx, intY, intZ]], 0.082 * wScale, C_RUNNER, intApp.rSpec);
+            if (isPeripheralPort) {
+                this.addPipe(this.staticOpaque, [[rx, 0.86 * rotorR, -0.62 * rotorR], [rx, 1.22 * rotorR, -0.58 * rotorR], [rx, intY, intZ]], 0.092 * wScale, C_RUNNER, intApp.rSpec);
+            } else {
+                this.addPipe(this.staticOpaque, [[rx, 0.48 * rotorR, -0.96 * rotorR], [rx, 1.15 * rotorR, -0.82 * rotorR], [rx, intY, intZ]], 0.082 * wScale, C_RUNNER, intApp.rSpec);
+                if (isSixPort) {
+                    this.addPipe(this.staticOpaque, [[rx + pitchX * 0.28, 0.64 * rotorR, -0.88 * rotorR], [rx + pitchX * 0.16, 1.22 * rotorR, -0.64 * rotorR], [rx, intY, intZ]], 0.056 * wScale, C_RUNNER, intApp.rSpec);
+                }
+            }
             if (isCarb) {
                 this.addCarburetorUnit(rx, 1.02 * rotorR, -0.58 * rotorR, 0.94 * wScale, -0.38);
             } else {
@@ -4620,21 +4635,25 @@ renderGL() {
             const r = w.rotorR;
             const wLen = w.rotorW * 0.84;
             const wSt = evaluateWankelStrokeState(this.crankAngle, w.phase);
+            // Sentido horário em YZ (+Y -> +Z -> -Y -> -Z): Admissão (+Y,-Z) -> Compressão (+Y,+Z) -> Combustão (+Z -> -Y,+Z) -> Exaustão (-Y,-Z)
+            const compBoost = wSt.phase === 'comp' ? 0.45 + 0.55 * wSt.progress : 0.36;
             if (!isFineTunerCombustion) {
-                const intM = this.matTRS(w.x, -0.56 * r, -0.58 * r, 0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
-                this.drawItem(this.meshes.sphere, intM, [0.08, 0.48, 0.98, cutShow ? 0.42 : 0.28], [1.08, -1.0]);
-                const compM = this.matTRS(w.x, 0.28 * r, -0.74 * r, -0.25, 0, 0, wLen, 0.38 * r, 0.18 * r);
-                this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, cutShow ? 0.46 : 0.28], [1.14, -1.0]);
-                const exhM = this.matTRS(w.x, 0.68 * r, 0.36 * r, 0.72, 0, 0, wLen, 0.38 * r, 0.20 * r);
+                const intM = this.matTRS(w.x, 0.58 * r, -0.58 * r, -0.65, 0, 0, wLen, 0.36 * r, 0.20 * r);
+                this.drawItem(this.meshes.sphere, intM, [0.08, 0.48, 0.98, cutShow ? 0.44 : 0.28], [1.08, -1.0]);
+                const compM = this.matTRS(w.x, 0.56 * r, 0.48 * r, 0.65, 0, 0, wLen, 0.38 * r, 0.18 * r);
+                this.drawItem(this.meshes.sphere, compM, [0.94, 0.14, 0.12, (cutShow ? 0.56 : 0.34) * compBoost], [1.14 + 0.26 * compBoost, -1.0]);
+                const exhM = this.matTRS(w.x, -0.58 * r, -0.54 * r, 0.65, 0, 0, wLen, 0.38 * r, 0.20 * r);
                 this.drawItem(this.meshes.sphere, exhM, [0.018, 0.020, 0.026, cutShow ? 0.76 : 0.56], [1.0, -1.0]);
             } else {
                 const wBallCnt = lowPerf < 0.5 ? 4 : 2;
                 for (let k = 0; k < wBallCnt; k++) {
                     const ph = (this.crankAngle * 1.4 + k / wBallCnt) % 1.0;
                     const wbR = 0.105 * r;
-                    const wIntM = this.matTRS(w.x, (-0.34 - 0.38 * ph) * r, (-0.40 - 0.34 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
+                    // Admissão entra pela janela (+Y, -Z) rumo ao lobo superior (+Y)
+                    const wIntM = this.matTRS(w.x, (0.44 + 0.38 * ph) * r, (-0.84 + 0.50 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
                     this.drawItem(this.meshes.sphere, wIntM, [0.14, 0.66, 1.0, cutShow ? 0.95 : 0.80], [0.44, 34]);
-                    const wExhM = this.matTRS(w.x, (0.50 + 0.34 * ph) * r, (0.48 - 0.26 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
+                    // Exaustão varre do lobo inferior (-Y) até ao coletor de escape (-Y, -Z)
+                    const wExhM = this.matTRS(w.x, (-0.72 + 0.38 * ph) * r, (-0.30 - 0.56 * ph) * r, 0, 0, 0, wbR, wbR, wbR);
                     this.drawItem(this.meshes.sphere, wExhM, [0.014, 0.016, 0.022, cutShow ? 0.96 : 0.82], [0.24, 22]);
                 }
             }

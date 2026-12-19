@@ -202,6 +202,9 @@ export const ICE_I18N = {
         lblCamshaft: 'CAMSHAFT',
         lblValveType: 'TIPO DE VÁLVULAS',
         lblValves: 'VÁLVULAS / CIL.',
+        lblWankelPorting: 'PORTING ROTATIVO',
+        lblWankelApexSeals: 'SELOS (APEX SEALS)',
+        lblWankelPorts: 'PORTAS / ROTOR',
         lblCiclo: 'CICLO (2T / 4T)',
         lblFlywheel: 'VOLANTE (FLYWHEEL)',
         lblDamper: 'HARMONIC DAMPER',
@@ -349,6 +352,31 @@ export const ICE_I18N = {
         },
         camOpts: { 'DOHC': 'DOHC (Dupla)', 'SOHC': 'SOHC (Simples)', 'OHV': 'OHV (Varetas)', 'Freevalve': 'Freevalve (Sem Cames)' },
         vTypeOpts: { 'Molas': 'Molas Helicoidais', 'VVT': 'VVT (Variável)', 'Desmodrómico': 'Desmodrómico', 'Pneumático': 'Pneumático', 'Freevalve': 'Freevalve (Eletropneumático)', 'Reed Valve': 'Reed Valve (Lâminas)' },
+        valvesOpts: { '4': '4 Válvulas', '2': '2 Válvulas' },
+        wankelPortingOpts: {
+            'Side Port': 'Side Port (OEM)',
+            'Street Port': 'Street Port (Alargado)',
+            'Half-Bridge': 'Half-Bridge Port',
+            'Full-Bridge': 'Full-Bridge Port (Brap)',
+            'Peripheral Port': 'Peripheral Port (Racing)'
+        },
+        wankelPortingShort: {
+            'Side Port': 'Side Port',
+            'Street Port': 'Street Port',
+            'Half-Bridge': 'Half-Bridge',
+            'Full-Bridge': 'Full-Bridge',
+            'Peripheral Port': 'Peripheral'
+        },
+        wankelSealOpts: {
+            'Aço 2mm OEM': 'Aço 2mm (OEM)',
+            'Aço Nitretado 3mm': 'Aço Nitretado 3mm (Boost)',
+            'Cerâmica Carbono': 'Cerâmica Carbono (Motorsport)'
+        },
+        wankelPortsOpts: {
+            '4': '4 Portas (Padrão)',
+            '6': '6 Portas (High-Power)'
+        },
+        wankelNoCamTitle: 'Wankel não usa cames nem válvulas — configura o porting rotativo, os selos de vértice e as portas por rotor',
         wankelCycleTitle: 'Motores Wankel operam sempre em ciclo de 4 tempos (4T)',
         reedLockedTitle: 'Motores de 2 tempos utilizam exclusivamente admissão por Reed Valve',
         twoStrokeNoCamTitle: 'Motores 2T com Reed Valve não utilizam árvore de cames nem válvulas de cabeça',
@@ -655,6 +683,9 @@ export const ICE_I18N = {
         lblCamshaft: 'CAMSHAFT',
         lblValveType: 'VALVE TYPE',
         lblValves: 'VALVES / CYL.',
+        lblWankelPorting: 'ROTARY PORTING',
+        lblWankelApexSeals: 'APEX SEALS',
+        lblWankelPorts: 'PORTS / ROTOR',
         lblCiclo: 'CYCLE (2T / 4T)',
         lblFlywheel: 'FLYWHEEL',
         lblDamper: 'HARMONIC DAMPER',
@@ -802,6 +833,31 @@ export const ICE_I18N = {
         },
         camOpts: { 'DOHC': 'DOHC (Dual Cam)', 'SOHC': 'SOHC (Single Cam)', 'OHV': 'OHV (Pushrod)', 'Freevalve': 'Freevalve (Camless)' },
         vTypeOpts: { 'Molas': 'Coil Springs', 'VVT': 'VVT (Variable)', 'Desmodrómico': 'Desmodromic', 'Pneumático': 'Pneumatic', 'Freevalve': 'Freevalve (Electro-Pneumatic)', 'Reed Valve': 'Reed Valve' },
+        valvesOpts: { '4': '4 Valves', '2': '2 Valves' },
+        wankelPortingOpts: {
+            'Side Port': 'Side Port (OEM)',
+            'Street Port': 'Street Port (Enlarged)',
+            'Half-Bridge': 'Half-Bridge Port',
+            'Full-Bridge': 'Full-Bridge Port (Brap)',
+            'Peripheral Port': 'Peripheral Port (Racing)'
+        },
+        wankelPortingShort: {
+            'Side Port': 'Side Port',
+            'Street Port': 'Street Port',
+            'Half-Bridge': 'Half-Bridge',
+            'Full-Bridge': 'Full-Bridge',
+            'Peripheral Port': 'Peripheral'
+        },
+        wankelSealOpts: {
+            'Aço 2mm OEM': '2mm Steel (OEM)',
+            'Aço Nitretado 3mm': '3mm Nitrided Steel (Boost)',
+            'Cerâmica Carbono': 'Carbon Ceramic (Race)'
+        },
+        wankelPortsOpts: {
+            '4': '4-Port (Standard)',
+            '6': '6-Port (High-Power)'
+        },
+        wankelNoCamTitle: 'Wankel rotaries have no camshafts or valves — configure rotary porting, apex seals, and ports per rotor',
         wankelCycleTitle: 'Wankel rotary engines always operate on a 4-stroke cycle (4T)',
         reedLockedTitle: '2-stroke engines use fixed Reed Valve induction (4-stroke valves removed)',
         twoStrokeNoCamTitle: '2-stroke Reed Valve engines do not use camshafts or poppet valves',

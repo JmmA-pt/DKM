@@ -19,6 +19,8 @@ import {
   FORMAT_CYCLE_LIMITS,
   FORMAT_CYL_LIMITS,
   FOUR_STROKE_VALVE_TYPES,
+  WANKEL_APEX_SEALS,
+  WANKEL_PORTING_TYPES,
 } from './icePhysics';
 
 export const MIN_VEHICLE_WEIGHT_T = 1.0;
@@ -1273,10 +1275,23 @@ export function enforceIcePhysicsLimits(
     cfg.ciclo = allowedCycles[0];
   }
   const isWankel = validFmt === 'WANKEL';
-  if (!isWankel && cfg.ciclo === '2T') {
+  if (isWankel) {
+    if (!WANKEL_PORTING_TYPES.includes(cfg.camshaft)) {
+      cfg.camshaft = cfg.max_rpm >= 9500 ? 'Peripheral Port' : cfg.max_rpm >= 8200 ? 'Street Port' : 'Side Port';
+    }
+    if (!WANKEL_APEX_SEALS.includes(cfg.valve_type)) {
+      cfg.valve_type =
+        cfg.admissao !== 'Atmosférico'
+          ? 'Aço Nitretado 3mm'
+          : cfg.max_rpm >= 9000
+            ? 'Cerâmica Carbono'
+            : 'Aço 2mm OEM';
+    }
+    cfg.num_valvulas = Number(cfg.num_valvulas) === 6 ? 6 : 4;
+  } else if (cfg.ciclo === '2T') {
     cfg.valve_type = 'Reed Valve';
     cfg.camshaft = 'Sem Cames (2T)';
-  } else if (!isWankel) {
+  } else {
     if (!FOUR_STROKE_VALVE_TYPES.includes(cfg.valve_type)) {
       cfg.valve_type = 'Molas';
     }
@@ -1677,6 +1692,9 @@ export function evaluateFineTunerAi(params: {
       rawIcePatch.bore = 82;
       rawIcePatch.stroke = 80;
       rawIcePatch.max_rpm = Math.max(rawIcePatch.max_rpm || 8500, 8800);
+      rawIcePatch.camshaft = intent.goal === 'performance' ? 'Peripheral Port' : 'Street Port';
+      rawIcePatch.valve_type = intent.goal === 'performance' ? 'Cerâmica Carbono' : 'Aço Nitretado 3mm';
+      rawIcePatch.num_valvulas = 6;
     } else if (intent.requestedFormato === 'V' || intent.requestedFormato === 'W') {
       rawIcePatch.v_angle = intent.requestedCilindros === 6 ? '60' : '90';
     }

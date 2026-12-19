@@ -2079,8 +2079,25 @@ body.clear-view-active .part-inspect-tooltip {
     display: none !important;
 }
 
-body.clear-view-active .motor-3d-canvas {
+body.clear-view-active .motor-3d-canvas,
+body.garage-peek-active .motor-3d-canvas {
     opacity: 1;
+}
+
+/* Pré-visualização da Garagem 3D em direto ao escolher a cor nas Definições */
+body.garage-peek-active .app-mode-shell:not([hidden]) .ui-layer {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+body.garage-peek-active .app-mode-shell:not([hidden]) .ui-layer *,
+body.garage-peek-active .part-inspect-tooltip {
+    pointer-events: none !important;
+}
+
+body.garage-peek-active .part-inspect-tooltip {
+    display: none !important;
 }
 
 .btn-clear-view-bottom {

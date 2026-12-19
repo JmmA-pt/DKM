@@ -30,7 +30,38 @@ export const FORMAT_CYCLE_LIMITS: Record<string, string[]> = {
 };
 
 export const EXHAUST_JUNCTION_FORMATS = ['B', 'VR', 'V', 'W'];
+export const FOUR_STROKE_CAMSHAFTS = ['DOHC', 'SOHC', 'OHV', 'Freevalve'];
 export const FOUR_STROKE_VALVE_TYPES = ['Molas', 'VVT', 'Desmodrómico', 'Pneumático', 'Freevalve'];
+export const FOUR_STROKE_VALVE_COUNTS = [4, 2];
+export const WANKEL_PORTING_TYPES = [
+  'Side Port',
+  'Street Port',
+  'Half-Bridge',
+  'Full-Bridge',
+  'Peripheral Port',
+];
+export const WANKEL_APEX_SEALS = ['Aço 2mm OEM', 'Aço Nitretado 3mm', 'Cerâmica Carbono'];
+export const WANKEL_PORT_COUNTS = [4, 6];
+
+const WANKEL_PORT_MAP: Record<
+  string,
+  { tq: number; hp: number; lowEnd: number; topEnd: number; choke: number }
+> = {
+  'Side Port': { tq: 1.01, hp: 1.0, lowEnd: 0.04, topEnd: 0.0, choke: 11800 },
+  'Street Port': { tq: 1.04, hp: 1.11, lowEnd: 0.01, topEnd: 0.04, choke: 13800 },
+  'Half-Bridge': { tq: 1.02, hp: 1.22, lowEnd: -0.05, topEnd: 0.08, choke: 16200 },
+  'Full-Bridge': { tq: 0.98, hp: 1.33, lowEnd: -0.1, topEnd: 0.12, choke: 18600 },
+  'Peripheral Port': { tq: 1.0, hp: 1.44, lowEnd: -0.12, topEnd: 0.16, choke: 21500 },
+};
+
+const WANKEL_SEAL_MAP: Record<
+  string,
+  { tq: number; hp: number; tol: number; boostBonus: number; crBonus: number }
+> = {
+  'Aço 2mm OEM': { tq: 1.0, hp: 1.0, tol: 2.5, boostBonus: 0.0, crBonus: 0.0 },
+  'Aço Nitretado 3mm': { tq: 1.02, hp: 0.99, tol: 3.5, boostBonus: 0.8, crBonus: 0.4 },
+  'Cerâmica Carbono': { tq: 1.01, hp: 1.05, tol: 6.0, boostBonus: 0.35, crBonus: 0.4 },
+};
 
 const MAT_TOL: Record<string, number> = {
   Alumínio: 0.5,
@@ -399,14 +430,21 @@ export function computeIceDyno(
   const pRad = hasRadiator
     ? radMap[params.radiator_type] || radMap['OEM Alumínio']
     : { tq: 1.0, hp: 1.0 };
-  const pCam =
-    isWankel || is2T
+  const wPortSpec = isWankel
+    ? WANKEL_PORT_MAP[params.camshaft] || WANKEL_PORT_MAP['Side Port']
+    : null;
+  const wSealSpec = isWankel
+    ? WANKEL_SEAL_MAP[params.valve_type] || WANKEL_SEAL_MAP['Aço 2mm OEM']
+    : null;
+  const pCam = isWankel
+    ? { tq: wPortSpec!.tq, hp: wPortSpec!.hp }
+    : is2T
       ? { tq: 1.0, hp: 1.0 }
       : isFreevalve
         ? camMap.Freevalve
         : camMap[params.camshaft] || camMap.DOHC;
   const pVal = isWankel
-    ? { tq: 1.0, hp: 1.0 }
+    ? { tq: wSealSpec!.tq, hp: wSealSpec!.hp }
     : isFreevalve
       ? valMap.Freevalve
       : valMap[effValveType] || valMap.Molas;
@@ -432,9 +470,15 @@ export function computeIceDyno(
   const dmpStats = computeDamperWeightStats(params);
   const inertiaFactor = pFw.in * pDmp.in * pGb.in * pCl.in * dmpStats.wIn;
 
-  const nVal = parseInt(String(params.num_valvulas), 10) === 2 ? 2 : 4;
-  const valTq = isWankel || is2T ? 1.0 : nVal === 2 ? 1.02 : 1.0;
-  const valHp = isWankel || is2T ? 1.0 : nVal === 2 ? 0.93 : 1.0;
+  const nVal = isWankel
+    ? parseInt(String(params.num_valvulas), 10) === 6
+      ? 6
+      : 4
+    : parseInt(String(params.num_valvulas), 10) === 2
+      ? 2
+      : 4;
+  const valTq = isWankel ? (nVal === 6 ? 0.99 : 1.0) : is2T ? 1.0 : nVal === 2 ? 1.02 : 1.0;
+  const valHp = isWankel ? (nVal === 6 ? 1.07 : 1.0) : is2T ? 1.0 : nVal === 2 ? 0.93 : 1.0;
 
   const hybMap: Record<
     string,
@@ -519,7 +563,11 @@ export function computeIceDyno(
       : 1.0;
 
   const mTolVal = MAT_TOL[params.material] !== undefined ? MAT_TOL[params.material] : 0.5;
-  const vTolVal = isWankel ? 6.0 : isFreevalve ? 4.5 : VAL_TOL[effValveType] || 0.0;
+  const vTolVal = isWankel
+    ? wSealSpec!.tol
+    : isFreevalve
+      ? 4.5
+      : VAL_TOL[effValveType] || 0.0;
   const pTolVal = PIS_TOL[params.piston_material] || 0.0;
   const fwTolVal = FW_TOL[params.flywheel] !== undefined ? FW_TOL[params.flywheel] : 0.0;
   const dTolVal = DMP_TOL[params.damper] !== undefined ? DMP_TOL[params.damper] : 0.0;
@@ -613,16 +661,24 @@ export function computeIceDyno(
   const lowEndBias =
     (strokeRatio - 1.0) * 0.14 +
     (isDiesel ? 0.12 : 0.0) +
+    (isWankel ? wPortSpec!.lowEnd + (nVal === 6 ? -0.03 : 0.02) : 0.0) +
     (!isWankel && !is2T && params.camshaft === 'OHV' ? 0.04 : 0.0) +
     (!isWankel && !is2T && effValveType === 'VVT' ? 0.05 : 0.0) +
     (isFreevalve ? 0.06 : 0.0) +
     (!isWankel && !is2T && nVal === 2 ? 0.04 : 0.0) +
     pInt.lowEnd +
     pFuelSys.lowEnd;
-  const topFallScale = Math.max(0.6, 1.0 - (pInt.topEnd + pFuelSys.topEnd) * 2.5);
+  const topFallScale = Math.max(
+    0.55,
+    1.0 -
+      (pInt.topEnd +
+        pFuelSys.topEnd +
+        (isWankel ? wPortSpec!.topEnd + (nVal === 6 ? 0.04 : 0.0) : 0.0)) *
+        2.5
+  );
 
   let rpmChoke = 12000.0;
-  if (isWankel) rpmChoke = 14500.0;
+  if (isWankel) rpmChoke = wPortSpec!.choke;
   else if (is2T) rpmChoke = 15500.0;
   else if (isDiesel) rpmChoke = 5600.0;
   else if (isFreevalve) rpmChoke = 26000.0;
@@ -889,8 +945,15 @@ export function evaluateIceLimits(
     ? (2.0 * (payload.stroke / 1000.0) * (payload.max_rpm / 3.0) * 1.55) / 60.0
     : (2.0 * (payload.stroke / 1000.0) * payload.max_rpm) / 60.0;
 
+  const wSealLim = isWankel
+    ? WANKEL_SEAL_MAP[payload.valve_type] || WANKEL_SEAL_MAP['Aço 2mm OEM']
+    : null;
   const matTVal = MAT_TOL[payload.material] !== undefined ? MAT_TOL[payload.material] : 0.5;
-  const valTVal = isWankel ? 6.0 : isFreevalve ? 4.5 : VAL_TOL[effValveType] || 0.0;
+  const valTVal = isWankel
+    ? wSealLim!.tol
+    : isFreevalve
+      ? 4.5
+      : VAL_TOL[effValveType] || 0.0;
   const pisTVal = PIS_TOL[payload.piston_material] || 0.0;
   const fwTVal = FW_TOL[payload.flywheel] !== undefined ? FW_TOL[payload.flywheel] : 0.0;
   const dmpTVal = DMP_TOL[payload.damper] !== undefined ? DMP_TOL[payload.damper] : 0.0;
@@ -950,13 +1013,14 @@ export function evaluateIceLimits(
       : 4.0;
   const cycleBoostMult = isWankel ? 0.68 : is2T ? 0.65 : 1.0;
   const dieselBoostBonus = isDiesel ? 0.5 : 0.0;
+  const wankelSealBoostBonus = isWankel ? wSealLim!.boostBonus : 0.0;
 
   const structBoostCap =
     payload.admissao === 'Atmosférico'
       ? 0
       : Math.min(
           admBoostMax,
-          (matBoostCap + pisBoostTol + dieselBoostBonus) * cycleBoostMult,
+          (matBoostCap + pisBoostTol + dieselBoostBonus + wankelSealBoostBonus) * cycleBoostMult,
           intBoostCap
         );
   const limiteBoostBar = Number(Math.max(0, structBoostCap).toFixed(1));
@@ -1025,10 +1089,12 @@ export function evaluateIceLimits(
   const radCrTol = hasRad ? radCrTolMap[payload.radiator_type] || 0.0 : 0.0;
   const baseCrLim =
     crLimMap[payload.combustivel] !== undefined ? crLimMap[payload.combustivel] : 12.5;
+  const wankelSealCrBonus = isWankel ? wSealLim!.crBonus : 0.0;
   const limiteCrBase =
     baseCrLim +
     (PIS_CR_TOL[payload.piston_material] || 0.0) +
-    radCrTol -
+    radCrTol +
+    wankelSealCrBonus -
     carbCrPenalty -
     compoundCrPenalty;
 

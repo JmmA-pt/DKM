@@ -25,7 +25,12 @@ import {
   evaluateIceLimits,
   EXHAUST_JUNCTION_FORMATS,
   FORMAT_CYL_LIMITS,
+  FOUR_STROKE_CAMSHAFTS,
+  FOUR_STROKE_VALVE_COUNTS,
   FOUR_STROKE_VALVE_TYPES,
+  WANKEL_APEX_SEALS,
+  WANKEL_PORTING_TYPES,
+  WANKEL_PORT_COUNTS,
 } from '../physics/icePhysics';
 import {
   formatPowerStr,
@@ -227,6 +232,9 @@ export function createIceController(
   let saved4tCamshaft = 'DOHC';
   let saved4tValveType = 'Molas';
   let saved4tNumValves = '4';
+  let savedWankelPorting = 'Side Port';
+  let savedWankelApexSeals = 'Aço 2mm OEM';
+  let savedWankelPorts = '4';
   let savedGasFuelSystem = 'Injeção';
   let viewMode: IceViewMode = 'engine';
   let activeTopPopover: 'gearbox' | 'exhaust' | 'electric' | null = null;
@@ -757,48 +765,111 @@ export function createIceController(
     const t = ICE_I18N[currentLang];
     const fmt = selectFormato && FORMAT_CYL_LIMITS[selectFormato.value] ? selectFormato.value : 'I';
     const isWankel = fmt === 'WANKEL';
-    const has4tOptions = selectValveType
-      ? selectValveType.options.length === FOUR_STROKE_VALVE_TYPES.length &&
-        Array.from(selectValveType.options).every(
-          (o, i) => o.value === FOUR_STROKE_VALVE_TYPES[i]
-        )
+
+    const has4tCams = selectCamshaft
+      ? FOUR_STROKE_CAMSHAFTS.includes(selectCamshaft.value)
+      : false;
+    const has4tValves = selectValveType
+      ? FOUR_STROKE_VALVE_TYPES.includes(selectValveType.value)
+      : false;
+    const hasWankelCams = selectCamshaft
+      ? WANKEL_PORTING_TYPES.includes(selectCamshaft.value)
+      : false;
+    const hasWankelSeals = selectValveType
+      ? WANKEL_APEX_SEALS.includes(selectValveType.value)
       : false;
 
-    if (!isWankel && has4tOptions) {
-      if (selectCamshaft && !selectCamshaft.disabled) saved4tCamshaft = selectCamshaft.value || 'DOHC';
-      if (
-        selectValveType &&
-        !selectValveType.disabled &&
-        FOUR_STROKE_VALVE_TYPES.includes(selectValveType.value)
-      ) {
-        saved4tValveType = selectValveType.value;
+    if (!isWankel && has4tCams && has4tValves) {
+      if (selectCamshaft) saved4tCamshaft = selectCamshaft.value || 'DOHC';
+      if (selectValveType) saved4tValveType = selectValveType.value || 'Molas';
+      if (selectValves && ['2', '4'].includes(selectValves.value)) {
+        saved4tNumValves = selectValves.value;
       }
-      if (selectValves && !selectValves.disabled) saved4tNumValves = selectValves.value || '4';
+    } else if (isWankel && hasWankelCams && hasWankelSeals) {
+      if (selectCamshaft) savedWankelPorting = selectCamshaft.value || 'Side Port';
+      if (selectValveType) savedWankelApexSeals = selectValveType.value || 'Aço 2mm OEM';
+      if (selectValves && ['4', '6'].includes(selectValves.value)) {
+        savedWankelPorts = selectValves.value;
+      }
     }
 
-    if (selectValveType) {
-      if (!has4tOptions) {
-        const vTypeDict = t.vTypeOpts as Record<string, string>;
-        selectValveType.innerHTML = FOUR_STROKE_VALVE_TYPES.map(
-          (v) => `<option value="${v}">${vTypeDict[v] || v}</option>`
-        ).join('');
-        const restoreV = FOUR_STROKE_VALVE_TYPES.includes(saved4tValveType)
-          ? saved4tValveType
-          : 'Molas';
-        selectValveType.value = restoreV;
+    const setSelectOpts = (
+      sel: HTMLSelectElement | null,
+      values: string[],
+      dict: Record<string, string>,
+      fallback: string
+    ) => {
+      if (!sel) return;
+      const curKeys = Array.from(sel.options).map((o) => o.value);
+      const needsRebuild =
+        curKeys.length !== values.length || values.some((v, idx) => curKeys[idx] !== v);
+      if (needsRebuild) {
+        sel.innerHTML = values.map((v) => `<option value="${v}">${dict[v] || v}</option>`).join('');
+      } else {
+        Array.from(sel.options).forEach((o) => {
+          o.textContent = dict[o.value] || o.value;
+        });
       }
-      selectValveType.disabled = isWankel;
-      selectValveType.title = '';
-    }
-    if (selectCamshaft) {
-      if (!has4tOptions && saved4tCamshaft) selectCamshaft.value = saved4tCamshaft;
-      selectCamshaft.disabled = isWankel;
-      selectCamshaft.title = '';
-    }
-    if (selectValves) {
-      if (!has4tOptions && saved4tNumValves) selectValves.value = saved4tNumValves;
-      selectValves.disabled = isWankel;
-      selectValves.title = '';
+      sel.value = values.includes(fallback) ? fallback : values[0];
+      sel.disabled = false;
+    };
+
+    const lblCam = byId('lbl-camshaft');
+    const lblValType = byId('lbl-valve-type');
+    const lblValCnt = byId('lbl-valves');
+
+    if (isWankel) {
+      if (lblCam) lblCam.textContent = t.lblWankelPorting;
+      if (lblValType) lblValType.textContent = t.lblWankelApexSeals;
+      if (lblValCnt) lblValCnt.textContent = t.lblWankelPorts;
+
+      setSelectOpts(
+        selectCamshaft,
+        WANKEL_PORTING_TYPES,
+        t.wankelPortingOpts as Record<string, string>,
+        savedWankelPorting
+      );
+      setSelectOpts(
+        selectValveType,
+        WANKEL_APEX_SEALS,
+        t.wankelSealOpts as Record<string, string>,
+        savedWankelApexSeals
+      );
+      setSelectOpts(
+        selectValves,
+        WANKEL_PORT_COUNTS.map(String),
+        t.wankelPortsOpts as Record<string, string>,
+        savedWankelPorts
+      );
+      if (selectCamshaft) selectCamshaft.title = t.wankelNoCamTitle;
+      if (selectValveType) selectValveType.title = t.wankelNoCamTitle;
+      if (selectValves) selectValves.title = t.wankelNoCamTitle;
+    } else {
+      if (lblCam) lblCam.textContent = t.lblCamshaft;
+      if (lblValType) lblValType.textContent = t.lblValveType;
+      if (lblValCnt) lblValCnt.textContent = t.lblValves;
+
+      setSelectOpts(
+        selectCamshaft,
+        FOUR_STROKE_CAMSHAFTS,
+        t.camOpts as Record<string, string>,
+        saved4tCamshaft
+      );
+      setSelectOpts(
+        selectValveType,
+        FOUR_STROKE_VALVE_TYPES,
+        t.vTypeOpts as Record<string, string>,
+        saved4tValveType
+      );
+      setSelectOpts(
+        selectValves,
+        FOUR_STROKE_VALVE_COUNTS.map(String),
+        t.valvesOpts as Record<string, string>,
+        saved4tNumValves
+      );
+      if (selectCamshaft) selectCamshaft.title = '';
+      if (selectValveType) selectValveType.title = '';
+      if (selectValves) selectValves.title = '';
     }
   }
 
@@ -1101,8 +1172,12 @@ export function createIceController(
     const is2T = !isWankel && p.ciclo === '2T';
     if (sumArchVal) {
       const hybTag = hybridEnabled ? ` · ${hybShort}` : '';
-      if (isWankel) sumArchVal.textContent = `${fmtDisplay} · ${t.rotaryWord}${hybTag}`;
-      else if (is2T) sumArchVal.textContent = `${fmtDisplay} · Reed${hybTag}`;
+      if (isWankel) {
+        const portShort =
+          (t.wankelPortingShort as Record<string, string>)[p.camshaft] || t.rotaryWord;
+        const portCnt = parseInt(String(p.num_valvulas), 10) === 6 ? 6 : 4;
+        sumArchVal.textContent = `${fmtDisplay} · ${portShort} · ${portCnt}P${hybTag}`;
+      } else if (is2T) sumArchVal.textContent = `${fmtDisplay} · Reed${hybTag}`;
       else {
         const vtShort =
           p.camshaft === 'Freevalve' ? 'Freevalve' : `${p.camshaft} · ${p.num_valvulas}V`;
@@ -1529,8 +1604,7 @@ export function createIceController(
     mapOpts(selectVAngle, t.vOpts as Record<string, string>);
     mapOpts(selectMaterial, t.matOpts as Record<string, string>);
     mapOpts(selectPistonMaterial, t.pistonMatOpts as Record<string, string>);
-    mapOpts(selectCamshaft, t.camOpts as Record<string, string>);
-    mapOpts(selectValveType, t.vTypeOpts as Record<string, string>);
+    syncCycleAndValvetrainUI();
     mapOpts(selectFlywheel, t.flywheelOpts as Record<string, string>);
     mapOpts(selectDamper, t.damperOpts as Record<string, string>);
     mapOpts(selectAdmissao, t.admOpts as Record<string, string>);
@@ -2167,8 +2241,34 @@ export function createIceController(
       syncCycleAndValvetrainUI();
 
       const isWankel = selectFormato?.value === 'WANKEL';
-      if (!isWankel) {
-        if (selectCamshaft && cfg.camshaft) {
+      if (isWankel) {
+        if (
+          selectCamshaft &&
+          cfg.camshaft &&
+          WANKEL_PORTING_TYPES.includes(String(cfg.camshaft))
+        ) {
+          selectCamshaft.value = String(cfg.camshaft);
+          savedWankelPorting = String(cfg.camshaft);
+        }
+        if (
+          selectValveType &&
+          cfg.valve_type &&
+          WANKEL_APEX_SEALS.includes(String(cfg.valve_type))
+        ) {
+          selectValveType.value = String(cfg.valve_type);
+          savedWankelApexSeals = String(cfg.valve_type);
+        }
+        if (selectValves && cfg.num_valvulas !== undefined) {
+          const pStr = parseInt(String(cfg.num_valvulas), 10) === 6 ? '6' : '4';
+          selectValves.value = pStr;
+          savedWankelPorts = pStr;
+        }
+      } else {
+        if (
+          selectCamshaft &&
+          cfg.camshaft &&
+          FOUR_STROKE_CAMSHAFTS.includes(String(cfg.camshaft))
+        ) {
           selectCamshaft.value = String(cfg.camshaft);
           saved4tCamshaft = String(cfg.camshaft);
         }
@@ -2181,8 +2281,9 @@ export function createIceController(
           saved4tValveType = String(cfg.valve_type);
         }
         if (selectValves && cfg.num_valvulas !== undefined) {
-          selectValves.value = String(cfg.num_valvulas);
-          saved4tNumValves = String(cfg.num_valvulas);
+          const vStr = parseInt(String(cfg.num_valvulas), 10) === 2 ? '2' : '4';
+          selectValves.value = vStr;
+          saved4tNumValves = vStr;
         }
       }
 

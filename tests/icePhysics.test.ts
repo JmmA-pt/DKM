@@ -10,6 +10,8 @@ import {
   evaluateWankelStrokeState,
   FORMAT_CYL_LIMITS,
   getEngineFiringOrder,
+  WANKEL_APEX_SEALS,
+  WANKEL_PORTING_TYPES,
 } from '../src/physics/icePhysics';
 import type { IceConfig } from '../src/types/powertrain';
 
@@ -432,5 +434,73 @@ describe('icePhysics', () => {
       ICE_I18N.pt
     );
     expect(s1.alerta).toBe(false);
+  });
+
+  it('models Wankel rotary porting, apex seals, and ports per rotor in dyno and limit checks', () => {
+    expect(WANKEL_PORTING_TYPES).toContain('Peripheral Port');
+    expect(WANKEL_APEX_SEALS).toContain('Cerâmica Carbono');
+
+    const sidePort = computeIceDyno(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        max_rpm: 9500,
+        camshaft: 'Side Port',
+        valve_type: 'Aço 2mm OEM',
+        num_valvulas: 4,
+      })
+    );
+    const peripheralPort = computeIceDyno(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        max_rpm: 9500,
+        camshaft: 'Peripheral Port',
+        valve_type: 'Cerâmica Carbono',
+        num_valvulas: 6,
+      })
+    );
+    expect(peripheralPort.peakPowerKw).toBeGreaterThan(sidePort.peakPowerKw * 1.3);
+
+    const oemSealBoost = evaluateIceLimits(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        admissao: 'Turbo',
+        turbo_bar: 1.5,
+        valve_type: 'Aço 2mm OEM',
+      }),
+      ICE_I18N.en
+    );
+    const nitridedSealBoost = evaluateIceLimits(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        admissao: 'Turbo',
+        turbo_bar: 1.5,
+        valve_type: 'Aço Nitretado 3mm',
+      }),
+      ICE_I18N.en
+    );
+    expect(nitridedSealBoost.limiteBoostBar).toBeGreaterThan(oemSealBoost.limiteBoostBar);
+    const steelSealLimit = evaluateIceLimits(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        damper: 'Polia Sólida',
+        valve_type: 'Aço 2mm OEM',
+      }),
+      ICE_I18N.en
+    );
+    const ceramicSealLimit = evaluateIceLimits(
+      makeBaseIceConfig({
+        formato: 'WANKEL',
+        cilindros: 2,
+        damper: 'Polia Sólida',
+        valve_type: 'Cerâmica Carbono',
+      }),
+      ICE_I18N.en
+    );
+    expect(steelSealLimit.limiteVm).toBeLessThan(ceramicSealLimit.limiteVm);
   });
 });
