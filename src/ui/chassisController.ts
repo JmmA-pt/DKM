@@ -86,7 +86,8 @@ const CHASSIS_I18N = {
     lblDiffMat: 'MATERIAL DO DIFERENCIAL',
     lblBrkType: 'TIPO DE TRAVÕES',
     lblBrkMat: 'MATERIAL DISCOS & PINÇAS',
-    lblBrkPistons: 'N.º DE PISTÕES',
+    lblBrkFrontPistons: 'PISTÕES DIANTEIROS',
+    lblBrkRearPistons: 'PISTÕES TRASEIROS',
     lblBrakeFront: 'DISCO DIANTEIRO',
     lblBrakeRear: 'DISCO TRASEIRO',
     lblSuspType: 'TIPO DE SUSPENSÃO',
@@ -146,7 +147,8 @@ const CHASSIS_I18N = {
     lblDiffMat: 'DIFFERENTIAL MATERIAL',
     lblBrkType: 'BRAKE SYSTEM TYPE',
     lblBrkMat: 'ROTOR & CALIPER MATERIAL',
-    lblBrkPistons: 'PISTON COUNT',
+    lblBrkFrontPistons: 'FRONT PISTONS',
+    lblBrkRearPistons: 'REAR PISTONS',
     lblBrakeFront: 'FRONT DISC SIZE',
     lblBrakeRear: 'REAR DISC SIZE',
     lblSuspType: 'SUSPENSION TYPE',
@@ -208,7 +210,8 @@ export function createChassisController(hooks: {
   const selectDiffMat = byId<HTMLSelectElement>('chassis-select-diff-mat');
   const selectBrkType = byId<HTMLSelectElement>('chassis-select-brk-type');
   const selectBrkMat = byId<HTMLSelectElement>('chassis-select-brk-mat');
-  const selectBrkPistons = byId<HTMLSelectElement>('chassis-select-brk-pistons');
+  const selectBrkFrontPistons = byId<HTMLSelectElement>('chassis-select-brk-front-pistons');
+  const selectBrkRearPistons = byId<HTMLSelectElement>('chassis-select-brk-rear-pistons');
   const rangeBrakeFront = byId<HTMLInputElement>('chassis-range-brake-front');
   const rangeBrakeRear = byId<HTMLInputElement>('chassis-range-brake-rear');
   const selectSuspType = byId<HTMLSelectElement>('chassis-select-susp-type');
@@ -318,13 +321,13 @@ export function createChassisController(hooks: {
     sel.value = currentValue;
   }
 
-  function populatePistonsSelect(currentCount: BrakePistonCount) {
-    if (!selectBrkPistons) return;
+  function populatePistonsSelect(selectEl: HTMLSelectElement | null, currentCount: BrakePistonCount) {
+    if (!selectEl) return;
     const isEn = currentLang === 'en';
-    selectBrkPistons.innerHTML = BRAKE_PISTON_OPTIONS.map(
+    selectEl.innerHTML = BRAKE_PISTON_OPTIONS.map(
       (opt) => `<option value="${opt.count}">${isEn ? opt.labelEn : opt.labelPt}</option>`
     ).join('');
-    selectBrkPistons.value = String(currentCount);
+    selectEl.value = String(currentCount);
   }
 
   function populateAllSelects(cfg: ChassisConfig) {
@@ -335,7 +338,8 @@ export function createChassisController(hooks: {
     populateSelect(selectDiffMat, DIFF_MATERIAL_SPECS, cfg.diff_material);
     populateSelect(selectBrkType, BRAKE_TYPE_SPECS, cfg.brake_type);
     populateSelect(selectBrkMat, BRAKE_MATERIAL_SPECS, cfg.brake_material);
-    populatePistonsSelect(cfg.brake_pistons);
+    populatePistonsSelect(selectBrkFrontPistons, cfg.brake_front_pistons);
+    populatePistonsSelect(selectBrkRearPistons, cfg.brake_rear_pistons);
     populateSelect(selectSuspType, SUSPENSION_TYPE_SPECS, cfg.suspension_type);
     populateSelect(selectSuspMat, SUSPENSION_MATERIAL_SPECS, cfg.suspension_material);
     if (rangeWheelbase) rangeWheelbase.value = String(cfg.wheelbase_mm);
@@ -424,7 +428,7 @@ export function createChassisController(hooks: {
     );
     setTxt(
       'chassis-m-val-brk',
-      `${m.brakeDistance100To0M.toFixed(1)} m · ${cfg.brake_pistons}P`
+      `${m.brakeDistance100To0M.toFixed(1)} m · ${cfg.brake_front_pistons}/${cfg.brake_rear_pistons}P`
     );
     setTxt(
       'chassis-m-sub-brk',
@@ -482,7 +486,8 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-diff-mat', t.lblDiffMat);
     setTxt('chassis-lbl-brk-type', t.lblBrkType);
     setTxt('chassis-lbl-brk-mat', t.lblBrkMat);
-    setTxt('chassis-lbl-brk-pistons', t.lblBrkPistons);
+    setTxt('chassis-lbl-brk-front-pistons', t.lblBrkFrontPistons);
+    setTxt('chassis-lbl-brk-rear-pistons', t.lblBrkRearPistons);
     setTxt('chassis-lbl-brake-front', t.lblBrakeFront);
     setTxt('chassis-lbl-brake-rear', t.lblBrakeRear);
     setTxt('chassis-lbl-susp-type', t.lblSuspType);
@@ -548,8 +553,11 @@ export function createChassisController(hooks: {
   selectBrkMat?.addEventListener('change', () =>
     applyConfigUpdate({ brake_material: selectBrkMat.value as BrakeMaterial })
   );
-  selectBrkPistons?.addEventListener('change', () =>
-    applyConfigUpdate({ brake_pistons: Number(selectBrkPistons.value) as BrakePistonCount })
+  selectBrkFrontPistons?.addEventListener('change', () =>
+    applyConfigUpdate({ brake_front_pistons: Number(selectBrkFrontPistons.value) as BrakePistonCount })
+  );
+  selectBrkRearPistons?.addEventListener('change', () =>
+    applyConfigUpdate({ brake_rear_pistons: Number(selectBrkRearPistons.value) as BrakePistonCount })
   );
   if (rangeBrakeFront) {
     const onBF = () => applyConfigUpdate({ brake_front_size_mm: Number(rangeBrakeFront.value) });

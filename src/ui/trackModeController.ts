@@ -331,7 +331,7 @@ export function createTrackModeController(hooks: {
       stepTrackSimulation(runState, geom, profile, activeVehicleInput, dt);
 
       if (runState.shiftCount > prevShiftCount) {
-        const isUp = runState.gear >= prevGearForAudio;
+        const isUp = runState.gear > prevGearForAudio;
         prevShiftCount = runState.shiftCount;
         prevGearForAudio = runState.gear;
         if (trackSoundOn) {
@@ -349,6 +349,9 @@ export function createTrackModeController(hooks: {
                   activeIceConfig.clutch_count
                 ).shiftStyle;
           engineAudio.playGearShift(isUp, style);
+          if (isUp && activeMode !== 'electric') {
+            engineAudio.triggerBoostShiftRelease(activeIceConfig, buildTrackIceSimSnapshot());
+          }
         }
       }
 
@@ -617,6 +620,7 @@ export function createTrackModeController(hooks: {
         valveType: activeIceConfig.valve_type,
         numValvulas: activeIceConfig.num_valvulas,
         turboConfig: activeIceConfig.turbo_config,
+        boostControl: activeIceConfig.boost_control,
         fuelSystem: activeIceConfig.fuel_system,
         intakeType: activeIceConfig.intake_type,
         intakeMaterial: activeIceConfig.intake_material,

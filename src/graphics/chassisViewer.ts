@@ -43,6 +43,9 @@ const C_ENGINE_VALVE: Color4 = [0.84, 0.20, 0.16, 1.0];
 const C_INTAKE_PLENUM: Color4 = [0.18, 0.21, 0.26, 1.0];
 const C_EXHAUST_PIPE: Color4 = [0.70, 0.48, 0.34, 1.0];
 const C_TURBO_HOUSING: Color4 = [0.76, 0.80, 0.86, 1.0];
+const C_CHROME_PIPE: Color4 = [0.82, 0.85, 0.90, 1.0];
+const C_PIPE_SILICONE: Color4 = [0.14, 0.56, 0.88, 1.0];
+const C_FILTER_CONE: Color4 = [0.84, 0.16, 0.18, 1.0];
 const C_EV_STATOR: Color4 = [0.18, 0.48, 0.56, 1.0];
 const C_HV_ORANGE: Color4 = [0.94, 0.44, 0.12, 1.0];
 const C_HUB_STEEL: Color4 = [0.74, 0.78, 0.84, 1.0];
@@ -186,8 +189,12 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
   private getEngineX(pos: ChassisConfig['engine_position']): { engX: number; boxX: number } {
     const { frontX, rearX } = this.getAxleCoords();
     if (pos === 'mid') {
-      const engX = rearX - 1.12;
+      const engX = -0.18;
       return { engX, boxX: engX + 0.56 };
+    }
+    if (pos === 'mid_rear') {
+      const engX = rearX - 0.94;
+      return { engX, boxX: engX + 0.54 };
     }
     if (pos === 'rear') {
       const engX = rearX + 0.42;
@@ -287,10 +294,10 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       },
       brakesCaliper: {
         id: 'chassis-brake-caliper',
-        namePt: `Pinças (${c.brake_pistons} Pistões)`,
-        nameEn: `Calipers (${c.brake_pistons}-Piston)`,
-        sizePt: `${c.brake_pistons} pistões · Alta pressão`,
-        sizeEn: `${c.brake_pistons}-piston · High clamp`,
+        namePt: `Pinças (F ${c.brake_front_pistons}P · T ${c.brake_rear_pistons}P)`,
+        nameEn: `Calipers (F ${c.brake_front_pistons}P · R ${c.brake_rear_pistons}P)`,
+        sizePt: `Diant. ${c.brake_front_pistons} pistões · Tras. ${c.brake_rear_pistons} pistões`,
+        sizeEn: `Front ${c.brake_front_pistons}-piston · Rear ${c.brake_rear_pistons}-piston`,
         matPt: brMat.labelPt,
         matEn: brMat.labelEn,
         explode: [0, 0.35, 0.95],
@@ -380,38 +387,289 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
   }
 
+  private pushEnginePlumbing(
+    pushOp: (type: any, model: Float32Array, color: Color4, spec: Spec2, meta?: PartInspectMeta) => void,
+    engX: number,
+    frontX: number,
+    rearX: number,
+    railY: number,
+    railHalfZ: number,
+    dualBank: boolean,
+    hasTurbo: boolean,
+    hasSc: boolean,
+    engineMeta: PartInspectMeta
+  ): void {
+    const pos = this.config.engine_position;
+    const addTube = (
+      p1: Vec3,
+      p2: Vec3,
+      r: number,
+      color: Color4,
+      spec: Spec2
+    ) => {
+      const dx = p2[0] - p1[0];
+      const dy = p2[1] - p1[1];
+      const dz = p2[2] - p1[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 0.01) return;
+      const mx = (p1[0] + p2[0]) * 0.5;
+      const my = (p1[1] + p2[1]) * 0.5;
+      const mz = (p1[2] + p2[2]) * 0.5;
+      const nx = dx / len;
+      const ny = dy / len;
+      const nz = dz / len;
+      const rx = Math.atan2(nz, Math.hypot(nx, ny));
+      const rz = -Math.atan2(nx, ny);
+      pushOp('cyl', this.matTRS(mx, my, mz, rx, 0, rz, r, len, r), color, spec, engineMeta);
+    };
+
+    // ================= 1. MANDREL INTAKE SYSTEM (THROTTLE BODY + COLD-AIR PIPE + CONE FILTER) =================
+    const plenumFrontX = engX - 0.24;
+    const plenumZ = dualBank ? 0.0 : 0.21;
+    const plenumY = dualBank ? railY + 0.31 : railY + 0.23;
+
+    // Throttle body housing + brass butterfly boss + blue silicone coupler
+    pushOp(
+      'cyl',
+      this.matTRS(plenumFrontX - 0.04, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.056, 0.11, 0.056),
+      C_TURBO_HOUSING,
+      S_CNC,
+      engineMeta
+    );
+    pushOp(
+      'cyl',
+      this.matTRS(plenumFrontX - 0.11, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.050, 0.06, 0.050),
+      C_PIPE_SILICONE,
+      S_PAINT,
+      engineMeta
+    );
+
+    // Route intake pipe forward or laterally into fresh air intake + conical air filter
+    const elbowP: Vec3 = [
+      plenumFrontX - 0.24,
+      railY + 0.20,
+      pos === 'front' ? 0.26 : Math.min(railHalfZ - 0.04, 0.34),
+    ];
+    const filterX =
+      pos === 'front'
+        ? frontX - 0.28
+        : pos === 'rear'
+          ? engX - 0.38
+          : engX - 0.44;
+    const filterZ = pos === 'front' ? 0.24 : Math.max(railHalfZ + 0.05, 0.36);
+    const filterPos: Vec3 = [filterX, railY + 0.15, filterZ];
+
+    addTube([plenumFrontX - 0.13, plenumY, plenumZ], elbowP, 0.036, C_CHROME_PIPE, S_CHROME);
+    addTube(elbowP, [filterPos[0] + 0.10, filterPos[1] + 0.02, filterPos[2]], 0.036, C_CHROME_PIPE, S_CHROME);
+    // Airbox heatshield tray & pleated conical air filter + chrome endcap
+    pushOp(
+      'bevelBox',
+      this.matTRS(filterPos[0] - 0.02, filterPos[1] - 0.03, filterPos[2] - 0.04, 0, 0, 0, 0.24, 0.14, 0.03),
+      C_FRAME_DARK,
+      S_MATTE,
+      engineMeta
+    );
+    pushOp(
+      'cyl',
+      this.matTRS(filterPos[0], filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.072, 0.16, 0.072),
+      C_FILTER_CONE,
+      S_MATTE,
+      engineMeta
+    );
+    pushOp(
+      'cyl',
+      this.matTRS(filterPos[0] - 0.08, filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.058, 0.03, 0.058),
+      C_CHROME_PIPE,
+      S_CHROME,
+      engineMeta
+    );
+
+    // ================= 2. INTERCOOLER & BOOST CHARGE PIPING (WHEN TURBO / TWINCHARGE) =================
+    if (hasTurbo || hasSc) {
+      const icX = pos === 'front' ? frontX - 0.38 : engX - 0.42;
+      const icZ = pos === 'front' ? 0 : -(railHalfZ + 0.08);
+      const icY = pos === 'front' ? railY - 0.04 : railY + 0.04;
+      const icRotY = pos === 'front' ? 0 : Math.PI * 0.5;
+      // Aluminum fin core + dark end tanks
+      pushOp(
+        'bevelBox',
+        this.matTRS(icX, icY, icZ, 0, icRotY, 0, 0.10, 0.22, 0.58),
+        C_TURBO_HOUSING,
+        S_CNC,
+        engineMeta
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(icX, icY, icZ, 0, icRotY, 0, 0.11, 0.24, 0.16),
+        C_FRAME_DARK,
+        S_MATTE,
+        engineMeta
+      );
+      if (hasTurbo) {
+        // Hot-side pipe (turbo compressor -> intercooler) & cold-side pipe (intercooler -> plenum)
+        const turboPt: Vec3 = [engX + 0.06, railY + 0.18, -0.26];
+        const icIn: Vec3 = pos === 'front' ? [icX + 0.05, icY, -0.25] : [icX + 0.22, icY, icZ];
+        const icOut: Vec3 = pos === 'front' ? [icX + 0.05, icY + 0.04, 0.25] : [icX - 0.22, icY + 0.06, icZ];
+        addTube(turboPt, icIn, 0.028, C_CHROME_PIPE, S_CHROME);
+        addTube(icOut, [plenumFrontX - 0.06, plenumY - 0.02, plenumZ], 0.028, C_CHROME_PIPE, S_CHROME);
+        pushOp(
+          'cyl',
+          this.matTRS(icOut[0], icOut[1], icOut[2], 0, 0, Math.PI * 0.5, 0.036, 0.06, 0.036),
+          C_PIPE_SILICONE,
+          S_PAINT,
+          engineMeta
+        );
+      }
+    }
+
+    // ================= 3. EXHAUST HEADERS, CATALYTIC CONVERTER, MIDPIPE & REAR MUFFLERS =================
+    const bankSides = dualBank ? [-1, 1] : [-1];
+    for (const sideSgn of bankSides) {
+      const zPort = sideSgn * 0.14;
+      const zColl = sideSgn * 0.28;
+      const yPort = railY + 0.19;
+
+      if (pos === 'rear') {
+        // Rear-mounted engine: compact loop headers -> rear muffler box -> tailpipes
+        const collPt: Vec3 = [engX + 0.20, railY + 0.02, zColl];
+        for (let hi = -1; hi <= 1; hi++) {
+          addTube([engX + hi * 0.11, yPort, zPort], collPt, 0.022, C_EXHAUST_PIPE, S_CHROME);
+        }
+        const muffX = rearX + 0.62;
+        const muffZ = sideSgn * 0.28;
+        addTube(collPt, [muffX - 0.12, railY - 0.07, muffZ], 0.032, C_EXHAUST_PIPE, S_CHROME);
+        pushOp(
+          'cyl',
+          this.matTRS(muffX, railY - 0.07, muffZ, 0, 0, Math.PI * 0.5, 0.078, 0.26, 0.078),
+          C_TURBO_HOUSING,
+          S_CHROME,
+          engineMeta
+        );
+        // Polished chrome dual exhaust tips
+        for (const tipDz of [-0.045, 0.045]) {
+          addTube(
+            [muffX + 0.11, railY - 0.07, muffZ + tipDz],
+            [muffX + 0.26, railY - 0.07, muffZ + tipDz],
+            0.026,
+            C_CHROME_PIPE,
+            S_CHROME
+          );
+        }
+      } else {
+        // Front / Mid / Mid-Rear: tubular header primaries -> collector -> cat -> midpipe -> rear muffler -> tips
+        const collX = engX + 0.26;
+        const collPt: Vec3 = [collX, railY + 0.02, zColl];
+        const portXs = [engX - 0.16, engX - 0.05, engX + 0.06, engX + 0.16];
+        for (const px of portXs) {
+          addTube([px, yPort, zPort], collPt, 0.021, C_EXHAUST_PIPE, S_CHROME);
+        }
+        pushOp(
+          'cyl',
+          this.matTRS(collX, railY + 0.02, zColl, 0, 0, Math.PI * 0.5, 0.044, 0.11, 0.044),
+          C_EXHAUST_PIPE,
+          S_CAST,
+          engineMeta
+        );
+
+        const underZ = sideSgn * 0.22;
+        const underY = railY - 0.15;
+        const downPt: Vec3 = [engX + 0.46, underY, underZ];
+        addTube(collPt, downPt, 0.032, C_EXHAUST_PIPE, S_CHROME);
+
+        // Catalytic converter / resonator canister
+        const catX = Math.min(rearX - 0.42, Math.max(engX + 0.68, (engX + rearX) * 0.52));
+        addTube(downPt, [catX - 0.14, underY, underZ], 0.030, C_EXHAUST_PIPE, S_CHROME);
+        pushOp(
+          'cyl',
+          this.matTRS(catX, underY, underZ, 0, 0, Math.PI * 0.5, 0.066, 0.28, 0.066),
+          C_EXHAUST_PIPE,
+          S_CNC,
+          engineMeta
+        );
+
+        // Midpipe routing cleanly around rear diff into rear muffler
+        const bendPt: Vec3 = [rearX - 0.26, underY + 0.03, sideSgn * 0.34];
+        const muffX = rearX + 0.34;
+        const muffZ = sideSgn * 0.30;
+        const muffY = railY - 0.07;
+        addTube([catX + 0.14, underY, underZ], bendPt, 0.030, C_CHROME_PIPE, S_CHROME);
+        addTube(bendPt, [muffX - 0.14, muffY, muffZ], 0.030, C_CHROME_PIPE, S_CHROME);
+
+        // Rear silencer canister & dual stainless exhaust tips
+        pushOp(
+          'cyl',
+          this.matTRS(muffX, muffY, muffZ, 0, 0, Math.PI * 0.5, 0.082, 0.30, 0.082),
+          C_TURBO_HOUSING,
+          S_CHROME,
+          engineMeta
+        );
+        for (const tipDz of dualBank ? [0] : [-0.048, 0.048]) {
+          addTube(
+            [muffX + 0.14, muffY, muffZ + tipDz],
+            [muffX + 0.32, muffY, muffZ + tipDz],
+            0.028,
+            C_CHROME_PIPE,
+            S_CHROME
+          );
+        }
+      }
+    }
+  }
+
   private pushEngineAssembly(
     pushOp: (type: any, model: Float32Array, color: Color4, spec: Spec2, meta?: PartInspectMeta) => void,
     engX: number,
     boxX: number,
+    frontX: number,
+    rearX: number,
     railY: number,
+    railHalfZ: number,
     dtSpecColor: Color4,
     M: Record<string, PartInspectMeta>
   ): void {
     const cadRealism = appState.isCadRealismEnabled();
+    const snap = this.engineSnapshot;
     if (!cadRealism) {
-      // Standard lightweight schematic engine block + valve cover + sump
+      // Standard schematic engine block + valve cover + intake plenum/runners + full exhaust & intake pipes
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.09, 0, 0, 0, 0, 0.56, 0.34, 0.36),
+        this.matTRS(engX, railY + 0.09, 0, 0, 0, 0, 0.56, 0.34, 0.32),
         C_ENGINE_BLOCK,
         S_CAST,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.29, 0, 0, 0, 0, 0.52, 0.09, 0.30),
+        this.matTRS(engX, railY + 0.29, 0, 0, 0, 0, 0.52, 0.09, 0.26),
         C_ENGINE_VALVE,
         S_PAINT,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, 0.48, 0.10, 0.32),
+        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, 0.48, 0.10, 0.28),
         C_FRAME_DARK,
         S_MATTE,
         M.engineUnit
       );
+      // Visible intake plenum log + 4 aluminum intake runners
+      pushOp(
+        'cyl',
+        this.matTRS(engX, railY + 0.23, 0.21, 0, 0, Math.PI * 0.5, 0.055, 0.48, 0.055),
+        C_INTAKE_PLENUM,
+        S_MATTE,
+        M.engineUnit
+      );
+      for (let i = 0; i < 4; i++) {
+        const rx = engX - 0.18 + i * 0.12;
+        pushOp(
+          'cyl',
+          this.matTRS(rx, railY + 0.23, 0.13, Math.PI * 0.38, 0, 0, 0.025, 0.14, 0.025),
+          C_CHROME_PIPE,
+          S_CNC,
+          M.engineUnit
+        );
+      }
       pushOp(
         'cyl',
         this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.19, 0.44, 0.19),
@@ -419,11 +677,32 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         S_CNC,
         M.drivetrain
       );
+      const icSnap = snap?.mode !== 'electric' ? (snap?.config as IceConfig | undefined) : undefined;
+      const adm = icSnap?.admissao || '';
+      const turboOn = adm.includes('Turbo') || adm === 'Twincharge';
+      const scOn = adm.includes('Supercharger') || adm === 'Twincharge';
+      const dualOut =
+        icSnap?.formato === 'V' ||
+        icSnap?.formato === 'VR' ||
+        icSnap?.formato === 'W' ||
+        icSnap?.formato === 'B' ||
+        adm.includes('Biturbo');
+      this.pushEnginePlumbing(
+        pushOp,
+        engX,
+        frontX,
+        rearX,
+        railY,
+        railHalfZ,
+        Boolean(dualOut),
+        turboOn,
+        scOn,
+        M.engineUnit
+      );
       return;
     }
 
     // ================= REALISM CAD: FULL ENGINE GEOMETRY IN ITS CONFIGURED FORMAT =================
-    const snap = this.engineSnapshot;
     if (snap?.mode === 'electric') {
       const ec = snap.config as EvConfig;
       // Skateboard battery pack between rails
@@ -459,7 +738,10 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         M.engineUnit
       );
       if (ec.topology === 'Dual' || ec.topology === 'Tri' || ec.topology === 'Quad') {
-        const oppX = this.config.engine_position === 'rear' ? -1.35 : 1.35;
+        const oppX =
+          this.config.engine_position === 'rear' || this.config.engine_position === 'mid_rear'
+            ? frontX + 0.20
+            : rearX - 0.20;
         pushOp(
           'cyl',
           this.matTRS(oppX, railY + 0.02, 0, Math.PI * 0.5, 0, 0, 0.19, 0.36, 0.19),
@@ -741,6 +1023,26 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       S_CNC,
       M.drivetrain
     );
+
+    const dualBank =
+      fmt === 'V' ||
+      fmt === 'VR' ||
+      fmt === 'W' ||
+      fmt === 'B' ||
+      admissao.includes('Biturbo') ||
+      admissao.includes('Quad');
+    this.pushEnginePlumbing(
+      pushOp,
+      engX,
+      frontX,
+      rearX,
+      railY,
+      railHalfZ,
+      dualBank,
+      hasTurbo,
+      hasSc,
+      M.engineUnit
+    );
   }
 
   public rebuildScene(): void {
@@ -851,7 +1153,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
 
     // ================= 1B. ENGINE & GEARBOX AT CHOSEN POSITION (Full Format in CAD Realism) =================
-    this.pushEngineAssembly(pushOp, engX, boxX, railY, dtSpec.color, M);
+    this.pushEngineAssembly(pushOp, engX, boxX, frontX, rearX, railY, railHalfZ, dtSpec.color, M);
 
     // ================= 1C. CENTER OF GRAVITY / WEIGHT BALANCE INDICATOR =================
     const cgFrac = (50 - c.weight_balance_front_pct) / 20;
@@ -1108,7 +1410,13 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       const isFrontCorner = Math.abs(ax - frontX) < 0.01;
       const cornerDiscMm = isFrontCorner ? c.brake_front_size_mm || 320 : c.brake_rear_size_mm || 300;
       const rotorR = 0.255 * (cornerDiscMm / 320);
-      const pistons = Math.max(1, Math.min(10, Number(c.brake_pistons) || 4));
+      const pistons = Math.max(
+        1,
+        Math.min(
+          10,
+          Number(isFrontCorner ? c.brake_front_pistons : c.brake_rear_pistons) || 4
+        )
+      );
       const caliperLen = 0.14 + pistons * 0.022;
       const caliperW = 0.085 + Math.min(6, pistons) * 0.014;
       const calZ = side * (trackHalfZ + 0.02);
@@ -1177,20 +1485,25 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // ================= SPINNING DRIVETRAIN PROPSHAFTS (EXACT AXIAL SPIN WITH NO WOBBLE) =================
     if (hasRearDiff && c.engine_position !== 'rear') {
-      const startX = c.drivetrain_type === 'RWD' ? boxX + 0.16 : -0.05;
+      const startX =
+        c.drivetrain_type === 'RWD'
+          ? boxX + (c.engine_position === 'mid_rear' ? 0.10 : 0.16)
+          : -0.05;
       const startY = c.drivetrain_type === 'RWD' ? railY + 0.0 : railY - 0.16;
-      const endX = rearX - 0.24;
+      const endX = rearX - (c.engine_position === 'mid_rear' ? 0.12 : 0.24);
       const endY = wheelY;
-      this.drawSpinningShaftBetween(
-        [startX, startY, 0],
-        [endX, endY, 0],
-        0.046,
-        ang * 3.1,
-        dtMat.color,
-        dtMat.spec,
-        M.drivetrain,
-        true
-      );
+      if (endX - startX > 0.10) {
+        this.drawSpinningShaftBetween(
+          [startX, startY, 0],
+          [endX, endY, 0],
+          0.046,
+          ang * 3.1,
+          dtMat.color,
+          dtMat.spec,
+          M.drivetrain,
+          true
+        );
+      }
     }
 
     if (c.drivetrain_type === 'AWD' || c.drivetrain_type === '4WD') {

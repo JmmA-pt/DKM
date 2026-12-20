@@ -1186,7 +1186,7 @@ export function inferIntentFromPrompt(
 const BASE_ICE_FALLBACK: IceConfig = {
   bore: 86,
   stroke: 86,
-  compression_ratio: 10.5,
+  compression_ratio: 10,
   max_rpm: 6500,
   combustivel: 'Gasolina 95',
   ciclo: '4T',
@@ -1826,13 +1826,13 @@ export function evaluateFineTunerAi(params: {
     const highPower = m.powerToWeightKwPerT >= 220 || intent.archId === 'track' || intent.archId === 'supercar' || intent.archId === 'hypercar';
     const isOffroad = intent.archId === 'offroad';
 
-    if ((highPower || isHeavy) && (cc.brake_front_size_mm < 350 || cc.brake_pistons < 6)) {
+    if ((highPower || isHeavy) && (cc.brake_front_size_mm < 350 || cc.brake_front_pistons < 6 || cc.brake_rear_pistons < 4)) {
       if (params.chassisFocus) score -= 14;
       tips.unshift({
         severity: 'warn',
         text: en
-          ? `Brakes (${cc.brake_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M}m) are undersized for ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`
-          : `Travões (${cc.brake_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M} m) curtos para ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`,
+          ? `Brakes (${cc.brake_front_pistons}/${cc.brake_rear_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M}m) are undersized for ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`
+          : `Travões (${cc.brake_front_pistons}/${cc.brake_rear_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M} m) curtos para ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`,
       });
       chassisDiffs.push(
         en
@@ -1903,8 +1903,8 @@ export function evaluateFineTunerAi(params: {
             .join(' · ')
         : params.chassisFocus && params.chassisConfig
           ? en
-            ? `Chassis calibrated: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
-            : `Chassis calibrado: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
+            ? `Chassis calibrated: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_front_pistons}/${params.chassisConfig.brake_rear_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
+            : `Chassis calibrado: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_front_pistons}/${params.chassisConfig.brake_rear_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
           : en
             ? `No major changes needed (${baseTargetSummary})`
             : `Sem ajustes necessários (${baseTargetSummary})`;

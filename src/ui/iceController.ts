@@ -43,6 +43,7 @@ import { appState } from '../state/appState';
 import type {
   ActiveModeController,
   AppLang,
+  BoostControlType,
   EngineSnapshot,
   IceConfig,
   IceEngineSim,
@@ -123,6 +124,7 @@ export function createIceController(
   const selectIntakeType = byId<HTMLSelectElement>('select-intake-type');
   const selectIntakeMaterial = byId<HTMLSelectElement>('select-intake-material');
   const selectRadiatorType = byId<HTMLSelectElement>('select-radiator-type');
+  const selectBoostControl = byId<HTMLSelectElement>('select-boost-control');
 
   const iceSubsystemsNav = byId<HTMLElement>('ice-subsystems-nav');
   const btnTopEngine = byId<HTMLButtonElement>('btn-top-engine');
@@ -310,7 +312,7 @@ export function createIceController(
   function readEnginePayload(): IceConfig {
     const rawBore = parseFloat(inputBore?.value ?? '86');
     const rawStroke = parseFloat(inputStroke?.value ?? '86');
-    const rawCr = parseFloat(inputCr?.value ?? '10.5');
+    const rawCr = parseFloat(inputCr?.value ?? '10');
     const rawRpm = parseInt(inputRpm?.value ?? '6500', 10);
     const rawTurbo = inputTurboBoost ? parseFloat(inputTurboBoost.value) : 0;
     const rawSc = inputScBoost ? parseFloat(inputScBoost.value) : 0;
@@ -324,7 +326,7 @@ export function createIceController(
     return {
       bore: Number.isFinite(rawBore) && rawBore > 0 ? Math.max(10.0, Math.min(1000.0, rawBore)) : 86.0,
       stroke: Number.isFinite(rawStroke) && rawStroke > 0 ? Math.max(10.0, Math.min(1000.0, rawStroke)) : 86.0,
-      compression_ratio: Number.isFinite(rawCr) && rawCr > 0 ? Math.max(2.0, Math.min(200.0, rawCr)) : 10.5,
+      compression_ratio: Number.isFinite(rawCr) && rawCr > 0 ? Math.max(2.0, Math.min(200.0, rawCr)) : 10.0,
       max_rpm: Number.isFinite(rawRpm) && rawRpm > 0 ? Math.max(1000, Math.min(100000, rawRpm)) : 6500,
       combustivel: selectCombustivel?.value || 'Gasolina 95',
       ciclo: '4T',
@@ -336,6 +338,9 @@ export function createIceController(
           : hasBoostLayout && selectTurboConfig?.value === 'Sequencial'
             ? 'Sequencial'
             : 'Paralelo',
+      boost_control:
+        (selectBoostControl?.value as BoostControlType) ||
+        (adm === 'Supercompressor' ? 'bypass_sc' : 'blow_off'),
       fuel_system:
         selectCombustivel &&
         (selectCombustivel.value === 'Diesel' || selectCombustivel.value === 'Biodiesel')
@@ -460,6 +465,9 @@ export function createIceController(
       }
       engineAudio.unlock();
       engineAudio.playGearShift(nextGear > prevGear, behavior.shiftStyle);
+      if (nextGear > prevGear && engineSim.on && engineSim.throttlePct >= 25) {
+        engineAudio.triggerBoostShiftRelease(p, engineSim);
+      }
     }
     engineSim.currentGear = nextGear;
     engineSim.shiftFlashUntil = nowMs + 180;
@@ -946,6 +954,18 @@ export function createIceController(
       selectRadiatorType.disabled = !hasTurbo;
       selectRadiatorType.title = !hasTurbo ? t.radiatorLockedTitle || '' : '';
     }
+    if (selectBoostControl) {
+      const isBoosted = hasTurbo || hasSc;
+      selectBoostControl.disabled = !isBoosted;
+      selectBoostControl.title = isBoosted ? '' : t.boostControlLockedTitle || '';
+      if (resetToDefaults) {
+        if (adm === 'Supercompressor') {
+          selectBoostControl.value = 'bypass_sc';
+        } else if (hasTurbo && !hasSc && selectBoostControl.value === 'bypass_sc') {
+          selectBoostControl.value = 'blow_off';
+        }
+      }
+    }
     if (inputTurboBoost) {
       inputTurboBoost.disabled = !hasTurbo;
       if (!hasTurbo) {
@@ -1209,6 +1229,10 @@ export function createIceController(
     const hasRadiator = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(p.admissao);
     const radShort =
       (t.radiatorShort as Record<string, string>)[p.radiator_type] || p.radiator_type;
+    const isBoostedAdm = p.admissao !== 'Atmosférico';
+    const boostCtrlKey = p.boost_control || 'blow_off';
+    const boostCtrlShort =
+      (t.boostControlShort as Record<string, string>)[boostCtrlKey] || 'BOV';
     if (sumAdmVal) sumAdmVal.textContent = fullAdmLabel;
     if (sumAdmSub) {
       let pTxt = '0.0 bar';
@@ -1218,7 +1242,7 @@ export function createIceController(
       } else if (p.admissao !== 'Atmosférico') {
         pTxt = `+${p.turbo_bar.toFixed(1)} bar`;
       }
-      sumAdmSub.textContent = `${pTxt} · ${fuelSysShort} · ${intTypeShort} (${intMatShort})${hasRadiator ? ` · ${radShort}` : ''}`;
+      sumAdmSub.textContent = `${pTxt} · ${fuelSysShort} · ${intTypeShort} (${intMatShort})${hasRadiator ? ` · ${radShort}` : ''}${isBoostedAdm ? ` · ${boostCtrlShort}` : ''}`;
     }
     if (sumBuildVal) sumBuildVal.textContent = hybridEnabled ? `${matLabel} · ${batArchShort}` : matLabel;
     if (sumBuildSub) {
@@ -1235,6 +1259,7 @@ export function createIceController(
         formato: p.formato,
         admissao: p.admissao,
         turboConfig: p.turbo_config,
+        boostControl: p.boost_control,
         fuelSystem: p.fuel_system,
         intakeType: p.intake_type,
         intakeMaterial: p.intake_material,
@@ -1563,6 +1588,7 @@ export function createIceController(
     setTxt('lbl-intake-type', t.lblIntakeType);
     setTxt('lbl-intake-material', t.lblIntakeMaterial);
     setTxt('lbl-radiator-type', t.lblRadiatorType);
+    setTxt('lbl-boost-control', t.lblBoostControl);
     setTxt('lbl-combustivel', t.lblCombustivel);
     setTxt('lbl-turbo-boost', t.lblTurboBoost);
     setTxt('lbl-sc-boost', t.lblScBoost);
@@ -1613,6 +1639,7 @@ export function createIceController(
     mapOpts(selectIntakeType, t.intakeTypeOpts as Record<string, string>);
     mapOpts(selectIntakeMaterial, t.intakeMatOpts as Record<string, string>);
     mapOpts(selectRadiatorType, t.radiatorOpts as Record<string, string>);
+    mapOpts(selectBoostControl, t.boostControlOpts as Record<string, string>);
     mapOpts(selectCombustivel, t.fuelOpts as Record<string, string>);
     mapOpts(selectGearboxType, t.gbTypeOpts as Record<string, string>);
     mapOpts(selectGearboxSpeeds, t.gbSpeedOpts as Record<string, string>);
@@ -1843,6 +1870,7 @@ export function createIceController(
     atualizarDados();
   });
   selectTurboConfig?.addEventListener('change', atualizarDados);
+  selectBoostControl?.addEventListener('change', atualizarDados);
   selectCamshaft?.addEventListener('change', () => {
     if (selectCamshaft.value === 'Freevalve' && selectValveType) {
       selectValveType.value = 'Freevalve';
@@ -2095,7 +2123,7 @@ export function createIceController(
 
   bindNumericBounds(inputBore, 20.0, 1000.0, 86.0, 1, false);
   bindNumericBounds(inputStroke, 20.0, 1000.0, 86.0, 1, false);
-  bindNumericBounds(inputCr, 4.0, 200.0, 10.5, 1, false);
+  bindNumericBounds(inputCr, 4.0, 200.0, 10.0, 1, false);
   bindNumericBounds(inputTurboBoost, 0.1, 100.0, 1.5, 1, true);
   bindNumericBounds(inputScBoost, 0.1, 100.0, 0.8, 1, true);
   bindNumericBounds(inputRpm, 1000, 100000, 6500, 0, false);
@@ -2324,6 +2352,14 @@ export function createIceController(
       }
       if (selectRadiatorType && cfg.radiator_type) {
         selectRadiatorType.value = String(cfg.radiator_type);
+      }
+      if (selectBoostControl && cfg.boost_control) {
+        const bcVal = String(cfg.boost_control);
+        const hasBc = Array.from(selectBoostControl.options).some((o) => o.value === bcVal);
+        if (hasBc) selectBoostControl.value = bcVal;
+      } else if (selectBoostControl) {
+        selectBoostControl.value =
+          cfg.admissao === 'Supercompressor' ? 'bypass_sc' : 'blow_off';
       }
       if (inputTurboBoost && !inputTurboBoost.disabled && cfg.turbo_bar !== undefined) {
         inputTurboBoost.value = Number(cfg.turbo_bar).toFixed(1);

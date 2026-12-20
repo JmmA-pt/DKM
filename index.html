@@ -1569,8 +1569,19 @@
                         </select>
                     </div>
                     <div class="campo-grupo">
+                        <label for="select-boost-control" id="lbl-boost-control">VÁLVULA / CONTROLO BOOST</label>
+                        <select id="select-boost-control" class="input-cyber" disabled>
+                            <option value="blow_off" selected>Blow-Off Valve (BOV)</option>
+                            <option value="no_bov">Surge</option>
+                            <option value="e_turbo">E-Turbo (Spool Elétrico)</option>
+                            <option value="bypass_sc">Bypass Valve (Superchargers)</option>
+                            <option value="diverter">Diverter Valve (Recirculação)</option>
+                            <option value="wastegate">Wastegate (Externa)</option>
+                        </select>
+                    </div>
+                    <div class="campo-grupo">
                         <label for="input-cr" id="lbl-cr">COMPRESSÃO (:1)</label>
-                        <input type="number" id="input-cr" class="input-cyber" value="10.5" step="0.1" min="4" max="200">
+                        <input type="number" id="input-cr" class="input-cyber" value="10" step="0.1" min="4" max="200">
                     </div>
                     <div class="campo-grupo">
                         <label for="input-rpm" id="lbl-rpm">ROTAÇÃO MÁX. (RPM)</label>
@@ -1585,7 +1596,7 @@
                     <div class="summary-pill summary-arch">
                         <span id="lbl-sum-arch">ARQUITETURA</span>
                         <strong id="sum-arch-val">I4 · DOHC · 4V</strong>
-                        <small id="sum-arch-sub">4T · Compressão 10.5:1</small>
+                        <small id="sum-arch-sub">4T · Compressão 10.0:1</small>
                     </div>
                     <div class="summary-pill">
                         <span id="lbl-sum-disp">CILINDRADA</span>
@@ -2620,7 +2631,7 @@
                                 <label for="chassis-range-wheelbase" id="chassis-lbl-wheelbase">DISTÂNCIA ENTRE EIXOS</label>
                                 <strong class="chassis-slider-val" id="chassis-val-wheelbase">2700 mm</strong>
                             </div>
-                            <input type="range" id="chassis-range-wheelbase" class="chassis-range" min="2000" max="5000" step="10" value="2700">
+                            <input type="range" id="chassis-range-wheelbase" class="chassis-range" min="2000" max="6000" step="10" value="2700">
                         </div>
                         <div class="campo-grupo">
                             <div class="chassis-slider-head">
@@ -2681,7 +2692,7 @@
 
                 <!-- Página 4: Travões -->
                 <div class="config-page" id="chassis-cfg-page-3" data-chassis-pane="3">
-                    <div class="config-page-grid grid-cols-6">
+                    <div class="config-page-grid grid-cols-7">
                         <div class="campo-grupo">
                             <label for="chassis-select-brk-type" id="chassis-lbl-brk-type">TIPO DE TRAVÕES</label>
                             <select id="chassis-select-brk-type" class="input-cyber"></select>
@@ -2691,8 +2702,12 @@
                             <select id="chassis-select-brk-mat" class="input-cyber"></select>
                         </div>
                         <div class="campo-grupo">
-                            <label for="chassis-select-brk-pistons" id="chassis-lbl-brk-pistons">N.º DE PISTÕES</label>
-                            <select id="chassis-select-brk-pistons" class="input-cyber"></select>
+                            <label for="chassis-select-brk-front-pistons" id="chassis-lbl-brk-front-pistons">PISTÕES DIANTEIROS</label>
+                            <select id="chassis-select-brk-front-pistons" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-brk-rear-pistons" id="chassis-lbl-brk-rear-pistons">PISTÕES TRASEIROS</label>
+                            <select id="chassis-select-brk-rear-pistons" class="input-cyber"></select>
                         </div>
                         <div class="campo-grupo">
                             <div class="chassis-slider-head">

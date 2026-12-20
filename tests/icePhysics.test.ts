@@ -503,4 +503,36 @@ describe('icePhysics', () => {
     );
     expect(steelSealLimit.limiteVm).toBeLessThan(ceramicSealLimit.limiteVm);
   });
+
+  it('applies boost_control dynamics for E-Turbo, Bypass SC, Diverter, and Wastegate', () => {
+    const bov = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 1.6, boost_control: 'blow_off' })
+    );
+    const eTurbo = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 1.6, boost_control: 'e_turbo' })
+    );
+    const wastegate = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 1.6, boost_control: 'wastegate' })
+    );
+    const diverter = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 1.6, boost_control: 'diverter' })
+    );
+    const noBov = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Turbo', turbo_bar: 1.6, boost_control: 'no_bov' })
+    );
+    const lowRpmBov = bov.points.find((pt) => pt.rpm >= 1900 && pt.rpm <= 2600)!;
+    const lowRpmETurbo = eTurbo.points.find((pt) => pt.rpm >= 1900 && pt.rpm <= 2600)!;
+    expect(lowRpmETurbo.torqueNm).toBeGreaterThan(lowRpmBov.torqueNm);
+    expect(wastegate.peakPowerKw).toBeGreaterThan(bov.peakPowerKw);
+    expect(diverter.peakTorqueNm).toBeGreaterThan(bov.peakTorqueNm);
+    expect(noBov.peakTorqueNm).toBeLessThanOrEqual(bov.peakTorqueNm);
+
+    const scBase = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Supercompressor', sc_bar: 1.0, boost_control: 'blow_off' })
+    );
+    const scBypass = computeIceDyno(
+      makeBaseIceConfig({ admissao: 'Supercompressor', sc_bar: 1.0, boost_control: 'bypass_sc' })
+    );
+    expect(scBypass.peakPowerKw).toBeGreaterThan(scBase.peakPowerKw);
+  });
 });

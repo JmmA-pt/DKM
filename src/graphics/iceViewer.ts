@@ -28,6 +28,7 @@ export interface IceViewerConfig {
   valveType: string;
   numValvulas: number;
   turboConfig: string;
+  boostControl?: string;
   fuelSystem?: string;
   intakeType: string;
   intakeMaterial: string;
@@ -95,6 +96,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     valveType: 'Molas',
     numValvulas: 4,
     turboConfig: 'Paralelo',
+    boostControl: 'blow_off',
     fuelSystem: 'Injeção',
     intakeType: 'Plenum OEM',
     intakeMaterial: 'Plástico ABS',
@@ -451,27 +453,78 @@ addTurboUnit(cx: number, cy: number, cz: number, scale: number, flipZ = 1, stage
     const C_BLADE = [0.90, 0.93, 0.96, 1.0];
     const C_WASTE = stage === 'primary' ? [0.80, 0.62, 0.26, 1.0] : [0.58, 0.62, 0.68, 1.0];
 
+    const boostCtrl = this.config.boostControl || 'blow_off';
+    const isETurbo = boostCtrl === 'e_turbo';
+    const isSurge = boostCtrl === 'no_bov';
+    const isDiverter = boostCtrl === 'diverter';
+    const isWastegate = boostCtrl === 'wastegate';
+    const isBypassSc = boostCtrl === 'bypass_sc';
+
     // Center bearing housing (CHRA) + linha AN malha de aço + V-bands
+    // E-Turbo upgrades the center cartridge into a cyan/copper MGU-H electric spool motor sleeve + HV cable
     this.setInspectMeta(this.getInspectMetas().turbo);
-    this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, cy, cz, 0, 0, Math.PI * 0.5, 0.14 * s, 0.32 * s, 0.14 * s), C_CART, [0.55, 40]);
-    this.addPart(this.staticOpaque, 'hex', this.matTRS(cx, cy + 0.16 * s, cz, 0, 0, 0, 0.044 * s, 0.10 * s, 0.044 * s), [0.20, 0.46, 0.78, 1.0], [0.74, 58]);
-    this.addPipe(this.staticOpaque, [[cx, cy + 0.21 * s, cz], [cx, cy + 0.30 * s, cz + 0.18 * s * flipZ], [cx, cy + 0.12 * s, cz + 0.34 * s * flipZ]], 0.015 * s, C_COMP, [0.80, 64]);
+    this.addPart(
+        this.staticOpaque,
+        'cyl',
+        this.matTRS(cx, cy, cz, 0, 0, Math.PI * 0.5, isETurbo ? 0.19 * s : 0.14 * s, isETurbo ? 0.36 * s : 0.32 * s, isETurbo ? 0.19 * s : 0.14 * s),
+        isETurbo ? [0.16, 0.58, 0.68, 1.0] : C_CART,
+        [0.58, 44]
+    );
+    if (isETurbo) {
+        // Copper stator bands + orange HV MGU-H inverter terminal on top of CHRA
+        for (const ox of [-0.07 * s, 0.07 * s]) {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + ox, cy, cz, 0, 0, Math.PI * 0.5, 0.20 * s, 0.032 * s, 0.20 * s), [0.82, 0.48, 0.20, 1.0], [0.76, 62]);
+        }
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, cy + 0.23 * s, cz, 0, 0, 0, 0.14 * s, 0.09 * s, 0.14 * s), [0.94, 0.44, 0.12, 1.0], [0.68, 54]);
+        this.addPipe(this.staticOpaque, [[cx, cy + 0.27 * s, cz], [cx, cy + 0.34 * s, cz + 0.24 * s * flipZ]], 0.018 * s, [0.94, 0.44, 0.12, 1.0], [0.62, 48]);
+    } else {
+        this.addPart(this.staticOpaque, 'hex', this.matTRS(cx, cy + 0.16 * s, cz, 0, 0, 0, 0.044 * s, 0.10 * s, 0.044 * s), [0.20, 0.46, 0.78, 1.0], [0.74, 58]);
+        this.addPipe(this.staticOpaque, [[cx, cy + 0.21 * s, cz], [cx, cy + 0.30 * s, cz + 0.18 * s * flipZ], [cx, cy + 0.12 * s, cz + 0.34 * s * flipZ]], 0.015 * s, C_COMP, [0.80, 64]);
+    }
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, cy - 0.16 * s, cz, 0, 0, 0, 0.042 * s, 0.12 * s, 0.042 * s), C_CART, [0.5, 36]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - 0.09 * s, cy, cz, 0, 0, Math.PI * 0.5, 0.21 * s, 0.03 * s, 0.21 * s), stage === 'primary' ? C_WASTE : C_COMP, [0.78, 64]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + 0.09 * s, cy, cz, 0, 0, Math.PI * 0.5, 0.19 * s, 0.03 * s, 0.19 * s), C_WASTE, [0.68, 54]);
-    // Compressor snail + intake bellmouth + blow-off valve (BOV)
+    // Compressor snail + intake bellmouth (+ ported anti-surge shroud slots in Surge mode)
     this.addPart(this.staticOpaque, 'torus', this.matTRS(cx - 0.17 * s, cy, cz, 0, Math.PI * 0.5, 0, 0.25 * s, 0.25 * s, 0.25 * s), C_COMP, [0.78, 68]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - 0.25 * s, cy, cz, 0, 0, Math.PI * 0.5, 0.19 * s, 0.15 * s, 0.19 * s), C_COMP, [0.72, 60]);
     this.addPart(this.staticOpaque, 'cone', this.matTRS(cx - 0.34 * s, cy, cz, 0, 0, Math.PI * 0.5, 0.22 * s, 0.09 * s, 0.22 * s), C_COMP, [0.78, 66]);
-    this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - 0.17 * s, cy + 0.26 * s, cz - 0.14 * s * flipZ, 0, 0, 0, 0.065 * s, 0.14 * s, 0.065 * s), [0.72, 0.24, 0.24, 1.0], [0.68, 54]);
+    if (isSurge) {
+        // Ported anti-surge shroud collar ring + CNC block-off plate on charge neck (no BOV valve!)
+        this.addPart(this.staticOpaque, 'torus', this.matTRS(cx - 0.31 * s, cy, cz, 0, Math.PI * 0.5, 0, 0.21 * s, 0.21 * s, 0.04 * s), [0.16, 0.19, 0.24, 1.0], [0.68, 52]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx - 0.17 * s, cy + 0.22 * s, cz - 0.14 * s * flipZ, 0, 0, 0, 0.09 * s, 0.028 * s, 0.09 * s), C_CART, [0.72, 56]);
+    } else if (isDiverter) {
+        // Billet black & cyan Diverter Valve + heavy curved recirculation tube back to compressor inlet bellmouth
+        const dvPos: Vec3 = [cx - 0.17 * s, cy + 0.26 * s, cz - 0.14 * s * flipZ];
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(dvPos[0], dvPos[1], dvPos[2], 0, 0, 0, 0.072 * s, 0.13 * s, 0.072 * s), [0.16, 0.18, 0.23, 1.0], [0.74, 58]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(dvPos[0], dvPos[1] + 0.045 * s, dvPos[2], 0, 0, 0, 0.078 * s, 0.03 * s, 0.078 * s), [0.16, 0.78, 0.86, 1.0], [0.78, 62]);
+        this.addPipe(this.staticOpaque, [dvPos, [cx - 0.26 * s, cy + 0.26 * s, cz - 0.12 * s * flipZ], [cx - 0.30 * s, cy + 0.14 * s, cz - 0.04 * s * flipZ]], 0.032 * s, [0.18, 0.52, 0.86, 1.0], [0.58, 46]);
+    } else if (!isBypassSc && !isWastegate) {
+        // Atmospheric Blow-Off Valve (red anodized horn + brass adjustment screw)
+        const bovPos: Vec3 = [cx - 0.17 * s, cy + 0.26 * s, cz - 0.14 * s * flipZ];
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(bovPos[0], bovPos[1], bovPos[2], 0, 0, 0, 0.068 * s, 0.14 * s, 0.068 * s), [0.80, 0.18, 0.18, 1.0], [0.72, 56]);
+        this.addPart(this.staticOpaque, 'cone', this.matTRS(bovPos[0], bovPos[1] + 0.08 * s, bovPos[2], 0, 0, Math.PI, 0.086 * s, 0.055 * s, 0.086 * s), C_COMP, [0.82, 68]);
+        this.addPart(this.staticOpaque, 'hex', this.matTRS(bovPos[0], bovPos[1] + 0.115 * s, bovPos[2], 0, 0, 0, 0.025 * s, 0.035 * s, 0.025 * s), [0.88, 0.68, 0.22, 1.0], [0.76, 60]);
+    }
     // Turbine snail + heat-tinted downpipe + lambda O2 sensor
     this.addPart(this.staticOpaque, 'torus', this.matTRS(cx + 0.17 * s, cy, cz, 0, Math.PI * 0.5, 0, 0.22 * s, 0.22 * s, 0.22 * s), C_TURB, [0.40, 28]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + 0.26 * s, cy, cz, 0, 0, Math.PI * 0.5, 0.15 * s, 0.16 * s, 0.15 * s), C_TURB, [0.35, 24]);
     this.addPipe(this.staticOpaque, [[cx + 0.33 * s, cy, cz], [cx + 0.62 * s, cy - 0.08 * s, cz], [cx + 0.78 * s, cy - 0.36 * s, cz]], 0.115 * s, C_TURB, [0.44, 34]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + 0.55 * s, cy + 0.05 * s, cz, -0.35, 0, -0.35, 0.028 * s, 0.14 * s, 0.028 * s), C_WASTE, [0.7, 56]);
-    // Wastegate actuator canister + rod
-    this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - 0.04 * s, cy + 0.26 * s, cz + 0.16 * s * flipZ, 0, 0, Math.PI * 0.5, 0.08 * s, 0.16 * s, 0.08 * s), C_WASTE, [0.6, 48]);
-    this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + 0.10 * s, cy + 0.21 * s, cz + 0.10 * s * flipZ, 0.3, 0, Math.PI * 0.5, 0.018 * s, 0.24 * s, 0.018 * s), C_COMP, [0.7, 56]);
+    if (isWastegate) {
+        // Tall External Wastegate with finned violet/titanium cap + open stainless Screamer Pipe
+        const wgX = cx + 0.05 * s;
+        const wgY = cy + 0.29 * s;
+        const wgZ = cz + 0.25 * s * flipZ;
+        this.addPipe(this.staticOpaque, [[cx + 0.17 * s, cy + 0.14 * s, cz + 0.10 * s * flipZ], [wgX, wgY - 0.08 * s, wgZ]], 0.044 * s, C_TURB, [0.55, 42]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(wgX, wgY - 0.04 * s, wgZ, 0, 0, 0, 0.068 * s, 0.12 * s, 0.068 * s), C_WASTE, [0.72, 56]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(wgX, wgY + 0.05 * s, wgZ, 0, 0, 0, 0.095 * s, 0.085 * s, 0.095 * s), [0.56, 0.24, 0.78, 1.0], [0.78, 64]);
+        // External open screamer pipe dumping downward beside turbine
+        this.addPipe(this.staticOpaque, [[wgX + 0.04 * s, wgY - 0.06 * s, wgZ], [wgX + 0.22 * s, cy - 0.16 * s, wgZ + 0.14 * s * flipZ], [wgX + 0.30 * s, cy - 0.48 * s, wgZ + 0.18 * s * flipZ]], 0.036 * s, [0.78, 0.80, 0.84, 1.0], [0.84, 70]);
+    } else if (!isETurbo && !isSurge) {
+        // Internal wastegate pneumatic canister + actuator rod
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - 0.04 * s, cy + 0.26 * s, cz + 0.16 * s * flipZ, 0, 0, Math.PI * 0.5, 0.08 * s, 0.16 * s, 0.08 * s), C_WASTE, [0.6, 48]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx + 0.10 * s, cy + 0.21 * s, cz + 0.10 * s * flipZ, 0.3, 0, Math.PI * 0.5, 0.018 * s, 0.24 * s, 0.018 * s), C_COMP, [0.7, 56]);
+    }
 
     this.dynamicRotors.push({
         type: 'impeller',
@@ -1895,6 +1948,18 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(snoutCx, y, z, 0, 0, Math.PI * 0.5, 0.098, snoutLen + 0.14, 0.098), C_SNOUT, [0.72, 62]);
     this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(x - lenX * 0.5, y, z, 0, 0, 0, 0.07, 0.30, 0.32), C_RIB, [0.65, 52]);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(x + lenX * 0.2, y + 0.10, z + widthZ * 0.55, Math.PI * 0.5, 0, 0, 0.07, 0.16, 0.07), C_SNOUT, [0.6, 48]);
+    if (this.config.boostControl === 'bypass_sc') {
+        // Supercharger Bypass Valve + brass vacuum diaphragm actuator + curved recirculation pipe back to blower inlet
+        const bpX = x + lenX * 0.24;
+        const bpY = y - 0.06;
+        const bpZ = z + widthZ * 0.62;
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(bpX, bpY, bpZ, 0, 0, 0, 0.075, 0.14, 0.075), [0.84, 0.64, 0.20, 1.0], [0.74, 58]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(bpX + 0.08, bpY + 0.02, bpZ, 0, 0, Math.PI * 0.5, 0.045, 0.12, 0.045), [0.18, 0.20, 0.25, 1.0], [0.6, 46]);
+        this.addPipe(this.staticOpaque, [[bpX, bpY + 0.04, bpZ], [x + lenX * 0.44, y + 0.02, bpZ], [x + lenX * 0.54, y + 0.08, z]], 0.038, C_RIB, [0.72, 58]);
+    } else if (this.config.boostControl === 'blow_off' || this.config.boostControl === 'diverter') {
+        const colBov: Color4 = this.config.boostControl === 'diverter' ? [0.16, 0.72, 0.84, 1.0] : [0.80, 0.18, 0.18, 1.0];
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(x + lenX * 0.24, y + 0.08, z + widthZ * 0.62, 0, 0, 0, 0.068, 0.13, 0.068), colBov, [0.72, 56]);
+    }
 
     this.dynamicRotors.push({
         type: 'pulley',
@@ -2169,8 +2234,8 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
         },
         turbo: {
             id: 'ice-turbo',
-            namePt: `Turbocompressor`,
-            nameEn: `Turbocharger`,
+            namePt: `Turbocompressor (${({ blow_off: 'BOV', no_bov: 'Surge', e_turbo: 'E-Turbo', bypass_sc: 'Bypass', diverter: 'Diverter', wastegate: 'Wastegate' } as Record<string, string>)[this.config.boostControl || 'blow_off'] || 'BOV'})`,
+            nameEn: `Turbocharger (${({ blow_off: 'BOV', no_bov: 'Surge', e_turbo: 'E-Turbo', bypass_sc: 'Bypass', diverter: 'Diverter', wastegate: 'Wastegate' } as Record<string, string>)[this.config.boostControl || 'blow_off'] || 'BOV'})`,
             sizePt: `Comp. Ø ~${Math.round(bore * 0.78)} mm`,
             sizeEn: `Comp. Ø ~${Math.round(bore * 0.78)} mm`,
             matPt: `Inconel (Quente) / Alumínio CNC`,
@@ -2179,8 +2244,8 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
         },
         supercharger: {
             id: 'ice-supercharger',
-            namePt: `Supercompressor`,
-            nameEn: `Supercharger`,
+            namePt: `Supercompressor${this.config.boostControl === 'bypass_sc' ? ' (Bypass Valve)' : ''}`,
+            nameEn: `Supercharger${this.config.boostControl === 'bypass_sc' ? ' (Bypass Valve)' : ''}`,
             sizePt: `${Math.round(lenMm * 0.8)} × ${Math.round(bore * 2.2)} mm`,
             sizeEn: `${Math.round(lenMm * 0.8)} × ${Math.round(bore * 2.2)} mm`,
             matPt: intMat,

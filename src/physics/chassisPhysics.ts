@@ -47,8 +47,19 @@ export const ENGINE_POSITION_SPECS: Record<
     noteEn: 'Minimal polar inertia for razor-sharp corner turn-in',
     color: [0.20, 0.78, 0.72, 1.0],
     spec: [0.82, 62],
-    defaultFrontPct: 45,
+    defaultFrontPct: 46,
     polarAgilityBonus: 0.045,
+  },
+  mid_rear: {
+    id: 'mid_rear',
+    labelPt: 'Motor Central-Traseiro',
+    labelEn: 'Mid-Rear Engine',
+    notePt: 'Bloco junto ao eixo traseiro · tração de saída e agilidade máxima',
+    noteEn: 'Mounted right ahead of rear axle · sharp rotation & exit grip',
+    color: [0.32, 0.86, 0.60, 1.0],
+    spec: [0.84, 64],
+    defaultFrontPct: 42,
+    polarAgilityBonus: 0.048,
   },
   rear: {
     id: 'rear',
@@ -68,7 +79,8 @@ export const DEFAULT_CHASSIS_CONFIG: ChassisConfig = {
   drivetrain_material: 'carbon_steel',
   brake_type: 'vented_disc',
   brake_material: 'cast_iron',
-  brake_pistons: 4,
+  brake_front_pistons: 4,
+  brake_rear_pistons: 4,
   brake_front_size_mm: 320,
   brake_rear_size_mm: 300,
   diff_type: 'lsd_torsen',
@@ -640,10 +652,15 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
       ? src.brake_type
       : DEFAULT_CHASSIS_CONFIG.brake_type;
   const validPistons: BrakePistonCount[] = [1, 2, 4, 6, 8, 10];
-  const rawPistons = Number(src.brake_pistons) as BrakePistonCount;
-  const brake_pistons: BrakePistonCount = validPistons.includes(rawPistons)
-    ? rawPistons
-    : DEFAULT_CHASSIS_CONFIG.brake_pistons;
+  const legacyPistons = Number((src as { brake_pistons?: unknown }).brake_pistons) as BrakePistonCount;
+  const rawFrontPistons = Number(src.brake_front_pistons ?? legacyPistons) as BrakePistonCount;
+  const brake_front_pistons: BrakePistonCount = validPistons.includes(rawFrontPistons)
+    ? rawFrontPistons
+    : DEFAULT_CHASSIS_CONFIG.brake_front_pistons;
+  const rawRearPistons = Number(src.brake_rear_pistons ?? legacyPistons) as BrakePistonCount;
+  const brake_rear_pistons: BrakePistonCount = validPistons.includes(rawRearPistons)
+    ? rawRearPistons
+    : DEFAULT_CHASSIS_CONFIG.brake_rear_pistons;
   const legacySize = Number((src as { brake_size_mm?: unknown }).brake_size_mm);
   const rawFrontBrake = Number(src.brake_front_size_mm ?? legacySize);
   const brake_front_size_mm = Number.isFinite(rawFrontBrake)
@@ -655,7 +672,7 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
     : DEFAULT_CHASSIS_CONFIG.brake_rear_size_mm;
   const rawWb = Number(src.wheelbase_mm);
   const wheelbase_mm = Number.isFinite(rawWb)
-    ? Math.max(2000, Math.min(5000, Math.round(rawWb / 10) * 10))
+    ? Math.max(2000, Math.min(6000, Math.round(rawWb / 10) * 10))
     : DEFAULT_CHASSIS_CONFIG.wheelbase_mm;
   const rawTw = Number(src.track_width_mm);
   const track_width_mm = Number.isFinite(rawTw)
@@ -676,7 +693,8 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
       src.brake_material && src.brake_material in BRAKE_MATERIAL_SPECS
         ? src.brake_material
         : DEFAULT_CHASSIS_CONFIG.brake_material,
-    brake_pistons,
+    brake_front_pistons,
+    brake_rear_pistons,
     brake_front_size_mm,
     brake_rear_size_mm,
     diff_type:
@@ -722,15 +740,23 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
   const suMat = SUSPENSION_MATERIAL_SPECS[cfg.suspension_material];
   const engSpec = ENGINE_POSITION_SPECS[cfg.engine_position];
 
-  const pistonSpec =
-    BRAKE_PISTON_OPTIONS.find((p) => p.count === cfg.brake_pistons) || BRAKE_PISTON_OPTIONS[2];
+  const frontPistonSpec =
+    BRAKE_PISTON_OPTIONS.find((p) => p.count === cfg.brake_front_pistons) || BRAKE_PISTON_OPTIONS[2];
+  const rearPistonSpec =
+    BRAKE_PISTON_OPTIONS.find((p) => p.count === cfg.brake_rear_pistons) || BRAKE_PISTON_OPTIONS[2];
+  const pistonMassDeltaKg =
+    frontPistonSpec.massDeltaKg * 0.55 + rearPistonSpec.massDeltaKg * 0.45;
+  const pistonDecelMult =
+    frontPistonSpec.decelMult * 0.62 + rearPistonSpec.decelMult * 0.38;
+  const pistonFadeBonus =
+    frontPistonSpec.fadeBonus * 0.62 + rearPistonSpec.fadeBonus * 0.38;
   const avgBrakeSizeMm = cfg.brake_front_size_mm * 0.62 + cfg.brake_rear_size_mm * 0.38;
   const brakeSizeScale = avgBrakeSizeMm / 312.4;
   const drivetrainMass = Math.round(dtType.baseMassKg * dtMat.massFactor * 10) / 10;
   const brakesMass =
     Math.round(
       (brType.baseMassKg * brMat.massFactor * Math.pow(brakeSizeScale, 1.35) +
-        pistonSpec.massDeltaKg) *
+        pistonMassDeltaKg) *
         10
     ) / 10;
   const diffMass = Math.round(dfType.baseMassKg * dfMat.massFactor * 10) / 10;
@@ -798,7 +824,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     1.04 *
     brType.decelMult *
     brMat.decelMult *
-    pistonSpec.decelMult *
+    pistonDecelMult *
     brakeSizeDecelMult *
     suType.brakeStabilityMult *
     (1 + unsprungGripBonus * 0.4 + cgHeightBonus * 0.45 - Math.abs(frontFrac - 0.52) * 0.08);
@@ -816,7 +842,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
       Math.round(
         brMat.fadeBase +
           brType.fadeBonus * 0.45 +
-          pistonSpec.fadeBonus * 0.5 +
+          pistonFadeBonus * 0.5 +
           (avgBrakeSizeMm - 312.4) * 0.08
       )
     )

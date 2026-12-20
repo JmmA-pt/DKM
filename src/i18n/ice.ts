@@ -222,6 +222,7 @@ export const ICE_I18N = {
         lblIntakeType: 'TIPO DE INTAKE',
         lblIntakeMaterial: 'MATERIAL DA INTAKE',
         lblRadiatorType: 'TIPO DE RADIADOR',
+        lblBoostControl: 'VÁLVULA / CONTROLO BOOST',
         lblCombustivel: 'COMBUSTÍVEL',
         lblTurboBoost: 'PRESSÃO TURBO (bar)',
         lblScBoost: 'PRESSÃO SUPERCHARGER (bar)',
@@ -442,6 +443,23 @@ export const ICE_I18N = {
             'Titânio': 'Titânio'
         },
         radiatorLockedTitle: 'Disponível quando equipado com radiador/intercooler (Turbo, Biturbo, Quad Turbo ou Twincharge)',
+        boostControlLockedTitle: 'Disponível em motores sobrealimentados (Turbo ou Supercompressor)',
+        boostControlOpts: {
+            blow_off: 'Blow-Off Valve (BOV)',
+            no_bov: 'Surge',
+            e_turbo: 'E-Turbo (Spool Elétrico)',
+            bypass_sc: 'Bypass Valve (Superchargers)',
+            diverter: 'Diverter Valve (Recirculação)',
+            wastegate: 'Wastegate (Externa)',
+        },
+        boostControlShort: {
+            blow_off: 'BOV',
+            no_bov: 'Surge',
+            e_turbo: 'E-Turbo',
+            bypass_sc: 'Bypass SC',
+            diverter: 'Diverter',
+            wastegate: 'Wastegate',
+        },
         radiatorOpts: {
             'OEM Alumínio': 'Alumínio OEM (Tube & Fin)',
             'Duplo Núcleo': 'Duplo Núcleo (Bar & Plate)',
@@ -703,6 +721,7 @@ export const ICE_I18N = {
         lblIntakeType: 'INTAKE TYPE',
         lblIntakeMaterial: 'INTAKE MATERIAL',
         lblRadiatorType: 'RADIATOR TYPE',
+        lblBoostControl: 'BOOST VALVE / SPOOL',
         lblCombustivel: 'FUEL',
         lblTurboBoost: 'TURBO BOOST (bar)',
         lblScBoost: 'SUPERCHARGER BOOST (bar)',
@@ -923,6 +942,23 @@ export const ICE_I18N = {
             'Titânio': 'Titanium'
         },
         radiatorLockedTitle: 'Available when equipped with a front intercooler/radiator (Turbo, Twin-Turbo, Quad-Turbo, or Twincharged)',
+        boostControlLockedTitle: 'Available with forced induction (Turbo or Supercharger)',
+        boostControlOpts: {
+            blow_off: 'Blow-Off Valve (BOV)',
+            no_bov: 'Surge',
+            e_turbo: 'E-Turbo (Electric Spool)',
+            bypass_sc: 'Bypass Valve (Superchargers)',
+            diverter: 'Diverter Valve (Recirculating)',
+            wastegate: 'Wastegate (External)',
+        },
+        boostControlShort: {
+            blow_off: 'BOV',
+            no_bov: 'Surge',
+            e_turbo: 'E-Turbo',
+            bypass_sc: 'Bypass SC',
+            diverter: 'Diverter',
+            wastegate: 'Wastegate',
+        },
         radiatorOpts: {
             'OEM Alumínio': 'OEM Aluminum (Tube & Fin)',
             'Duplo Núcleo': 'Dual-Core Bar & Plate',

@@ -345,7 +345,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
         valDynamics.textContent = `${metrics.powerToWeightKwPerT} kW/T · 0–100: ${metrics.zeroTo100Sec}s`;
       }
       if (subDynamics) {
-        subDynamics.textContent = `100–0: ${chassisMetrics.brakeDistance100To0M}m (${chassisCfg.brake_pistons}P) · Lat ×${chassisMetrics.lateralGripMult.toFixed(2)}G`;
+        subDynamics.textContent = `100–0: ${chassisMetrics.brakeDistance100To0M}m (${chassisCfg.brake_front_pistons}/${chassisCfg.brake_rear_pistons}P) · Lat ×${chassisMetrics.lateralGripMult.toFixed(2)}G`;
       }
     } else {
       if (valEngWeight) {

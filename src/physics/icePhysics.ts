@@ -327,7 +327,7 @@ export function computeIceDyno(
 
   const effBore = Math.max(10.0, Math.min(1000.0, Number(params.bore) || 86.0));
   const effStroke = Math.max(10.0, Math.min(1000.0, Number(params.stroke) || 86.0));
-  const effCr = Math.max(2.0, Math.min(200.0, Number(params.compression_ratio) || 10.5));
+  const effCr = Math.max(2.0, Math.min(200.0, Number(params.compression_ratio) || 10.0));
   const unitCc = (Math.PI / 4.0) * Math.pow(effBore / 10.0, 2) * (effStroke / 10.0);
   const litros = isWankel
     ? (unitCc * 1.308 * params.cilindros) / 1000.0
@@ -430,6 +430,22 @@ export function computeIceDyno(
   const pRad = hasRadiator
     ? radMap[params.radiator_type] || radMap['OEM Alumínio']
     : { tq: 1.0, hp: 1.0 };
+  const boostCtrl = params.boost_control || 'blow_off';
+  const hasAnyTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(admKey);
+  const hasAnySc = admKey === 'Supercompressor' || admKey === 'Twincharge';
+  const boostCtrlNoLag = boostCtrl === 'e_turbo' && hasAnyTurbo;
+  const pBoostCtrl =
+    boostCtrl === 'e_turbo' && hasAnyTurbo
+      ? { tq: 1.015, hp: 1.015, topEnd: 0.01 }
+      : boostCtrl === 'bypass_sc' && hasAnySc
+        ? { tq: 1.015, hp: 1.025, topEnd: 0.01 }
+        : boostCtrl === 'diverter' && (hasAnyTurbo || hasAnySc)
+          ? { tq: 1.01, hp: 1.005, topEnd: 0.0 }
+          : boostCtrl === 'no_bov' && (hasAnyTurbo || hasAnySc)
+            ? { tq: 0.995, hp: 1.0, topEnd: 0.0 }
+            : boostCtrl === 'wastegate' && hasAnyTurbo
+            ? { tq: 1.0, hp: 1.022, topEnd: 0.025 }
+            : { tq: 1.0, hp: 1.0, topEnd: 0.0 };
   const wPortSpec = isWankel
     ? WANKEL_PORT_MAP[params.camshaft] || WANKEL_PORT_MAP['Side Port']
     : null;
@@ -604,6 +620,7 @@ export function computeIceDyno(
     pJunc.tq *
     pEDiam.tq *
     pRad.tq *
+    pBoostCtrl.tq *
     mguHBoost;
 
   const hiFlowRatio =
@@ -627,7 +644,8 @@ export function computeIceDyno(
     (pExh.hp / pExh.tq) *
     (pJunc.hp / pJunc.tq) *
     (pEDiam.hp / pEDiam.tq) *
-    (pRad.hp / pRad.tq);
+    (pRad.hp / pRad.tq) *
+    (pBoostCtrl.hp / pBoostCtrl.tq);
 
   const emKwClamped = Math.max(5.0, Math.min(600.0, Number(params.emotor_kw) || 165.0));
   const batKwhClamped = Math.max(0.5, Math.min(60.0, Number(params.battery_kwh) || 18.5));
@@ -669,10 +687,11 @@ export function computeIceDyno(
     pInt.lowEnd +
     pFuelSys.lowEnd;
   const topFallScale = Math.max(
-    0.55,
+    0.52,
     1.0 -
       (pInt.topEnd +
         pFuelSys.topEnd +
+        pBoostCtrl.topEnd +
         (isWankel ? wPortSpec!.topEnd + (nVal === 6 ? 0.04 : 0.0) : 0.0)) *
         2.5
   );
@@ -708,7 +727,8 @@ export function computeIceDyno(
         maxRpmDyno * (isDiesel ? 0.34 : 0.44),
         (isDiesel ? 2000 : 2700) + turboBar * 240
       );
-      const spool = pHyb.noLag ? 0.88 : smoothstep(spoolRpm * 0.42, spoolRpm * 1.05, rpm);
+      const spool =
+        pHyb.noLag || boostCtrlNoLag ? 0.90 : smoothstep(spoolRpm * 0.42, spoolRpm * 1.05, rpm);
       tShape =
         ((isDiesel ? 0.56 : 0.46) + (isDiesel ? 0.44 : 0.54) * spool) *
         (1.0 -
@@ -720,8 +740,9 @@ export function computeIceDyno(
         maxRpmDyno * (isDiesel ? 0.3 : 0.4),
         (isDiesel ? 1850 : 2500) + turboBar * 180
       );
-      if (turboCfg === 'Sequencial' || pHyb.noLag) {
-        const s1 = pHyb.noLag ? 0.9 : smoothstep(spoolRpm * 0.18, spoolRpm * 0.62, rpm);
+      if (turboCfg === 'Sequencial' || pHyb.noLag || boostCtrlNoLag) {
+        const s1 =
+          pHyb.noLag || boostCtrlNoLag ? 0.91 : smoothstep(spoolRpm * 0.18, spoolRpm * 0.62, rpm);
         const s2 = smoothstep(spoolRpm * 0.68, spoolRpm * 1.0, rpm);
         tShape =
           ((isDiesel ? 0.68 : 0.6) +
@@ -1027,7 +1048,7 @@ export function evaluateIceLimits(
   const limiteTurboBar = hasTurbo ? limiteBoostBar : 0;
   const limiteScBar = hasSc ? Number(Math.min(limiteBoostBar, scMax).toFixed(1)) : 0;
 
-  const crSafe = Math.max(2.0, Number(payload.compression_ratio) || 10.5);
+  const crSafe = Math.max(2.0, Number(payload.compression_ratio) || 10.0);
   const manAbsBar = 1.013 + effBoostBar;
   const pressureRatio = manAbsBar / 1.013;
   const compCylBar = manAbsBar * Math.pow(crSafe, 1.3);

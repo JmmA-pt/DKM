@@ -55,14 +55,15 @@ export type SuspensionMaterial =
   | 'light_titanium'
   | 'carbon_composite';
 
-export type EnginePosition = 'front' | 'mid' | 'rear';
+export type EnginePosition = 'front' | 'mid' | 'mid_rear' | 'rear';
 
 export interface ChassisConfig {
   drivetrain_type: DrivetrainType;
   drivetrain_material: DrivetrainMaterial;
   brake_type: BrakeType;
   brake_material: BrakeMaterial;
-  brake_pistons: BrakePistonCount;
+  brake_front_pistons: BrakePistonCount;
+  brake_rear_pistons: BrakePistonCount;
   brake_front_size_mm: number;
   brake_rear_size_mm: number;
   diff_type: DifferentialType;
@@ -113,6 +114,14 @@ export type IceViewMode =
 
 export type EvViewMode = 'engine' | 'gearbox' | 'battery' | 'all';
 
+export type BoostControlType =
+  | 'blow_off'
+  | 'no_bov'
+  | 'e_turbo'
+  | 'bypass_sc'
+  | 'diverter'
+  | 'wastegate';
+
 export interface IceConfig {
   bore: number;
   stroke: number;
@@ -123,6 +132,7 @@ export interface IceConfig {
   cilindros: number;
   admissao: string;
   turbo_config: string;
+  boost_control?: BoostControlType;
   fuel_system?: string;
   intake_type: string;
   intake_material: string;

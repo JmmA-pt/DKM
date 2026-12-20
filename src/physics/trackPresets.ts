@@ -19,6 +19,7 @@ export const DEFAULT_ICE_SAMPLE: IceConfig = {
   cilindros: 6,
   admissao: 'Turbo',
   turbo_config: 'Paralelo',
+  boost_control: 'blow_off',
   fuel_system: 'Injeção',
   intake_type: 'ITBs',
   intake_material: 'Fibra de Carbono',

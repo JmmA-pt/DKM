@@ -47,14 +47,15 @@ describe('Chassis Garage Physics', () => {
       drivetrain_material: 'carbon_fiber',
       brake_type: 'carbon_ceramic',
       brake_material: 'carbon_carbon',
-      brake_pistons: 10,
+      brake_front_pistons: 10,
+      brake_rear_pistons: 8,
       brake_front_size_mm: 420,
       brake_rear_size_mm: 390,
       diff_type: 'e_diff',
       diff_material: 'titanium_6al4v',
       suspension_type: 'pushrod_track',
       suspension_material: 'carbon_composite',
-      engine_position: 'mid',
+      engine_position: 'mid_rear',
       weight_balance_front_pct: 48,
       ride_height_mm: -38,
       wheelbase_mm: 2700,
@@ -102,14 +103,15 @@ describe('Chassis Garage Physics', () => {
         drivetrain_material: 'carbon_fiber',
         brake_type: 'carbon_ceramic',
         brake_material: 'carbon_carbon',
-        brake_pistons: 10,
+        brake_front_pistons: 10,
+        brake_rear_pistons: 8,
         brake_front_size_mm: 420,
         brake_rear_size_mm: 390,
         diff_type: 'e_diff',
         diff_material: 'titanium_6al4v',
         suspension_type: 'pushrod_track',
         suspension_material: 'carbon_composite',
-        engine_position: 'mid',
+        engine_position: 'mid_rear',
         weight_balance_front_pct: 48,
         ride_height_mm: -38,
         wheelbase_mm: 2700,
@@ -133,7 +135,7 @@ describe('Chassis Garage Physics', () => {
     });
     const lowBalancedMid = computeChassisMetrics({
       ...DEFAULT_CHASSIS_CONFIG,
-      engine_position: 'mid',
+      engine_position: 'mid_rear',
       weight_balance_front_pct: 50,
       ride_height_mm: -35,
       wheelbase_mm: 2500,
@@ -145,27 +147,31 @@ describe('Chassis Garage Physics', () => {
     expect(lowBalancedMid.brakeDecelG).toBeGreaterThan(highFrontHeavy.brakeDecelG);
 
     const maxDims = sanitizeChassisConfig({
-      wheelbase_mm: 6000,
+      wheelbase_mm: 6500,
       track_width_mm: 4000,
-      brake_pistons: 8,
+      brake_front_pistons: 10,
+      brake_rear_pistons: 6,
       brake_front_size_mm: 420,
       brake_rear_size_mm: 360,
     });
-    expect(maxDims.wheelbase_mm).toBe(5000);
+    expect(maxDims.wheelbase_mm).toBe(6000);
     expect(maxDims.track_width_mm).toBe(3000);
-    expect(maxDims.brake_pistons).toBe(8);
+    expect(maxDims.brake_front_pistons).toBe(10);
+    expect(maxDims.brake_rear_pistons).toBe(6);
     expect(maxDims.brake_front_size_mm).toBe(420);
     expect(maxDims.brake_rear_size_mm).toBe(360);
 
     const smallBrakes = computeChassisMetrics({
       ...DEFAULT_CHASSIS_CONFIG,
-      brake_pistons: 2,
+      brake_front_pistons: 2,
+      brake_rear_pistons: 1,
       brake_front_size_mm: 270,
       brake_rear_size_mm: 250,
     });
     const bigBrakes = computeChassisMetrics({
       ...DEFAULT_CHASSIS_CONFIG,
-      brake_pistons: 10,
+      brake_front_pistons: 10,
+      brake_rear_pistons: 6,
       brake_front_size_mm: 420,
       brake_rear_size_mm: 390,
     });
@@ -181,7 +187,8 @@ describe('Chassis Garage Physics', () => {
       drivetrain_type: 'FWD',
       diff_type: 'open',
       brake_type: 'solid_disc',
-      brake_pistons: 1,
+      brake_front_pistons: 1,
+      brake_rear_pistons: 1,
       brake_front_size_mm: 270,
       brake_rear_size_mm: 250,
       suspension_type: 'oem_comfort',
