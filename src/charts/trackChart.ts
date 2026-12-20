@@ -83,12 +83,13 @@ export function drawTrackChart(
     else ctx.lineTo(x, y);
   });
   if (!geom.spec.isDragStrip) ctx.closePath();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+  const isGravel = geom.spec.gripMultiplier < 0.8;
+  ctx.strokeStyle = isGravel ? 'rgba(217, 155, 82, 0.42)' : 'rgba(148, 163, 184, 0.34)';
   ctx.lineWidth = compact ? 7.5 : 9.5;
   ctx.stroke();
 
-  // Track dark asphalt core
-  ctx.strokeStyle = 'rgba(13, 18, 28, 0.96)';
+  // Track core (gravel earth tint for rally stage vs dark asphalt)
+  ctx.strokeStyle = isGravel ? 'rgba(42, 28, 18, 0.94)' : 'rgba(13, 18, 28, 0.96)';
   ctx.lineWidth = compact ? 4.8 : 6.2;
   ctx.stroke();
 

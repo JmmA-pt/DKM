@@ -465,7 +465,12 @@ export function createIceController(
       }
       engineAudio.unlock();
       engineAudio.playGearShift(nextGear > prevGear, behavior.shiftStyle);
-      if (nextGear > prevGear && engineSim.on && engineSim.throttlePct >= 25) {
+      if (
+        nextGear !== prevGear &&
+        nextGear >= 1 &&
+        engineSim.on &&
+        (nextGear < prevGear || engineSim.throttlePct >= 25 || engineSim.currentRpm > engineSim.maxRpm * 0.5)
+      ) {
         engineAudio.triggerBoostShiftRelease(p, engineSim);
       }
     }

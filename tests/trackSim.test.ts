@@ -103,7 +103,7 @@ function makeEvConfig(overrides: Partial<EvConfig> = {}): EvConfig {
 
 describe('trackSim', () => {
   it('provides at least 5 well-known circuits with valid closed geometry', () => {
-    expect(TRACK_CIRCUIT_LIST.length).toBeGreaterThanOrEqual(9);
+    expect(TRACK_CIRCUIT_LIST.length).toBeGreaterThanOrEqual(12);
     for (const c of TRACK_CIRCUIT_LIST) {
       const geom = buildTrackGeometry(c.id);
       expect(geom.samples.length).toBeGreaterThan(150);

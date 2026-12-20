@@ -332,6 +332,7 @@ export function createTrackModeController(hooks: {
 
       if (runState.shiftCount > prevShiftCount) {
         const isUp = runState.gear > prevGearForAudio;
+        const isDown = runState.gear < prevGearForAudio && runState.gear >= 1;
         prevShiftCount = runState.shiftCount;
         prevGearForAudio = runState.gear;
         if (trackSoundOn) {
@@ -349,7 +350,7 @@ export function createTrackModeController(hooks: {
                   activeIceConfig.clutch_count
                 ).shiftStyle;
           engineAudio.playGearShift(isUp, style);
-          if (isUp && activeMode !== 'electric') {
+          if ((isUp || isDown) && activeMode !== 'electric') {
             engineAudio.triggerBoostShiftRelease(activeIceConfig, buildTrackIceSimSnapshot());
           }
         }
