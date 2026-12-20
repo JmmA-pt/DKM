@@ -688,7 +688,11 @@ class EngineAudioSynthesizer {
     const bFilt = this.nodes.bovFilter;
     const bGain = this.nodes.bovGain;
     const vBus = this.nodes.valveBusGain;
-    this.ramp(vBus.gain, Math.min(0.95, this.volume * 0.92), 0.008);
+    this.ramp(
+      vBus.gain,
+      Math.min(kind === 'no_bov' ? 1.35 : 0.98, this.volume * (kind === 'no_bov' ? 1.35 : 0.95)),
+      0.006
+    );
 
     try {
       bFilt.frequency.cancelScheduledValues(now);
@@ -696,192 +700,226 @@ class EngineAudioSynthesizer {
       bGain.gain.setValueAtTime(0.0001, now);
 
       if (kind === 'blow_off') {
-        // Atmospheric Blow-Off Valve: crisp, loud "PSSSSSHHH-tshh!" vent
-        bFilt.Q.value = 2.0;
+        // Atmospheric Blow-Off Valve: crisp, lingering "PSSSSSSSHHHHH-tshh!" vent (~0.54s)
+        bFilt.Q.value = 1.95;
         bFilt.frequency.setValueAtTime(4500 + Math.min(1400, boostBar * 300), now);
-        bFilt.frequency.exponentialRampToValueAtTime(1650, now + 0.25);
-        bGain.gain.linearRampToValueAtTime(Math.min(0.55, 0.42 * barScale), now + 0.005);
-        bGain.gain.exponentialRampToValueAtTime(0.06, now + 0.14);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+        bFilt.frequency.exponentialRampToValueAtTime(1350, now + 0.50);
+        bGain.gain.linearRampToValueAtTime(Math.min(0.58, 0.44 * barScale), now + 0.006);
+        bGain.gain.exponentialRampToValueAtTime(0.16 * barScale, now + 0.24);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.54);
 
         const pop = ctx.createOscillator();
         const pg = ctx.createGain();
         pop.type = 'sine';
         pop.frequency.setValueAtTime(2600, now);
-        pop.frequency.exponentialRampToValueAtTime(1050, now + 0.024);
+        pop.frequency.exponentialRampToValueAtTime(980, now + 0.032);
         pg.gain.setValueAtTime(0.0001, now);
-        pg.gain.linearRampToValueAtTime(0.16 * barScale, now + 0.003);
-        pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+        pg.gain.linearRampToValueAtTime(0.17 * barScale, now + 0.004);
+        pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
         pop.connect(pg);
         pg.connect(vBus);
         pop.start(now);
-        pop.stop(now + 0.036);
+        pop.stop(now + 0.045);
       } else if (kind === 'diverter') {
-        // High-Flow Diverter Valve: MORE INTENSE than BOV — heavy dual-stage pressurized slam & deep intake blast
+        // High-Flow Diverter Valve: MORE INTENSE & longer than BOV (~0.68s)
         bFilt.Q.value = 1.75;
         bFilt.frequency.setValueAtTime(4200 + Math.min(1600, boostBar * 360), now);
-        bFilt.frequency.exponentialRampToValueAtTime(740, now + 0.35);
-        bGain.gain.linearRampToValueAtTime(Math.min(0.92, 0.72 * barScale), now + 0.005);
-        bGain.gain.exponentialRampToValueAtTime(0.28 * barScale, now + 0.12);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.37);
+        bFilt.frequency.exponentialRampToValueAtTime(640, now + 0.64);
+        bGain.gain.linearRampToValueAtTime(Math.min(0.95, 0.74 * barScale), now + 0.006);
+        bGain.gain.exponentialRampToValueAtTime(0.32 * barScale, now + 0.26);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
 
-        // Thick pressurized pink-noise intake blast layered under high-pressure hiss
+        // Thick pressurized white-noise chesty intake blast layered under high-pressure hiss
         const dvSrc = ctx.createBufferSource();
-        dvSrc.buffer = this.nodes.pinkNoiseBuf;
+        dvSrc.buffer = this.nodes.whiteNoiseBuf;
         const dvFilt = ctx.createBiquadFilter();
         dvFilt.type = 'bandpass';
-        dvFilt.Q.value = 1.3;
+        dvFilt.Q.value = 1.45;
         dvFilt.frequency.setValueAtTime(1650 + Math.min(500, boostBar * 150), now);
-        dvFilt.frequency.exponentialRampToValueAtTime(380, now + 0.30);
+        dvFilt.frequency.exponentialRampToValueAtTime(340, now + 0.56);
         const dvG = ctx.createGain();
         dvG.gain.setValueAtTime(0.0001, now);
-        dvG.gain.linearRampToValueAtTime(Math.min(0.75, 0.58 * barScale), now + 0.007);
-        dvG.gain.exponentialRampToValueAtTime(0.0001, now + 0.33);
+        dvG.gain.linearRampToValueAtTime(Math.min(0.68, 0.52 * barScale), now + 0.008);
+        dvG.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
         dvSrc.connect(dvFilt);
         dvFilt.connect(dvG);
         dvG.connect(vBus);
         dvSrc.start(now);
-        dvSrc.stop(now + 0.35);
+        dvSrc.stop(now + 0.62);
 
         // Forceful valve diaphragm slam
         const slam = ctx.createOscillator();
         const sg = ctx.createGain();
         slam.type = 'triangle';
         slam.frequency.setValueAtTime(620, now);
-        slam.frequency.exponentialRampToValueAtTime(125, now + 0.055);
+        slam.frequency.exponentialRampToValueAtTime(115, now + 0.075);
         sg.gain.setValueAtTime(0.0001, now);
-        sg.gain.linearRampToValueAtTime(Math.min(0.36, 0.28 * barScale), now + 0.004);
-        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+        sg.gain.linearRampToValueAtTime(Math.min(0.36, 0.28 * barScale), now + 0.005);
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
         slam.connect(sg);
         sg.connect(vBus);
         slam.start(now);
-        slam.stop(now + 0.075);
+        slam.stop(now + 0.095);
       } else if (kind === 'no_bov') {
-        // Surge (No BOV): loud, intense, punchy "STUTUTUTUTU" blade-chop flutter
-        const baseFreq = 3100 + Math.min(1300, boostBar * 280);
-        bFilt.Q.value = 4.0;
-        bFilt.frequency.setValueAtTime(baseFreq, now);
-        bFilt.frequency.exponentialRampToValueAtTime(760, now + 0.50);
+        // Surge (No BOV): realistic aerodynamic "STUTUTUTUTU" compressor-blade stall inside aluminum intake pipe (~1.22s)
+        // Metallic charge-pipe comb resonator (4.2ms delay + 0.44 damped feedback) eliminates synthetic beepiness
+        const pipeDelay = ctx.createDelay(0.05);
+        pipeDelay.delayTime.setValueAtTime(0.0042, now);
+        const pipeDamp = ctx.createBiquadFilter();
+        pipeDamp.type = 'lowpass';
+        pipeDamp.frequency.setValueAtTime(2600, now);
+        const pipeFb = ctx.createGain();
+        pipeFb.gain.setValueAtTime(0.44, now);
+        const pipeOut = ctx.createGain();
+        pipeOut.gain.setValueAtTime(0.62, now);
+        pipeDelay.connect(pipeDamp);
+        pipeDamp.connect(pipeFb);
+        pipeFb.connect(pipeDelay);
+        pipeDelay.connect(pipeOut);
+        pipeOut.connect(vBus);
 
+        // Primary tight resonant air-blade band (high Q = hollow metallic cone-filter "TU" ring, no sawtooth buzz)
+        const baseFreq = 2450 + Math.min(950, boostBar * 210);
+        bFilt.Q.value = 5.2;
+        bFilt.frequency.setValueAtTime(baseFreq, now);
+        bFilt.frequency.exponentialRampToValueAtTime(660, now + 1.18);
+
+        // Secondary chesty intake-tract air wave + continuous pressurized rush under-bed
         const surgeSrc = ctx.createBufferSource();
-        surgeSrc.buffer = this.nodes.pinkNoiseBuf;
+        surgeSrc.buffer = this.nodes.whiteNoiseBuf;
         const surgeFilt = ctx.createBiquadFilter();
         surgeFilt.type = 'bandpass';
-        surgeFilt.Q.value = 2.6;
-        surgeFilt.frequency.setValueAtTime(1950 + Math.min(600, boostBar * 180), now);
-        surgeFilt.frequency.exponentialRampToValueAtTime(480, now + 0.50);
+        surgeFilt.Q.value = 3.1;
+        surgeFilt.frequency.setValueAtTime(1120 + Math.min(380, boostBar * 110), now);
+        surgeFilt.frequency.exponentialRampToValueAtTime(340, now + 1.18);
         const surgeG = ctx.createGain();
         surgeG.gain.setValueAtTime(0.0001, now);
         surgeSrc.connect(surgeFilt);
         surgeFilt.connect(surgeG);
         surgeG.connect(vBus);
-        surgeSrc.start(now);
-        surgeSrc.stop(now + 0.56);
+        surgeG.connect(pipeDelay);
 
-        const pulses = [0.0, 0.056, 0.116, 0.180, 0.250, 0.326, 0.408, 0.492];
+        const bedFilt = ctx.createBiquadFilter();
+        bedFilt.type = 'bandpass';
+        bedFilt.Q.value = 1.05;
+        bedFilt.frequency.setValueAtTime(2600, now);
+        bedFilt.frequency.exponentialRampToValueAtTime(880, now + 1.05);
+        const bedG = ctx.createGain();
+        bedG.gain.setValueAtTime(0.0001, now);
+        bedG.gain.linearRampToValueAtTime(Math.min(0.32, 0.24 * barScale), now + 0.012);
+        bedG.gain.exponentialRampToValueAtTime(0.0001, now + 1.08);
+        surgeSrc.connect(bedFilt);
+        bedFilt.connect(bedG);
+        bedG.connect(vBus);
+
+        // Subtle pure-sine spinning wheel harmonic shimmer riding inside the turbulent air pulses
+        const bladeWhistle = ctx.createOscillator();
+        const whistleG = ctx.createGain();
+        bladeWhistle.type = 'sine';
+        bladeWhistle.frequency.setValueAtTime(2150 + Math.min(700, boostBar * 160), now);
+        bladeWhistle.frequency.exponentialRampToValueAtTime(720, now + 1.16);
+        whistleG.gain.setValueAtTime(0.0001, now);
+        bladeWhistle.connect(whistleG);
+        whistleG.connect(vBus);
+
+        const pulses = [0.0, 0.048, 0.100, 0.158, 0.222, 0.294, 0.374, 0.464, 0.564, 0.676, 0.800, 0.938, 1.088];
         pulses.forEach((off, idx) => {
-          const decay = 1 - idx * 0.095;
-          const whitePeak = Math.min(0.95, 0.78 * barScale * decay);
-          const bodyPeak = Math.min(0.90, 0.72 * barScale * decay);
+          const nextOff = idx < pulses.length - 1 ? pulses[idx + 1] : off + 0.13;
+          const span = Math.max(0.042, (nextOff - off) * 0.92);
+          const decay = Math.max(0.22, 1 - idx * 0.058);
+          const whitePeak = Math.min(1.65, 1.38 * barScale * decay);
+          const bodyPeak = Math.min(1.45, 1.18 * barScale * decay);
+          // Partial valley (never drops to dead silence mid-flutter) makes chops flow organically like real air stall
+          const valleyW = idx === pulses.length - 1 ? 0.0001 : whitePeak * 0.18;
+          const valleyB = idx === pulses.length - 1 ? 0.0001 : bodyPeak * 0.18;
 
-          bGain.gain.linearRampToValueAtTime(whitePeak, now + off + 0.007);
-          bGain.gain.exponentialRampToValueAtTime(0.012, now + off + 0.048);
+          bGain.gain.linearRampToValueAtTime(whitePeak, now + off + 0.005);
+          bGain.gain.exponentialRampToValueAtTime(valleyW, now + off + span);
 
-          surgeG.gain.linearRampToValueAtTime(bodyPeak, now + off + 0.008);
-          surgeG.gain.exponentialRampToValueAtTime(0.012, now + off + 0.049);
+          surgeG.gain.linearRampToValueAtTime(bodyPeak, now + off + 0.006);
+          surgeG.gain.exponentialRampToValueAtTime(valleyB, now + off + span);
 
-          const chop = ctx.createOscillator();
-          const chopSub = ctx.createOscillator();
-          const cg = ctx.createGain();
-          const bladeHz = Math.max(660, 2150 - idx * 175);
-          chop.type = 'sawtooth';
-          chopSub.type = 'triangle';
-          chop.frequency.setValueAtTime(bladeHz, now + off);
-          chop.frequency.exponentialRampToValueAtTime(bladeHz * 0.58, now + off + 0.044);
-          chopSub.frequency.setValueAtTime(bladeHz * 0.5, now + off);
-          chopSub.frequency.exponentialRampToValueAtTime(bladeHz * 0.29, now + off + 0.044);
-          cg.gain.setValueAtTime(0.0001, now + off);
-          cg.gain.linearRampToValueAtTime(0.24 * barScale * decay, now + off + 0.005);
-          cg.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.046);
-          chop.connect(cg);
-          chopSub.connect(cg);
-          cg.connect(vBus);
-          chop.start(now + off);
-          chopSub.start(now + off);
-          chop.stop(now + off + 0.052);
-          chopSub.stop(now + off + 0.052);
+          whistleG.gain.linearRampToValueAtTime(0.075 * barScale * decay, now + off + 0.006);
+          whistleG.gain.exponentialRampToValueAtTime(0.008 * decay, now + off + span);
         });
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
-        surgeG.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.24);
+        surgeG.gain.exponentialRampToValueAtTime(0.0001, now + 1.24);
+        whistleG.gain.exponentialRampToValueAtTime(0.0001, now + 1.24);
+
+        surgeSrc.start(now);
+        surgeSrc.stop(now + 1.28);
+        bladeWhistle.start(now);
+        bladeWhistle.stop(now + 1.26);
       } else if (kind === 'e_turbo') {
-        // E-Turbo: fast MGU-H electric spool chirp/regen drop + tight electronic dump
-        bFilt.Q.value = 3.0;
-        bFilt.frequency.setValueAtTime(3900, now);
-        bFilt.frequency.exponentialRampToValueAtTime(2200, now + 0.13);
-        bGain.gain.linearRampToValueAtTime(Math.min(0.55, 0.40 * barScale), now + 0.006);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        // E-Turbo: sustained MGU-H electric spool regen drop + crisp electronic vent (~0.46s)
+        bFilt.Q.value = 2.8;
+        bFilt.frequency.setValueAtTime(4000, now);
+        bFilt.frequency.exponentialRampToValueAtTime(1950, now + 0.34);
+        bGain.gain.linearRampToValueAtTime(Math.min(0.55, 0.42 * barScale), now + 0.006);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
 
         const eWhine = ctx.createOscillator();
         const eWhine2 = ctx.createOscillator();
         const eg = ctx.createGain();
         eWhine.type = 'sine';
         eWhine2.type = 'triangle';
-        eWhine.frequency.setValueAtTime(5200, now);
-        eWhine.frequency.exponentialRampToValueAtTime(1950, now + 0.18);
-        eWhine2.frequency.setValueAtTime(2600, now);
-        eWhine2.frequency.exponentialRampToValueAtTime(975, now + 0.18);
+        eWhine.frequency.setValueAtTime(5300, now);
+        eWhine.frequency.exponentialRampToValueAtTime(1450, now + 0.42);
+        eWhine2.frequency.setValueAtTime(2650, now);
+        eWhine2.frequency.exponentialRampToValueAtTime(725, now + 0.42);
         eg.gain.setValueAtTime(0.0001, now);
-        eg.gain.linearRampToValueAtTime(0.20 * barScale, now + 0.010);
-        eg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        eg.gain.linearRampToValueAtTime(0.21 * barScale, now + 0.012);
+        eg.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
         eWhine.connect(eg);
         eWhine2.connect(eg);
         eg.connect(vBus);
         eWhine.start(now);
         eWhine2.start(now);
-        eWhine.stop(now + 0.21);
-        eWhine2.stop(now + 0.21);
+        eWhine.stop(now + 0.46);
+        eWhine2.stop(now + 0.46);
       } else if (kind === 'bypass_sc') {
-        // Supercharger Bypass Valve: warm recirculated blower intake "fwoooosh" + rapid blower unload
-        bFilt.Q.value = 1.6;
-        bFilt.frequency.setValueAtTime(1450 + Math.min(450, scBar * 160), now);
-        bFilt.frequency.exponentialRampToValueAtTime(420, now + 0.27);
-        bGain.gain.linearRampToValueAtTime(Math.min(0.68, 0.52 * barScale), now + 0.018);
-        bGain.gain.exponentialRampToValueAtTime(0.06, now + 0.15);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        // Supercharger Bypass Valve: long warm recirculated blower intake "fwooooosh" (~0.58s)
+        bFilt.Q.value = 1.55;
+        bFilt.frequency.setValueAtTime(1500 + Math.min(450, scBar * 160), now);
+        bFilt.frequency.exponentialRampToValueAtTime(350, now + 0.54);
+        bGain.gain.linearRampToValueAtTime(Math.min(0.70, 0.54 * barScale), now + 0.020);
+        bGain.gain.exponentialRampToValueAtTime(0.16 * barScale, now + 0.28);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
 
         const scDrop = ctx.createOscillator();
         const sg = ctx.createGain();
         scDrop.type = 'triangle';
-        scDrop.frequency.setValueAtTime(1550, now);
-        scDrop.frequency.exponentialRampToValueAtTime(520, now + 0.19);
+        scDrop.frequency.setValueAtTime(1600, now);
+        scDrop.frequency.exponentialRampToValueAtTime(420, now + 0.42);
         sg.gain.setValueAtTime(0.0001, now);
-        sg.gain.linearRampToValueAtTime(0.16 * barScale, now + 0.010);
-        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+        sg.gain.linearRampToValueAtTime(0.17 * barScale, now + 0.012);
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
         scDrop.connect(sg);
         sg.connect(vBus);
         scDrop.start(now);
-        scDrop.stop(now + 0.22);
+        scDrop.stop(now + 0.46);
       } else if (kind === 'wastegate') {
-        // External Wastegate: raw screamer-pipe pressure bark + mechanical spring/seat snap
+        // External Wastegate: sustained raw screamer-pipe bark + mechanical gate snap + exhaust pop (~0.44s)
         bFilt.Q.value = 1.45;
-        bFilt.frequency.setValueAtTime(1950 + Math.min(700, boostBar * 180), now);
-        bFilt.frequency.exponentialRampToValueAtTime(620, now + 0.18);
-        bGain.gain.linearRampToValueAtTime(Math.min(0.75, 0.58 * barScale), now + 0.005);
-        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        bFilt.frequency.setValueAtTime(2100 + Math.min(700, boostBar * 180), now);
+        bFilt.frequency.exponentialRampToValueAtTime(480, now + 0.40);
+        bGain.gain.linearRampToValueAtTime(Math.min(0.78, 0.62 * barScale), now + 0.005);
+        bGain.gain.exponentialRampToValueAtTime(0.18 * barScale, now + 0.18);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
 
         const clack = ctx.createOscillator();
         const cg = ctx.createGain();
         clack.type = 'sawtooth';
         clack.frequency.setValueAtTime(1650, now);
-        clack.frequency.exponentialRampToValueAtTime(340, now + 0.048);
+        clack.frequency.exponentialRampToValueAtTime(320, now + 0.065);
         cg.gain.setValueAtTime(0.0001, now);
-        cg.gain.linearRampToValueAtTime(0.22 * barScale, now + 0.003);
-        cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.058);
+        cg.gain.linearRampToValueAtTime(0.24 * barScale, now + 0.004);
+        cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
         clack.connect(cg);
         cg.connect(vBus);
         clack.start(now);
-        clack.stop(now + 0.068);
-        this.triggerCracklePops(1, 0.72 * barScale);
+        clack.stop(now + 0.085);
+        this.triggerCracklePops(2, 0.78 * barScale);
       }
     } catch {
       // Ignore AudioParam edge cases
