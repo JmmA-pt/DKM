@@ -94,8 +94,16 @@ const TRK_I18N = {
     statusRunning: 'Em pista',
     statusPaused: 'Pausado',
     statusFinished: '🏁 Volta concluída!',
+    statusFinishedMulti: (n: number) => `🏁 ${n} voltas concluídas!`,
     estPrefix: 'Est.',
     simPrefix: 'Sim.',
+    bestLapPrefix: 'Melhor',
+    lapShortPrefix: (cur: number, tot: number) => `V${cur}/${tot}`,
+    lapsBtnLabel: (n: number) => (n === 1 ? '1 Volta' : `${n} Voltas`),
+    lapsBtnTitle: 'Alterar número de voltas a simular (1, 2 ou 5)',
+    lapsBtnDragLabel: '1 Arrancada',
+    lapsBtnDragTitle: 'Na Drag Strip a simulação é sempre de 1 arrancada',
+    finishBtnTitle: 'Avançar até ao final da simulação',
     deltaFast: 'mais rápido',
     deltaSlow: 'mais lento',
     peakLbl: 'Máx',
@@ -154,8 +162,16 @@ const TRK_I18N = {
     statusRunning: 'On track',
     statusPaused: 'Paused',
     statusFinished: '🏁 Lap finished!',
+    statusFinishedMulti: (n: number) => `🏁 ${n} laps finished!`,
     estPrefix: 'Est.',
     simPrefix: 'Sim.',
+    bestLapPrefix: 'Best',
+    lapShortPrefix: (cur: number, tot: number) => `L${cur}/${tot}`,
+    lapsBtnLabel: (n: number) => (n === 1 ? '1 Lap' : `${n} Laps`),
+    lapsBtnTitle: 'Switch number of laps to simulate (1, 2, or 5)',
+    lapsBtnDragLabel: '1 Run',
+    lapsBtnDragTitle: 'Drag Strip always runs a single standing-start pass',
+    finishBtnTitle: 'Fast-forward to end of simulation',
     deltaFast: 'faster',
     deltaSlow: 'slower',
     peakLbl: 'Top',
@@ -222,7 +238,8 @@ export function createTrackModeController(hooks: {
 
   let currentLang: AppLang = 'pt';
   let circuitId: TrackCircuitId = 'monza';
-  let simSpeed = 2;
+  let targetLaps: 1 | 2 | 5 = 1;
+  const SIM_PLAYBACK_SPEED = 1;
   let trackSoundOn = true;
   let savedList: SavedEngine[] = [];
   let selectedEngineKey = '';
@@ -730,6 +747,10 @@ export function createTrackModeController(hooks: {
     }
   }
 
+  function getEffectiveTargetLaps(): 1 | 2 | 5 {
+    return geom.spec.isDragStrip ? 1 : targetLaps;
+  }
+
   function recomputeProfileAndReset() {
     geom = buildTrackGeometry(circuitId);
     if (!hasSavedEngine || !activeVehicleInput) {
@@ -741,7 +762,13 @@ export function createTrackModeController(hooks: {
       return;
     }
     profile = estimateTrackLap(geom, activeVehicleInput);
-    runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+    runState = createTrackRunState(
+      geom,
+      profile,
+      activeVehicleInput,
+      SIM_PLAYBACK_SPEED,
+      getEffectiveTargetLaps()
+    );
     prevShiftCount = 0;
     prevGearForAudio = runState.gear;
     engineAudio.silence();
@@ -767,7 +794,13 @@ export function createTrackModeController(hooks: {
       if (telPedalVal) telPedalVal.textContent = '0%';
       if (telSpeedVal) telSpeedVal.textContent = '0 km/h';
       if (btnRun) btnRun.textContent = t.runStart;
-      if (btnSpeed) btnSpeed.textContent = `${simSpeed}×`;
+      if (btnSpeed) {
+        const isDrag = Boolean(spec.isDragStrip);
+        btnSpeed.disabled = isDrag;
+        btnSpeed.textContent = isDrag ? t.lapsBtnDragLabel : t.lapsBtnLabel(targetLaps);
+        btnSpeed.title = isDrag ? t.lapsBtnDragTitle : t.lapsBtnTitle;
+        btnSpeed.classList.toggle('ativo', !isDrag && targetLaps > 1);
+      }
       if (btnSound) {
         btnSound.classList.toggle('ativo', trackSoundOn);
         btnSound.textContent = trackSoundOn ? t.soundOn : t.soundOff;
@@ -784,18 +817,30 @@ export function createTrackModeController(hooks: {
       return;
     }
 
+    const estTotalSec = profile.estLapTimeSec * runState.totalLaps;
+
     if (badgeTimer) {
-      badgeTimer.textContent =
-        runState.elapsedSec > 0 || runState.lapFinished
-          ? formatLapTime(runState.elapsedSec)
-          : `${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+      if (runState.elapsedSec > 0 || runState.lapFinished) {
+        const lapTag =
+          runState.totalLaps > 1
+            ? `${t.lapShortPrefix(runState.currentLap, runState.totalLaps)} · `
+            : '';
+        badgeTimer.textContent = `${lapTag}${formatLapTime(runState.elapsedSec)}`;
+      } else {
+        const lapTag = runState.totalLaps > 1 ? `${runState.totalLaps}× · ` : '';
+        badgeTimer.textContent = `${lapTag}${t.estPrefix} ${formatLapTime(estTotalSec)}`;
+      }
     }
 
     const gStr = t.gearLabel(runState.gear, runState.maxGears, runState.isContinuousGearbox);
     const pct = Math.round(runState.progress * 100);
 
     if (liveReadout) {
-      liveReadout.textContent = `${runState.speedKmh} km/h · ${Math.round(runState.rpm)} RPM · ${gStr} · ${pct}%`;
+      const lapTag =
+        runState.totalLaps > 1
+          ? `${t.lapShortPrefix(runState.currentLap, runState.totalLaps)} · `
+          : '';
+      liveReadout.textContent = `${lapTag}${runState.speedKmh} km/h · ${Math.round(runState.rpm)} RPM · ${gStr} · ${pct}%`;
     }
     if (telRpmVal) telRpmVal.textContent = `${Math.round(runState.rpm)} RPM`;
     tachGauge.update(runState.rpm, activeVehicleInput?.maxRpm || 6500, runState.running);
@@ -819,7 +864,13 @@ export function createTrackModeController(hooks: {
             : t.runStart;
     }
 
-    if (btnSpeed) btnSpeed.textContent = `${simSpeed}×`;
+    if (btnSpeed) {
+      const isDrag = Boolean(spec.isDragStrip);
+      btnSpeed.disabled = isDrag;
+      btnSpeed.textContent = isDrag ? t.lapsBtnDragLabel : t.lapsBtnLabel(targetLaps);
+      btnSpeed.title = isDrag ? t.lapsBtnDragTitle : t.lapsBtnTitle;
+      btnSpeed.classList.toggle('ativo', !isDrag && targetLaps > 1);
+    }
     if (btnSound) {
       btnSound.classList.toggle('ativo', trackSoundOn);
       btnSound.textContent = trackSoundOn ? t.soundOn : t.soundOff;
@@ -829,17 +880,21 @@ export function createTrackModeController(hooks: {
 
     if (valLap) {
       if (runState.lapFinished) {
-        valLap.textContent = `${t.simPrefix} ${formatLapTime(runState.elapsedSec)} · ${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+        if (runState.totalLaps > 1) {
+          valLap.textContent = `${t.simPrefix} ${formatLapTime(runState.elapsedSec)} · ${t.bestLapPrefix} ${formatLapTime(runState.bestLapTimeSec ?? runState.elapsedSec)}`;
+        } else {
+          valLap.textContent = `${t.simPrefix} ${formatLapTime(runState.elapsedSec)} · ${t.estPrefix} ${formatLapTime(estTotalSec)}`;
+        }
       } else if (runState.running || runState.elapsedSec > 0) {
-        valLap.textContent = `${formatLapTime(runState.elapsedSec)} / ${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+        valLap.textContent = `${formatLapTime(runState.elapsedSec)} / ${t.estPrefix} ${formatLapTime(estTotalSec)}`;
       } else {
-        valLap.textContent = `${t.estPrefix} ${formatLapTime(profile.estLapTimeSec)}`;
+        valLap.textContent = `${t.estPrefix} ${formatLapTime(estTotalSec)}`;
       }
     }
 
     if (subLap) {
       if (runState.lapFinished) {
-        const diff = runState.elapsedSec - profile.estLapTimeSec;
+        const diff = runState.elapsedSec - estTotalSec;
         const absDiff = Math.abs(diff).toFixed(2);
         const deltaStr =
           Math.abs(diff) < 0.05
@@ -847,12 +902,22 @@ export function createTrackModeController(hooks: {
             : diff < 0
               ? `-${absDiff}s (${t.deltaFast})`
               : `+${absDiff}s (${t.deltaSlow})`;
-        subLap.textContent = `${t.statusFinished} · Δ ${deltaStr}`;
+        const doneLabel =
+          runState.totalLaps > 1 ? t.statusFinishedMulti(runState.totalLaps) : t.statusFinished;
+        subLap.textContent = `${doneLabel} · Δ ${deltaStr}`;
       } else {
+        const lapStr =
+          runState.totalLaps > 1
+            ? `${t.lapShortPrefix(runState.currentLap, runState.totalLaps)} · `
+            : '';
+        const bestStr =
+          runState.bestLapTimeSec !== null
+            ? ` · ${t.bestLapPrefix} ${formatLapTime(runState.bestLapTimeSec)}`
+            : '';
         const st = runState.running
-          ? `${t.statusRunning} · S${runState.currentSector} (${pct}%)`
+          ? `${t.statusRunning} · ${lapStr}S${runState.currentSector} (${pct}%)${bestStr}`
           : runState.elapsedSec > 0
-            ? `${t.statusPaused} · S${runState.currentSector} (${pct}%)`
+            ? `${t.statusPaused} · ${lapStr}S${runState.currentSector} (${pct}%)${bestStr}`
             : `${t.statusIdle} · ${currentLang === 'en' ? spec.characteristicEn : spec.characteristicPt}`;
         subLap.textContent = st;
       }
@@ -893,10 +958,11 @@ export function createTrackModeController(hooks: {
 
     if (valEnergy) {
       const unit = profile.isElectric ? 'kWh' : 'L';
+      const estEnergyTotal = profile.estFuelOrEnergyLap * runState.totalLaps;
       if (runState.lapFinished) {
-        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} (${t.estPrefix} ${profile.estFuelOrEnergyLap.toFixed(2)} ${unit})`;
+        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} (${t.estPrefix} ${estEnergyTotal.toFixed(2)} ${unit})`;
       } else if (runState.elapsedSec > 0) {
-        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} / ${t.estPrefix} ${profile.estFuelOrEnergyLap.toFixed(2)} ${unit}`;
+        valEnergy.textContent = `${runState.fuelOrEnergyUsed.toFixed(2)} ${unit} / ${t.estPrefix} ${estEnergyTotal.toFixed(2)} ${unit}`;
       } else {
         valEnergy.textContent = `~${profile.estFuelOrEnergyLap.toFixed(2)} ${unit} / ${currentLang === 'en' ? 'lap' : 'volta'}`;
       }
@@ -904,8 +970,9 @@ export function createTrackModeController(hooks: {
 
     if (subEnergy) {
       const stintText = profile.isElectric ? t.lapsUnitEv : t.lapsUnit;
+      const lapsDone = Math.max(1, runState.lapTimesSec.length);
       const usedPerLap = runState.lapFinished
-        ? Math.max(0.05, runState.fuelOrEnergyUsed)
+        ? Math.max(0.05, runState.fuelOrEnergyUsed / lapsDone)
         : Math.max(0.05, profile.estFuelOrEnergyLap);
       const cap = profile.isElectric
         ? Math.max(20, Number(activeEvConfig.battery_kwh) || 85) * 0.92
@@ -975,7 +1042,10 @@ export function createTrackModeController(hooks: {
       btnCutaway.textContent = isCut ? t.cutawayOn : t.cutawayOff;
     }
     if (btnReset) btnReset.textContent = t.resetBtn;
-    if (btnFinish) btnFinish.textContent = t.finishBtn;
+    if (btnFinish) {
+      btnFinish.textContent = t.finishBtn;
+      btnFinish.title = t.finishBtnTitle;
+    }
     populateCircuitOptions();
     updateTelemetryAndCards();
   }
@@ -1035,13 +1105,19 @@ export function createTrackModeController(hooks: {
     if (trackSoundOn) engineAudio.unlock();
 
     if (runState.lapFinished) {
-      runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+      runState = createTrackRunState(
+        geom,
+        profile,
+        activeVehicleInput,
+        SIM_PLAYBACK_SPEED,
+        getEffectiveTargetLaps()
+      );
       prevShiftCount = 0;
       prevGearForAudio = runState.gear;
       runState.running = true;
     } else {
       runState.running = !runState.running;
-      if (runState.running) runState.simSpeed = simSpeed;
+      if (runState.running) runState.simSpeed = SIM_PLAYBACK_SPEED;
       else engineAudio.silence();
     }
     updateTelemetryAndCards();
@@ -1049,9 +1125,17 @@ export function createTrackModeController(hooks: {
   });
 
   btnSpeed?.addEventListener('click', () => {
-    simSpeed = simSpeed === 1 ? 2 : simSpeed === 2 ? 5 : simSpeed === 5 ? 10 : 1;
-    if (runState) runState.simSpeed = simSpeed;
+    if (geom.spec.isDragStrip) return;
+    targetLaps = targetLaps === 1 ? 2 : targetLaps === 2 ? 5 : 1;
+    if (runState) {
+      if (runState.lapFinished) {
+        recomputeProfileAndReset();
+        return;
+      }
+      runState.totalLaps = Math.max(runState.currentLap, targetLaps);
+    }
     updateTelemetryAndCards();
+    redrawTrack();
   });
 
   btnReset?.addEventListener('click', () => recomputeProfileAndReset());
@@ -1060,16 +1144,23 @@ export function createTrackModeController(hooks: {
     if (!profile || !activeVehicleInput) recomputeProfileAndReset();
     if (!profile || !activeVehicleInput) return;
     if (!runState || runState.lapFinished) {
-      runState = createTrackRunState(geom, profile, activeVehicleInput, simSpeed);
+      runState = createTrackRunState(
+        geom,
+        profile,
+        activeVehicleInput,
+        SIM_PLAYBACK_SPEED,
+        getEffectiveTargetLaps()
+      );
     }
     runState.running = true;
     runState.simSpeed = 10;
+    const maxSteps = Math.max(3000, runState.totalLaps * 4000);
     let guard = 0;
-    while (!runState.lapFinished && guard < 1400) {
+    while (!runState.lapFinished && guard < maxSteps) {
       stepTrackSimulation(runState, geom, profile, activeVehicleInput, 0.08);
       guard++;
     }
-    runState.simSpeed = simSpeed;
+    runState.simSpeed = SIM_PLAYBACK_SPEED;
     runState.running = false;
     engineAudio.silence();
     updateTelemetryAndCards();

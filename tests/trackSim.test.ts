@@ -340,4 +340,65 @@ describe('trackSim', () => {
       expect(run.elapsedSec).toBeGreaterThan(50);
     }
   });
+
+  it('simulates multi-lap stints (2 and 5 laps) with flying-start Lap 2+ and standing-start multi-run drag strip', () => {
+    const laguna = buildTrackGeometry('laguna_seca');
+    const cfg = makeIceConfig();
+    const dyno = computeIceDyno(cfg, false);
+    const input: TrackVehicleInput = {
+      mode: 'ice',
+      archetypeId: 'track',
+      vehicleWeightTonnes: 1.35,
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 900,
+      maxRpm: cfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: cfg,
+    };
+    const est = estimateTrackLap(laguna, input);
+
+    const run2 = createTrackRunState(laguna, est, input, 10, 2);
+    expect(run2.totalLaps).toBe(2);
+    expect(run2.currentLap).toBe(1);
+    run2.running = true;
+    let guard = 0;
+    while (!run2.lapFinished && guard < 2000) {
+      stepTrackSimulation(run2, laguna, est, input, 0.05);
+      guard++;
+    }
+    expect(run2.lapFinished).toBe(true);
+    expect(run2.currentLap).toBe(2);
+    expect(run2.lapTimesSec).toHaveLength(2);
+    // Flying-start lap 2 should be faster than standing-start lap 1
+    expect(run2.lapTimesSec[1]).toBeLessThan(run2.lapTimesSec[0]);
+    expect(run2.bestLapTimeSec).toBeCloseTo(run2.lapTimesSec[1], 4);
+    expect(run2.elapsedSec).toBeCloseTo(run2.lapTimesSec[0] + run2.lapTimesSec[1], 4);
+
+    // 5-lap run completes all 5 laps cleanly
+    const run5 = createTrackRunState(laguna, est, input, 10, 5);
+    run5.running = true;
+    guard = 0;
+    while (!run5.lapFinished && guard < 5000) {
+      stepTrackSimulation(run5, laguna, est, input, 0.05);
+      guard++;
+    }
+    expect(run5.lapFinished).toBe(true);
+    expect(run5.lapTimesSec).toHaveLength(5);
+
+    // Drag strip ignores multi-lap selection and always completes in 1 standing-start run
+    const drag = buildTrackGeometry('drag_strip');
+    const dragEst = estimateTrackLap(drag, input);
+    const dragRun = createTrackRunState(drag, dragEst, input, 10, 5);
+    expect(dragRun.totalLaps).toBe(1);
+    dragRun.running = true;
+    guard = 0;
+    while (!dragRun.lapFinished && guard < 1000) {
+      stepTrackSimulation(dragRun, drag, dragEst, input, 0.05);
+      guard++;
+    }
+    expect(dragRun.lapFinished).toBe(true);
+    expect(dragRun.currentLap).toBe(1);
+    expect(dragRun.lapTimesSec).toHaveLength(1);
+  });
 });

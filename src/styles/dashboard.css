@@ -1164,6 +1164,17 @@ body.fine-tuner-page-open .config-bar-inferior {
     transform: translateY(0);
 }
 
+.btn-3d-ctrl:disabled,
+.btn-3d-ctrl:disabled:hover {
+    opacity: 0.42;
+    cursor: not-allowed;
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    border-color: var(--border-subtle);
+    box-shadow: none;
+    transform: none;
+}
+
 .btn-3d-ctrl:focus-visible {
     outline: 2px solid #2dd4bf;
     outline-offset: 2px;

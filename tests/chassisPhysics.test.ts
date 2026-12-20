@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BRAKE_MATERIAL_SPECS,
+  BRAKE_PISTON_OPTIONS,
+  BRAKE_TYPE_SPECS,
+  computeChassisMetrics,
+  DEFAULT_CHASSIS_CONFIG,
+  DIFF_MATERIAL_SPECS,
+  DIFF_TYPE_SPECS,
+  DRIVETRAIN_MATERIAL_SPECS,
+  DRIVETRAIN_TYPE_SPECS,
+  sanitizeChassisConfig,
+  SUSPENSION_MATERIAL_SPECS,
+  SUSPENSION_TYPE_SPECS,
+} from '../src/physics/chassisPhysics';
+import { computeIceDyno } from '../src/physics/icePhysics';
+import { computeFineTunerMetrics, evaluateFineTunerAi } from '../src/physics/fineTunerPhysics';
+import { DEFAULT_ICE_SAMPLE } from '../src/physics/trackPresets';
+import { buildTrackGeometry, estimateTrackLap, type TrackVehicleInput } from '../src/physics/trackSim';
+import type { ChassisConfig } from '../src/types/powertrain';
+
+describe('Chassis Garage Physics', () => {
+  it('sanitizes invalid or partial configs back to valid defaults', () => {
+    const partial = sanitizeChassisConfig({
+      drivetrain_type: 'AWD',
+      brake_type: 'invalid_brake' as never,
+      suspension_material: 'carbon_composite',
+    });
+    expect(partial.drivetrain_type).toBe('AWD');
+    expect(partial.brake_type).toBe(DEFAULT_CHASSIS_CONFIG.brake_type);
+    expect(partial.suspension_material).toBe('carbon_composite');
+    expect(Object.keys(DRIVETRAIN_TYPE_SPECS)).toEqual(['RWD', 'FWD', 'AWD', '4WD']);
+    expect(Object.keys(DRIVETRAIN_MATERIAL_SPECS)).toHaveLength(4);
+    expect(Object.keys(BRAKE_TYPE_SPECS)).toHaveLength(6);
+    expect(BRAKE_PISTON_OPTIONS.map((p) => p.count)).toEqual([1, 2, 4, 6, 8, 10]);
+    expect(Object.keys(BRAKE_MATERIAL_SPECS)).toHaveLength(4);
+    expect(Object.keys(DIFF_TYPE_SPECS)).toHaveLength(5);
+    expect(Object.keys(DIFF_MATERIAL_SPECS)).toHaveLength(4);
+    expect(Object.keys(SUSPENSION_TYPE_SPECS)).toHaveLength(5);
+    expect(Object.keys(SUSPENSION_MATERIAL_SPECS)).toHaveLength(4);
+  });
+
+  it('computes lighter weight, stronger braking, and higher cornering grip for track/carbon upgrades', () => {
+    const stock = computeChassisMetrics(DEFAULT_CHASSIS_CONFIG);
+    const trackSpec: ChassisConfig = {
+      drivetrain_type: 'AWD',
+      drivetrain_material: 'carbon_fiber',
+      brake_type: 'carbon_ceramic',
+      brake_material: 'carbon_carbon',
+      brake_pistons: 10,
+      brake_front_size_mm: 420,
+      brake_rear_size_mm: 390,
+      diff_type: 'e_diff',
+      diff_material: 'titanium_6al4v',
+      suspension_type: 'pushrod_track',
+      suspension_material: 'carbon_composite',
+      engine_position: 'mid',
+      weight_balance_front_pct: 48,
+      ride_height_mm: -38,
+      wheelbase_mm: 2700,
+      track_width_mm: 1620,
+    };
+    const track = computeChassisMetrics(trackSpec);
+
+    expect(stock.totalWeightDeltaKg).toBe(0);
+    expect(stock.unsprungWeightDeltaKg).toBe(0);
+    expect(track.totalWeightDeltaKg).toBeLessThan(0);
+    expect(track.unsprungWeightDeltaKg).toBeLessThan(-20);
+    expect(track.brakeDecelG).toBeGreaterThan(stock.brakeDecelG);
+    expect(track.brakeDistance100To0M).toBeLessThan(stock.brakeDistance100To0M);
+    expect(track.lateralGripMult).toBeGreaterThan(stock.lateralGripMult);
+    expect(track.launchGripMult).toBeGreaterThan(stock.launchGripMult);
+    expect(track.thermalFadeResistancePct).toBeGreaterThan(stock.thermalFadeResistancePct);
+    expect(track.chassisScore).toBeGreaterThan(stock.chassisScore);
+  });
+
+  it('improves Track Simulator lap times when upgraded chassis hardware is installed', () => {
+    const cfg = { ...DEFAULT_ICE_SAMPLE };
+    cfg.cilindros = 6;
+    cfg.admissao = 'Turbo';
+    cfg.turbo_bar = 1.3;
+    const dyno = computeIceDyno(cfg, false);
+    const laguna = buildTrackGeometry('laguna_seca');
+
+    const baseInput: TrackVehicleInput = {
+      mode: 'ice',
+      archetypeId: 'track',
+      vehicleWeightTonnes: 1.4,
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 880,
+      maxRpm: cfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: cfg,
+      chassisConfig: DEFAULT_CHASSIS_CONFIG,
+    };
+
+    const upgradedInput: TrackVehicleInput = {
+      ...baseInput,
+      chassisConfig: {
+        drivetrain_type: 'AWD',
+        drivetrain_material: 'carbon_fiber',
+        brake_type: 'carbon_ceramic',
+        brake_material: 'carbon_carbon',
+        brake_pistons: 10,
+        brake_front_size_mm: 420,
+        brake_rear_size_mm: 390,
+        diff_type: 'e_diff',
+        diff_material: 'titanium_6al4v',
+        suspension_type: 'pushrod_track',
+        suspension_material: 'carbon_composite',
+        engine_position: 'mid',
+        weight_balance_front_pct: 48,
+        ride_height_mm: -38,
+        wheelbase_mm: 2700,
+        track_width_mm: 1620,
+      },
+    };
+
+    const stockEst = estimateTrackLap(laguna, baseInput);
+    const upgEst = estimateTrackLap(laguna, upgradedInput);
+    expect(upgEst.estLapTimeSec).toBeLessThan(stockEst.estLapTimeSec - 2.0);
+  });
+
+  it('responds to engine_position, weight_balance_front_pct, wheelbase_mm, track_width_mm, and custom ride_height_mm', () => {
+    const highFrontHeavy = computeChassisMetrics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      engine_position: 'front',
+      weight_balance_front_pct: 66,
+      ride_height_mm: 35,
+      wheelbase_mm: 3100,
+      track_width_mm: 1480,
+    });
+    const lowBalancedMid = computeChassisMetrics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      engine_position: 'mid',
+      weight_balance_front_pct: 50,
+      ride_height_mm: -35,
+      wheelbase_mm: 2500,
+      track_width_mm: 1840,
+    });
+    expect(lowBalancedMid.rideHeightDeltaMm).toBe(-35);
+    expect(highFrontHeavy.rideHeightDeltaMm).toBe(35);
+    expect(lowBalancedMid.lateralGripMult).toBeGreaterThan(highFrontHeavy.lateralGripMult);
+    expect(lowBalancedMid.brakeDecelG).toBeGreaterThan(highFrontHeavy.brakeDecelG);
+
+    const maxDims = sanitizeChassisConfig({
+      wheelbase_mm: 6000,
+      track_width_mm: 4000,
+      brake_pistons: 8,
+      brake_front_size_mm: 420,
+      brake_rear_size_mm: 360,
+    });
+    expect(maxDims.wheelbase_mm).toBe(5000);
+    expect(maxDims.track_width_mm).toBe(3000);
+    expect(maxDims.brake_pistons).toBe(8);
+    expect(maxDims.brake_front_size_mm).toBe(420);
+    expect(maxDims.brake_rear_size_mm).toBe(360);
+
+    const smallBrakes = computeChassisMetrics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      brake_pistons: 2,
+      brake_front_size_mm: 270,
+      brake_rear_size_mm: 250,
+    });
+    const bigBrakes = computeChassisMetrics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      brake_pistons: 10,
+      brake_front_size_mm: 420,
+      brake_rear_size_mm: 390,
+    });
+    expect(bigBrakes.brakeDecelG).toBeGreaterThan(smallBrakes.brakeDecelG);
+    expect(bigBrakes.brakeDistance100To0M).toBeLessThan(smallBrakes.brakeDistance100To0M);
+  });
+
+  it('evaluates chassis setup inside Fine Tuner metrics & AI advisor recommendations', () => {
+    const cfg = { ...DEFAULT_ICE_SAMPLE };
+    const dyno = computeIceDyno(cfg, false);
+    const weakChassis: ChassisConfig = {
+      ...DEFAULT_CHASSIS_CONFIG,
+      drivetrain_type: 'FWD',
+      diff_type: 'open',
+      brake_type: 'solid_disc',
+      brake_pistons: 1,
+      brake_front_size_mm: 270,
+      brake_rear_size_mm: 250,
+      suspension_type: 'oem_comfort',
+      ride_height_mm: 20,
+    };
+    const mWeak = computeFineTunerMetrics({
+      mode: 'ice',
+      archetypeId: 'track',
+      vehicleWeightTonnes: 1.5,
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      maxRpm: cfg.max_rpm,
+      iceConfig: cfg,
+      chassisConfig: weakChassis,
+      lang: 'pt',
+    });
+    const aiWeak = evaluateFineTunerAi({
+      mode: 'ice',
+      archetypeId: 'track',
+      goal: 'performance',
+      customPrompt: '',
+      metrics: mWeak,
+      iceConfig: cfg,
+      chassisConfig: weakChassis,
+      chassisFocus: true,
+      lang: 'pt',
+    });
+    expect(aiWeak.score).toBeLessThan(85);
+    expect(aiWeak.recommendedSummary).toMatch(/Travões|Tração|Diferencial|Susp\./i);
+  });
+});

@@ -2,6 +2,7 @@ import { EV_I18N } from '../i18n/ev';
 import { ICE_I18N } from '../i18n/ice';
 import type {
   AppLang,
+  ChassisConfig,
   EngineDimensionsMm,
   EvConfig,
   FineTunerAdvisorResult,
@@ -11,6 +12,7 @@ import type {
   IceConfig,
   VehicleArchetypeId,
 } from '../types/powertrain';
+import { computeChassisMetrics } from './chassisPhysics';
 import { computeEvDyno, computeIdealRotorKg, evaluateEvLimits, TOPOLOGY_UNIT_COUNTS } from './evPhysics';
 import {
   computeIdealDamperKg,
@@ -732,10 +734,14 @@ export function computeFineTunerMetrics(params: {
   iceConfig?: IceConfig;
   evConfig?: EvConfig;
   evEffPct?: number;
+  chassisConfig?: ChassisConfig;
   lang: AppLang;
 }): FineTunerMetrics {
   const arch = VEHICLE_ARCHETYPES[params.archetypeId] || VEHICLE_ARCHETYPES.gt;
-  const weightT = clampVehicleWeightTonnes(params.vehicleWeightTonnes);
+  const chassisM = params.chassisConfig ? computeChassisMetrics(params.chassisConfig) : null;
+  const weightT = clampVehicleWeightTonnes(
+    params.vehicleWeightTonnes + (chassisM ? chassisM.totalWeightDeltaKg / 1000 : 0)
+  );
   const totalWeightKg = Math.round(weightT * 1000);
 
   const phys =
@@ -776,11 +782,15 @@ export function computeFineTunerMetrics(params: {
   const netGradeSin = Math.max(0.01, Math.min(0.65, (tractiveForce - rollForce) / (totalWeightKg * g)));
   const maxGradePct = Math.round(Math.tan(Math.asin(netGradeSin)) * 100);
 
-  // 0-100 km/h estimate from power/weight + traction floor
-  const effPw = Math.max(8, pwKwPerT);
+  // 0-100 km/h estimate from power/weight + chassis launch grip + drivetrain eff
+  const effPw = Math.max(8, pwKwPerT * (chassisM ? chassisM.drivetrainEfficiency / 0.89 : 1));
+  const launchFactor = chassisM ? 1 / Math.pow(Math.max(0.75, chassisM.launchGripMult), 0.52) : 1;
   const zeroTo100Sec = Math.max(
-    1.8,
-    Math.min(68.0, Number((1.45 + 315 / effPw + Math.max(0, weightT - 2.2) * 0.65).toFixed(1)))
+    1.7,
+    Math.min(
+      68.0,
+      Number(((1.45 + 315 / effPw + Math.max(0, weightT - 2.2) * 0.65) * launchFactor).toFixed(1))
+    )
   );
 
   // Top speed from aero + rolling power balance
@@ -794,6 +804,7 @@ export function computeFineTunerMetrics(params: {
   let rangeKm = 550;
   let tankOrBatteryLabel = `${arch.tankLiters} L`;
 
+  const lossEffFactor = chassisM ? 0.89 / Math.max(0.72, chassisM.drivetrainEfficiency) : 1;
   if (params.mode === 'electric' && params.evConfig) {
     const eff = Math.max(0.75, Math.min(0.98, (params.evEffPct || 94) / 100));
     const vCruiseMs = weightT >= 10 ? 22.2 : 25.0; // 80 km/h heavy / 90 km/h car
@@ -801,7 +812,7 @@ export function computeFineTunerMetrics(params: {
       ((rollForce + 0.5 * 1.225 * arch.cdA * vCruiseMs * vCruiseMs) * vCruiseMs) / (1000 * eff);
     const auxKw = weightT >= 10 ? 4.5 : 1.4;
     const speedKmh = vCruiseMs * 3.6;
-    kwhPer100Km = Number((((cruisePowerKw + auxKw) / speedKmh) * 100 * 1.08).toFixed(1));
+    kwhPer100Km = Number((((cruisePowerKw + auxKw) / speedKmh) * 100 * 1.08 * lossEffFactor).toFixed(1));
     // Gasoline energy equivalent (8.9 kWh/L) so user can read L/100km eq & MPGe
     lPer100Km = Number(Math.max(0.6, kwhPer100Km / 8.9).toFixed(1));
     const kwhCap = Math.max(20, Number(params.evConfig.battery_kwh) || 85);
@@ -846,8 +857,9 @@ export function computeFineTunerMetrics(params: {
     const gearMult = Math.max(0.88, 1.06 - (Number(cfg.gearbox_speeds) || 6) * 0.018);
 
     const rawL100 =
-      (((loadPowerKw / Math.max(0.18, thermalEff)) / energyKwhPerL / speedKmh) * 100 * gearMult +
-        pumpLossL100 * (weightT > 8 ? 0.55 : 1.0)) /
+      ((((loadPowerKw / Math.max(0.18, thermalEff)) / energyKwhPerL / speedKmh) * 100 * gearMult +
+        pumpLossL100 * (weightT > 8 ? 0.55 : 1.0)) *
+        lossEffFactor) /
       hybridGain;
 
     lPer100Km = Number(Math.max(1.8, Math.min(180.0, rawL100)).toFixed(1));
@@ -1529,6 +1541,8 @@ export function evaluateFineTunerAi(params: {
   metrics: FineTunerMetrics;
   iceConfig?: IceConfig;
   evConfig?: EvConfig;
+  chassisConfig?: ChassisConfig;
+  chassisFocus?: boolean;
   hasRedlineAlert?: boolean;
   lang: AppLang;
 }): FineTunerAdvisorResult {
@@ -1804,12 +1818,96 @@ export function evaluateFineTunerAi(params: {
       ? `${evPatch.topology || 'Single'} · ${evPatch.motor_type || 'PMSM'} · ${evPatch.battery_kwh || 85} kWh (${evPatch.battery_chem || 'NMC 811'}) · ${evPatch.max_rpm || 16000} RPM · ${evPatch.drive_mode || 'Normal'}`
       : `${icePatch?.formato || 'I'}${icePatch?.cilindros || 4} ${icePatch?.bore || 86}×${icePatch?.stroke || 86} mm · ${icePatch?.admissao || 'Turbo'} · ${icePatch?.combustivel || 'Gasolina 98'} · ${icePatch?.max_rpm || 6500} RPM`;
 
+  // Chassis-specific evaluation & recommendations when running inside Chassis Garage
+  const chassisDiffs: string[] = [];
+  if (params.chassisConfig) {
+    const cc = params.chassisConfig;
+    const cm = computeChassisMetrics(cc);
+    const highPower = m.powerToWeightKwPerT >= 220 || intent.archId === 'track' || intent.archId === 'supercar' || intent.archId === 'hypercar';
+    const isOffroad = intent.archId === 'offroad';
+
+    if ((highPower || isHeavy) && (cc.brake_front_size_mm < 350 || cc.brake_pistons < 6)) {
+      if (params.chassisFocus) score -= 14;
+      tips.unshift({
+        severity: 'warn',
+        text: en
+          ? `Brakes (${cc.brake_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M}m) are undersized for ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`
+          : `Travões (${cc.brake_pistons}P · ${cc.brake_front_size_mm}/${cc.brake_rear_size_mm} mm, ${cm.brakeDistance100To0M} m) curtos para ${m.vehicleWeightTonnes.toFixed(1)}T / ${m.powerToWeightKwPerT} kW/T.`,
+      });
+      chassisDiffs.push(
+        en
+          ? `Brakes: ${isHeavy ? 'Floating 2-Piece' : 'CCM-R Ceramic'} (6-8P · 380/355mm)`
+          : `Travões: ${isHeavy ? 'Flutuante Endurance' : 'Carbocerâmicos'} (6-8P · 380/355 mm)`
+      );
+    }
+
+    if (cc.drivetrain_type === 'FWD' && (m.torqueToWeightNmPerT > 210 || highPower)) {
+      if (params.chassisFocus) score -= 12;
+      tips.unshift({
+        severity: 'warn',
+        text: en
+          ? `FWD struggles to put down ${m.torqueToWeightNmPerT} Nm/T cleanly — consider AWD or RWD + LSD.`
+          : `Tração FWD patina com ${m.torqueToWeightNmPerT} Nm/T — recomenda-se AWD ou RWD + LSD.`,
+      });
+      chassisDiffs.push(en ? 'Drivetrain: AWD + e-Diff' : 'Tração: AWD + e-Diff');
+    } else if (cc.diff_type === 'open' && (intent.goal === 'performance' || highPower)) {
+      if (params.chassisFocus) score -= 10;
+      tips.unshift({
+        severity: 'tip',
+        text: en
+          ? `Open differential bleeds corner-exit traction; upgrade to Torsen or e-Diff.`
+          : `Diferencial aberto perde tração à saída de curva; troca para Torsen ou e-Diff.`,
+      });
+      chassisDiffs.push(en ? 'Diff: Torsen / e-Diff' : 'Dif.: Torsen / e-Diff');
+    }
+
+    if (isOffroad && (cc.ride_height_mm < 10 || cc.drivetrain_type !== '4WD')) {
+      if (params.chassisFocus) score -= 12;
+      tips.unshift({
+        severity: 'warn',
+        text: en
+          ? `Off-road requires 4WD transfer case and higher clearance (+20 to +45 mm).`
+          : `Todo-o-Terreno pede tração 4WD e maior altura ao solo (+20 a +45 mm).`,
+      });
+      chassisDiffs.push(en ? '4WD · Height +30 mm' : '4WD · Altura +30 mm');
+    } else if (highPower && (cc.ride_height_mm > 5 || cc.suspension_type === 'oem_comfort')) {
+      if (params.chassisFocus) score -= 12;
+      tips.unshift({
+        severity: 'tip',
+        text: en
+          ? `High center of gravity (${cc.ride_height_mm} mm) limits cornering; switch to Coilovers/Pushrod (-25 to -38 mm).`
+          : `Centro de gravidade alto (${cc.ride_height_mm} mm) limita em curva; usa Coilovers/Pushrod (-25 a -38 mm).`,
+      });
+      chassisDiffs.push(en ? 'Susp: Coilover/Pushrod (-30 mm)' : 'Susp.: Coilovers/Pushrod (-30 mm)');
+    }
+
+    if (params.chassisFocus && chassisDiffs.length === 0) {
+      tips.unshift({
+        severity: 'good',
+        text: en
+          ? `Balanced chassis: ${cc.drivetrain_type} (${cc.weight_balance_front_pct}% F) · ${cm.brakeDistance100To0M}m 100–0 · ×${cm.lateralGripMult.toFixed(2)}G lateral.`
+          : `Chassis equilibrado: ${cc.drivetrain_type} (${cc.weight_balance_front_pct}% F) · ${cm.brakeDistance100To0M} m 100–0 · ×${cm.lateralGripMult.toFixed(2)}G curva.`,
+      });
+    }
+  }
+
   const recommendedSummary =
-    diffs.length > 0
-      ? diffs.slice(0, 5).join(' · ')
-      : en
-        ? `No major changes needed (${baseTargetSummary})`
-        : `Sem ajustes necessários (${baseTargetSummary})`;
+    params.chassisFocus && chassisDiffs.length > 0
+      ? chassisDiffs.slice(0, 4).join(' · ')
+      : diffs.length > 0
+        ? (params.chassisFocus && chassisDiffs.length > 0
+            ? [...chassisDiffs, ...diffs]
+            : diffs
+          )
+            .slice(0, 5)
+            .join(' · ')
+        : params.chassisFocus && params.chassisConfig
+          ? en
+            ? `Chassis calibrated: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
+            : `Chassis calibrado: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
+          : en
+            ? `No major changes needed (${baseTargetSummary})`
+            : `Sem ajustes necessários (${baseTargetSummary})`;
 
   const clampedScore = Math.max(15, Math.min(100, Math.round(score)));
   const headline = intent.hasCustomIntent

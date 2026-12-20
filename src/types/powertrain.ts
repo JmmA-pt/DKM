@@ -1,6 +1,100 @@
 export type AppLang = 'pt' | 'en';
 
-export type PowertrainMode = 'launcher' | 'ice' | 'hybrid' | 'electric' | 'track' | 'steam' | 'jet';
+export type PowertrainMode =
+  | 'launcher'
+  | 'ice'
+  | 'hybrid'
+  | 'electric'
+  | 'track'
+  | 'steam'
+  | 'jet'
+  | 'chassis';
+
+export type DrivetrainType = 'RWD' | 'FWD' | 'AWD' | '4WD';
+export type DrivetrainMaterial =
+  | 'carbon_steel'
+  | 'chromoly_4130'
+  | 'forged_alu'
+  | 'carbon_fiber';
+
+export type BrakeType =
+  | 'solid_disc'
+  | 'vented_disc'
+  | 'drilled_slotted'
+  | 'slotted_track'
+  | 'floating_6pot'
+  | 'carbon_ceramic';
+export type BrakeMaterial =
+  | 'cast_iron'
+  | 'high_carbon_iron'
+  | 'ceramic_composite'
+  | 'carbon_carbon';
+export type BrakePistonCount = 1 | 2 | 4 | 6 | 8 | 10;
+
+export type DifferentialType =
+  | 'open'
+  | 'lsd_torsen'
+  | 'lsd_clutch'
+  | 'e_diff'
+  | 'spool_locked';
+export type DifferentialMaterial =
+  | 'nodular_iron'
+  | 'forged_steel_4340'
+  | 'billet_alu_6061'
+  | 'titanium_6al4v';
+
+export type SuspensionType =
+  | 'oem_comfort'
+  | 'sport_progressive'
+  | 'coilover_2way'
+  | 'pushrod_track'
+  | 'air_adaptive';
+export type SuspensionMaterial =
+  | 'stamped_steel'
+  | 'forged_alu'
+  | 'light_titanium'
+  | 'carbon_composite';
+
+export type EnginePosition = 'front' | 'mid' | 'rear';
+
+export interface ChassisConfig {
+  drivetrain_type: DrivetrainType;
+  drivetrain_material: DrivetrainMaterial;
+  brake_type: BrakeType;
+  brake_material: BrakeMaterial;
+  brake_pistons: BrakePistonCount;
+  brake_front_size_mm: number;
+  brake_rear_size_mm: number;
+  diff_type: DifferentialType;
+  diff_material: DifferentialMaterial;
+  suspension_type: SuspensionType;
+  suspension_material: SuspensionMaterial;
+  engine_position: EnginePosition;
+  weight_balance_front_pct: number;
+  ride_height_mm: number;
+  wheelbase_mm: number;
+  track_width_mm: number;
+}
+
+export interface ChassisMetrics {
+  totalWeightDeltaKg: number;
+  unsprungWeightDeltaKg: number;
+  drivetrainLossPct: number;
+  drivetrainEfficiency: number;
+  launchGripMult: number;
+  lateralGripMult: number;
+  brakeDecelG: number;
+  brakeDistance100To0M: number;
+  thermalFadeResistancePct: number;
+  rideHeightDeltaMm: number;
+  chassisScore: number;
+  componentMassKg: {
+    drivetrain: number;
+    brakes: number;
+    diff: number;
+    suspension: number;
+  };
+}
 
 export type EngineMode = 'ice' | 'hybrid' | 'electric';
 

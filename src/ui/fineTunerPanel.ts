@@ -1,4 +1,5 @@
 import { engineAudio } from '../audio/engineAudio';
+import { computeChassisMetrics } from '../physics/chassisPhysics';
 import {
   type EngineEasterEgg,
   getContextualClueForEngine,
@@ -40,6 +41,7 @@ export interface FineTunerAssemblyViewer {
 export interface FineTunerHooks {
   getContext: () => {
     mode: 'launcher' | 'ice' | 'hybrid' | 'electric';
+    mountMode?: 'launcher' | 'ice' | 'hybrid' | 'electric' | 'chassis';
     peakPowerKw: number;
     peakTorqueNm: number;
     maxRpm: number;
@@ -143,8 +145,10 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const bottomContent = byId<HTMLElement>('ft-bottom-content');
   const bottomMountIce = byId<HTMLElement>('ft-bottom-mount-ice');
   const bottomMountEv = byId<HTMLElement>('ft-bottom-mount-ev');
+  const bottomMountChassis = byId<HTMLElement>('ft-bottom-mount-chassis');
   const rightMountIce = byId<HTMLElement>('panels-right-col');
   const rightMountEv = byId<HTMLElement>('ev-panels-right-col');
+  const rightMountChassis = byId<HTMLElement>('chassis-panels-right-col');
   const introBanner = byId<HTMLElement>('ft-intro-banner');
   const introStage = byId<HTMLElement>('ft-intro-stage');
   const introFill = byId<HTMLElement>('ft-intro-fill');
@@ -216,13 +220,23 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     promptHintIdx++;
   }
 
-  function syncMountTarget(mode: 'launcher' | 'ice' | 'hybrid' | 'electric') {
+  function syncMountTarget(mode: 'launcher' | 'ice' | 'hybrid' | 'electric' | 'chassis') {
     if (mode === 'launcher') return;
-    const targetBottom = mode === 'electric' ? bottomMountEv : bottomMountIce;
+    const targetBottom =
+      mode === 'chassis'
+        ? bottomMountChassis
+        : mode === 'electric'
+          ? bottomMountEv
+          : bottomMountIce;
     if (bottomContent && targetBottom && bottomContent.parentElement !== targetBottom) {
       targetBottom.appendChild(bottomContent);
     }
-    const targetRight = mode === 'electric' ? rightMountEv : rightMountIce;
+    const targetRight =
+      mode === 'chassis'
+        ? rightMountChassis
+        : mode === 'electric'
+          ? rightMountEv
+          : rightMountIce;
     if (panel && targetRight && panel.parentElement !== targetRight) {
       targetRight.appendChild(panel);
     }
@@ -230,7 +244,12 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
   function render() {
     const ctx = hooks.getContext();
-    syncMountTarget(ctx.mode);
+    const mountMode = ctx.mountMode || ctx.mode;
+    const isChassisHost = mountMode === 'chassis';
+    syncMountTarget(mountMode);
+    if (btnReplay) {
+      btnReplay.hidden = isChassisHost;
+    }
     const showBottomFt =
       appState.isFineTunerEnabled() &&
       ctx.mode !== 'launcher' &&
@@ -257,6 +276,8 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     }
     syncWeightInputs(vehicleWeightTonnes);
 
+    const chassisCfg = isChassisHost ? appState.getChassisConfig() : undefined;
+    const chassisMetrics = chassisCfg ? computeChassisMetrics(chassisCfg) : null;
     const metrics = computeFineTunerMetrics({
       mode: ctx.mode as 'ice' | 'hybrid' | 'electric',
       archetypeId,
@@ -267,8 +288,28 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       iceConfig: ctx.iceConfig,
       evConfig: ctx.evConfig,
       evEffPct: ctx.evEffPct,
+      chassisConfig: chassisCfg,
       lang,
     });
+
+    const lblEngWeightEl = byId('ft-lbl-eng-weight');
+    const lblEngSizeEl = byId('ft-lbl-eng-size');
+    const lblDynEl = byId('ft-lbl-dynamics');
+    if (isChassisHost && chassisCfg && chassisMetrics) {
+      if (lblEngWeightEl) {
+        lblEngWeightEl.textContent = lang === 'en' ? 'CHASSIS & ENGINE MASS' : 'PESO CHASSIS & MOTOR';
+      }
+      if (lblEngSizeEl) {
+        lblEngSizeEl.textContent = lang === 'en' ? 'CHASSIS DIMENSIONS' : 'DIMENSÕES DO CHASSIS';
+      }
+      if (lblDynEl) {
+        lblDynEl.textContent = lang === 'en' ? 'DYNAMICS & BRAKING' : 'DINÂMICA & TRAVAGEM';
+      }
+    } else {
+      if (lblEngWeightEl) lblEngWeightEl.textContent = t.engWeightLbl;
+      if (lblEngSizeEl) lblEngSizeEl.textContent = t.engSizeLbl;
+      if (lblDynEl) lblDynEl.textContent = t.dynamicsLbl;
+    }
 
     if (valAutonomy) {
       valAutonomy.textContent =
@@ -279,24 +320,53 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (subAutonomy) {
       subAutonomy.textContent = `${t.rangePrefix}: ${metrics.rangeKm} km (${metrics.rangeMi} mi) · ${metrics.tankOrBatteryLabel}`;
     }
-    if (valEngWeight) {
-      valEngWeight.textContent = `${metrics.engineCoreWeightKg} kg (${Math.round(metrics.engineCoreWeightKg * 2.20462)} lb)`;
-    }
-    if (subEngWeight) {
-      subEngWeight.textContent = `${t.withBoxPrefix}: ${metrics.powertrainWeightKg} kg`;
-    }
-    if (valEngSize) {
-      const d = metrics.dimensions;
-      valEngSize.textContent = `${d.lengthMm} × ${d.widthMm} × ${d.depthMm} mm`;
-    }
-    if (subEngSize) {
-      subEngSize.textContent = `${metrics.dimensions.volumeLiters} L · ${metrics.bayFitLabel}`;
-    }
-    if (valDynamics) {
-      valDynamics.textContent = `${metrics.powerToWeightKwPerT} kW/T (${metrics.powerToWeightHpPerT} hp/T) · ${metrics.torqueToWeightNmPerT} Nm/T`;
-    }
-    if (subDynamics) {
-      subDynamics.textContent = `0–100: ${metrics.zeroTo100Sec}s · Max: ${metrics.topSpeedKmh} km/h · ${metrics.maxGradePct}%`;
+    if (isChassisHost && chassisCfg && chassisMetrics) {
+      const signKg = (v: number) => `${v > 0 ? '+' : v < 0 ? '' : '±'}${v.toFixed(1)} kg`;
+      if (valEngWeight) {
+        valEngWeight.textContent = `${metrics.totalWeightKg} kg (${signKg(chassisMetrics.totalWeightDeltaKg)})`;
+      }
+      if (subEngWeight) {
+        subEngWeight.textContent =
+          lang === 'en'
+            ? `Powertrain: ${metrics.powertrainWeightKg} kg · Unsprung ${signKg(chassisMetrics.unsprungWeightDeltaKg)}`
+            : `Motor/Cx: ${metrics.powertrainWeightKg} kg · Não susp. ${signKg(chassisMetrics.unsprungWeightDeltaKg)}`;
+      }
+      if (valEngSize) {
+        valEngSize.textContent = `${chassisCfg.wheelbase_mm} × ${chassisCfg.track_width_mm} mm`;
+      }
+      if (subEngSize) {
+        const hStr = `${chassisCfg.ride_height_mm > 0 ? '+' : ''}${chassisCfg.ride_height_mm} mm`;
+        subEngSize.textContent =
+          lang === 'en'
+            ? `${chassisCfg.drivetrain_type} (${chassisCfg.weight_balance_front_pct}% F) · Ride ${hStr}`
+            : `${chassisCfg.drivetrain_type} (${chassisCfg.weight_balance_front_pct}% F) · Alt. ${hStr}`;
+      }
+      if (valDynamics) {
+        valDynamics.textContent = `${metrics.powerToWeightKwPerT} kW/T · 0–100: ${metrics.zeroTo100Sec}s`;
+      }
+      if (subDynamics) {
+        subDynamics.textContent = `100–0: ${chassisMetrics.brakeDistance100To0M}m (${chassisCfg.brake_pistons}P) · Lat ×${chassisMetrics.lateralGripMult.toFixed(2)}G`;
+      }
+    } else {
+      if (valEngWeight) {
+        valEngWeight.textContent = `${metrics.engineCoreWeightKg} kg (${Math.round(metrics.engineCoreWeightKg * 2.20462)} lb)`;
+      }
+      if (subEngWeight) {
+        subEngWeight.textContent = `${t.withBoxPrefix}: ${metrics.powertrainWeightKg} kg`;
+      }
+      if (valEngSize) {
+        const d = metrics.dimensions;
+        valEngSize.textContent = `${d.lengthMm} × ${d.widthMm} × ${d.depthMm} mm`;
+      }
+      if (subEngSize) {
+        subEngSize.textContent = `${metrics.dimensions.volumeLiters} L · ${metrics.bayFitLabel}`;
+      }
+      if (valDynamics) {
+        valDynamics.textContent = `${metrics.powerToWeightKwPerT} kW/T (${metrics.powerToWeightHpPerT} hp/T) · ${metrics.torqueToWeightNmPerT} Nm/T`;
+      }
+      if (subDynamics) {
+        subDynamics.textContent = `0–100: ${metrics.zeroTo100Sec}s · Max: ${metrics.topSpeedKmh} km/h · ${metrics.maxGradePct}%`;
+      }
     }
 
     const ai = evaluateFineTunerAi({
@@ -307,6 +377,8 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       metrics,
       iceConfig: ctx.iceConfig,
       evConfig: ctx.evConfig,
+      chassisConfig: chassisCfg,
+      chassisFocus: isChassisHost,
       hasRedlineAlert: ctx.hasRedlineAlert,
       lang,
     });
@@ -390,6 +462,8 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     setTxt('ft-ai-rec-lbl', t.aiRecLbl);
 
     if (btnReplay) {
+      const ctxNow = hooks.getContext();
+      btnReplay.hidden = (ctxNow.mountMode || ctxNow.mode) === 'chassis';
       btnReplay.textContent = t.replay;
       btnReplay.title = t.replayTitle;
     }
@@ -434,7 +508,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
   function playIntroAnimation() {
     const ctx = hooks.getContext();
-    if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher') {
+    if (!appState.isFineTunerEnabled() || ctx.mode === 'launcher' || ctx.mountMode === 'chassis') {
       render();
       return;
     }
@@ -482,7 +556,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
   function onModeVisibilityChange() {
     const ctx = hooks.getContext();
-    syncMountTarget(ctx.mode);
+    syncMountTarget(ctx.mountMode || ctx.mode);
     if (ctx.mode === 'launcher') {
       stopIntroAnimation();
       if (panel) panel.hidden = true;

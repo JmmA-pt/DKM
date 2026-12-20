@@ -274,13 +274,17 @@ export function drawTrackChart(
     ctx.textAlign = 'left';
     ctx.fillText(speedTag, tagX + 4, tagY - 1);
 
-    // Lap complete badge inside corner of mini-screen
+    // Lap status / complete badge inside corner of mini-screen
+    const lang = opts.lang === 'en' ? 'en' : 'pt';
     if (run.lapFinished) {
-      const lang = opts.lang === 'en' ? 'en' : 'pt';
       const doneTxt =
-        lang === 'en'
-          ? `🏁 LAP: ${formatLapTime(run.elapsedSec)}`
-          : `🏁 VOLTA: ${formatLapTime(run.elapsedSec)}`;
+        run.totalLaps > 1
+          ? lang === 'en'
+            ? `🏁 ${run.totalLaps} LAPS: ${formatLapTime(run.elapsedSec)}`
+            : `🏁 ${run.totalLaps} VOLTAS: ${formatLapTime(run.elapsedSec)}`
+          : lang === 'en'
+            ? `🏁 LAP: ${formatLapTime(run.elapsedSec)}`
+            : `🏁 VOLTA: ${formatLapTime(run.elapsedSec)}`;
       ctx.font = '700 9.5px "JetBrains Mono", monospace';
       const bw = ctx.measureText(doneTxt).width + 14;
       const bx = cw - bw - 8;
@@ -295,6 +299,25 @@ export function drawTrackChart(
       ctx.fillStyle = '#ecfdf5';
       ctx.textAlign = 'left';
       ctx.fillText(doneTxt, bx + 7, by + 13);
+    } else if (run.totalLaps > 1) {
+      const lapTxt =
+        lang === 'en'
+          ? `LAP ${run.currentLap} / ${run.totalLaps}`
+          : `VOLTA ${run.currentLap} / ${run.totalLaps}`;
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      const bw = ctx.measureText(lapTxt).width + 12;
+      const bx = cw - bw - 8;
+      const by = 8;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'left';
+      ctx.fillText(lapTxt, bx + 6, by + 12);
     }
   }
 

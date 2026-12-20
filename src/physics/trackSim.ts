@@ -1,10 +1,13 @@
 import type {
+  ChassisConfig,
   DynoPoint,
   EngineMode,
   EvConfig,
   IceConfig,
   VehicleArchetypeId,
 } from '../types/powertrain';
+import { appState } from '../state/appState';
+import { computeChassisMetrics } from './chassisPhysics';
 import {
   computeEvPhysicalDimensionsAndWeight,
   computeIcePhysicalDimensionsAndWeight,
@@ -79,6 +82,7 @@ export interface TrackVehicleInput {
   dynoPoints: DynoPoint[];
   iceConfig?: IceConfig;
   evConfig?: EvConfig;
+  chassisConfig?: ChassisConfig;
   evEffPct?: number;
   customGearRatios?: number[];
 }
@@ -107,6 +111,11 @@ export interface TrackRunState {
   running: boolean;
   lapFinished: boolean;
   simSpeed: number;
+  totalLaps: number;
+  currentLap: number;
+  lapTimesSec: number[];
+  bestLapTimeSec: number | null;
+  lastLapTimeSec: number | null;
   distanceM: number;
   progress: number;
   elapsedSec: number;
@@ -142,6 +151,8 @@ export interface TrackRunState {
   _energyAccumJ: number;
   _powerIntegralKwSec: number;
   _lastTrailDistM: number;
+  _lapStartElapsedSec: number;
+  _lapStartDistM: number;
 }
 
 interface ArchetypeTrackDynamics {
@@ -706,7 +717,14 @@ export function buildTrackGeometry(circuitId: TrackCircuitId): TrackGeometry {
 function resolveVehicleParams(input: TrackVehicleInput) {
   const archId: VehicleArchetypeId = input.archetypeId || 'track';
   const arch = VEHICLE_ARCHETYPES[archId] || VEHICLE_ARCHETYPES.track;
-  const dyn = ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track;
+  const baseDyn = ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track;
+  const chassis = input.chassisConfig ?? appState.getChassisConfig();
+  const chassisM = computeChassisMetrics(chassis);
+  const dyn = {
+    muBase: Math.round(baseDyn.muBase * chassisM.lateralGripMult * 1000) / 1000,
+    brakeG: Math.round(baseDyn.brakeG * (chassisM.brakeDecelG / 1.04) * 1000) / 1000,
+    downforceClA: baseDyn.downforceClA,
+  };
   const isEv = input.mode === 'electric';
 
   let weightT = Number(input.vehicleWeightTonnes);
@@ -717,7 +735,9 @@ function resolveVehicleParams(input: TrackVehicleInput) {
         : input.iceConfig
           ? computeIcePhysicalDimensionsAndWeight(input.iceConfig).powertrainWeightKg
           : 210;
-    weightT = (1180 + powertrainKg) / 1000;
+    weightT = (1180 + powertrainKg + chassisM.totalWeightDeltaKg) / 1000;
+  } else {
+    weightT = Math.max(0.75, weightT + chassisM.totalWeightDeltaKg / 1000);
   }
   weightT = Math.max(0.75, Math.min(30, weightT));
   const massKg = weightT * 1000;
@@ -751,11 +771,10 @@ function resolveVehicleParams(input: TrackVehicleInput) {
         input.iceConfig?.clutch_count
       );
 
+  const chassisLossAdjust = chassisM.drivetrainEfficiency / 0.89;
   const drivetrainEff = isEv
-    ? Math.max(0.84, Math.min(0.97, (input.evEffPct || 94) / 100))
-    : behavior.isContinuous
-      ? 0.87
-      : 0.9;
+    ? Math.max(0.84, Math.min(0.97, ((input.evEffPct || 94) / 100) * Math.min(1.01, chassisLossAdjust)))
+    : (behavior.isContinuous ? 0.87 : 0.9) * Math.max(0.91, Math.min(1.04, chassisLossAdjust));
 
   const idleRpm = Math.max(0, input.idleRpm || (isEv ? 0 : 850));
   const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 6500));
@@ -773,6 +792,7 @@ function resolveVehicleParams(input: TrackVehicleInput) {
   return {
     arch,
     dyn,
+    chassisM,
     weightT,
     massKg,
     wheelRadiusM,
@@ -804,7 +824,8 @@ function evaluateBestGearForSpeed(
   input: TrackVehicleInput
 ): { gear: number; rpm: number; wheelForceN: number; enginePowerKw: number } {
   const g = 9.81;
-  const maxTireForce = vp.massKg * g * Math.min(1.85, vp.dyn.muBase * 1.05);
+  const launchBoost = speedMs < 24 ? Math.max(0.85, vp.chassisM.launchGripMult) : 1.0;
+  const maxTireForce = vp.massKg * g * Math.min(2.15, vp.dyn.muBase * 1.05 * launchBoost);
 
   if (vp.behavior.isContinuous) {
     const targetRpm = Math.min(vp.maxRpm * 0.96, Math.max(vp.idleRpm + 400, vp.maxRpm * 0.88));
@@ -981,15 +1002,22 @@ export function createTrackRunState(
   geom: TrackGeometry,
   _profile: TrackProfileEstimate,
   input: TrackVehicleInput,
-  simSpeed = 2
+  simSpeed = 1,
+  totalLaps = 1
 ): TrackRunState {
   const vp = resolveVehicleParams(input);
   const s0 = geom.samples[0];
+  const cleanLaps = geom.spec.isDragStrip ? 1 : Math.max(1, Math.round(Number(totalLaps) || 1));
 
   return {
     running: false,
     lapFinished: false,
     simSpeed,
+    totalLaps: cleanLaps,
+    currentLap: 1,
+    lapTimesSec: [],
+    bestLapTimeSec: null,
+    lastLapTimeSec: null,
     distanceM: 0,
     progress: 0,
     elapsedSec: 0,
@@ -1025,6 +1053,8 @@ export function createTrackRunState(
     _energyAccumJ: 0,
     _powerIntegralKwSec: 0,
     _lastTrailDistM: 0,
+    _lapStartElapsedSec: 0,
+    _lapStartDistM: 0,
   };
 }
 
@@ -1087,7 +1117,8 @@ export function stepTrackSimulation(
   for (let step = 0; step < steps; step++) {
     if (run.lapFinished) break;
 
-    const pos = sampleTrackAtDistance(geom, run.distanceM);
+    const lapSampleDist = geom.spec.isDragStrip ? run.distanceM - run._lapStartDistM : run.distanceM;
+    const pos = sampleTrackAtDistance(geom, lapSampleDist);
     const look1 = Math.min(n - 1, pos.idx + 1);
     const look2 = Math.min(n - 1, pos.idx + 2);
     const vTarget = Math.min(
@@ -1146,7 +1177,9 @@ export function stepTrackSimulation(
     const dynoNow = sampleDynoAtRpm(input.dynoPoints, Math.min(vp.maxRpm, activeRpm), !vp.isEv);
 
     const shiftFactor = run.shiftCutTimerSec > 0 ? 0.12 : 1.0;
-    const maxTireForce = vp.massKg * g * Math.min(1.85, vp.dyn.muBase * 1.05);
+    const launchBoost =
+      run.speedMs < 24 ? Math.max(0.85, vp.chassisM.launchGripMult) : 1.0;
+    const maxTireForce = vp.massKg * g * Math.min(2.15, vp.dyn.muBase * 1.05 * launchBoost);
     const wheelForceN =
       throttle > 0
         ? Math.min(
@@ -1194,17 +1227,22 @@ export function stepTrackSimulation(
 
     const s1Dist = geom.totalLengthMeters * geom.spec.sectorSplits[0];
     const s2Dist = geom.totalLengthMeters * geom.spec.sectorSplits[1];
-    if (run.sectorTimesSec[0] === null && run.distanceM >= s1Dist) {
-      run.sectorTimesSec[0] = run.elapsedSec;
+    const lapDistM = run.distanceM - run._lapStartDistM;
+    const lapElapsedSec = run.elapsedSec - run._lapStartElapsedSec;
+    if (run.sectorTimesSec[0] === null && lapDistM >= s1Dist) {
+      run.sectorTimesSec[0] = lapElapsedSec;
       run.currentSector = 2;
     }
-    if (run.sectorTimesSec[1] === null && run.distanceM >= s2Dist) {
-      run.sectorTimesSec[1] = run.elapsedSec - (run.sectorTimesSec[0] || 0);
+    if (run.sectorTimesSec[1] === null && lapDistM >= s2Dist) {
+      run.sectorTimesSec[1] = lapElapsedSec - (run.sectorTimesSec[0] || 0);
       run.currentSector = 3;
     }
 
     if (run.distanceM - run._lastTrailDistM >= Math.max(18, geom.totalLengthMeters / 240)) {
-      const nextPos = sampleTrackAtDistance(geom, run.distanceM);
+      const trailSampleDist = geom.spec.isDragStrip
+        ? run.distanceM - run._lapStartDistM
+        : run.distanceM;
+      const nextPos = sampleTrackAtDistance(geom, trailSampleDist);
       run.trail.push({
         rx: nextPos.rx,
         ry: nextPos.ry,
@@ -1214,27 +1252,45 @@ export function stepTrackSimulation(
       run._lastTrailDistM = run.distanceM;
     }
 
-    if (run.distanceM >= geom.totalLengthMeters) {
-      run.distanceM = geom.totalLengthMeters;
-      run.lapFinished = true;
-      run.running = false;
-      const s1 = run.sectorTimesSec[0] || run.elapsedSec * geom.spec.sectorSplits[0];
+    if (lapDistM >= geom.totalLengthMeters) {
+      const s1 = run.sectorTimesSec[0] || lapElapsedSec * geom.spec.sectorSplits[0];
       const s2 =
         run.sectorTimesSec[1] ||
-        run.elapsedSec * (geom.spec.sectorSplits[1] - geom.spec.sectorSplits[0]);
-      run.sectorTimesSec[2] = Math.max(0.5, run.elapsedSec - s1 - s2);
+        lapElapsedSec * (geom.spec.sectorSplits[1] - geom.spec.sectorSplits[0]);
+      run.sectorTimesSec[2] = Math.max(0.5, lapElapsedSec - s1 - s2);
+      run.lapTimesSec.push(lapElapsedSec);
+      run.lastLapTimeSec = lapElapsedSec;
+      run.bestLapTimeSec =
+        run.bestLapTimeSec === null ? lapElapsedSec : Math.min(run.bestLapTimeSec, lapElapsedSec);
+
+      if (!geom.spec.isDragStrip && run.currentLap < run.totalLaps) {
+        run.currentLap += 1;
+        run._lapStartDistM += geom.totalLengthMeters;
+        run._lapStartElapsedSec = run.elapsedSec;
+        run.currentSector = 1;
+        run.sectorTimesSec = [null, null, null];
+      } else {
+        run.distanceM = run._lapStartDistM + geom.totalLengthMeters;
+        run.lapFinished = true;
+        run.running = false;
+      }
     }
   }
 
-  const finalPos = sampleTrackAtDistance(
-    geom,
-    run.lapFinished ? geom.totalLengthMeters : run.distanceM
-  );
+  const finalSampleDist = run.lapFinished
+    ? geom.totalLengthMeters
+    : geom.spec.isDragStrip
+      ? run.distanceM - run._lapStartDistM
+      : run.distanceM;
+  const finalPos = sampleTrackAtDistance(geom, finalSampleDist);
   run.rx = finalPos.rx;
   run.ry = finalPos.ry;
   run.tx = finalPos.tx;
   run.ty = finalPos.ty;
-  run.progress = Math.max(0, Math.min(1, run.distanceM / Math.max(1, geom.totalLengthMeters)));
+  const curLapProgress = (run.distanceM - run._lapStartDistM) / Math.max(1, geom.totalLengthMeters);
+  run.progress = run.lapFinished
+    ? 1
+    : Math.max(0, Math.min(1, curLapProgress));
   run.speedKmh = Math.round(run.speedMs * 3.6);
   run.avgSpeedKmh =
     run.elapsedSec > 0.05

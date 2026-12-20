@@ -5,6 +5,7 @@ import './styles/modals.css';
 import './styles/ev.css';
 import './styles/steam.css';
 import './styles/jet.css';
+import './styles/chassis.css';
 
 import { appState } from './state/appState';
 import type { EngineSnapshot, SavedEngine } from './types/powertrain';
@@ -17,6 +18,7 @@ import { initClearViewControls } from './ui/clearView';
 import { createLauncherController, type LaunchableMode, type LauncherController } from './ui/launcher';
 import type { SteamController } from './ui/steamController';
 import type { TrackModeController } from './ui/trackModeController';
+import type { ChassisController } from './ui/chassisController';
 
 let iceCtrl: IceController | null = null;
 let evCtrl: EvController | null = null;
@@ -26,12 +28,14 @@ let fineTunerCtrl: FineTunerController | null = null;
 let trackCtrl: TrackModeController | null = null;
 let steamCtrl: SteamController | null = null;
 let jetCtrl: JetController | null = null;
+let chassisCtrl: ChassisController | null = null;
 
 let icePromise: Promise<IceController> | null = null;
 let evPromise: Promise<EvController> | null = null;
 let trackPromise: Promise<TrackModeController> | null = null;
 let steamPromise: Promise<SteamController> | null = null;
 let jetPromise: Promise<JetController> | null = null;
+let chassisPromise: Promise<ChassisController> | null = null;
 let fineTunerPromise: Promise<FineTunerController> | null = null;
 let garagePromise: Promise<GarageModalController> | null = null;
 
@@ -42,6 +46,40 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
       fineTunerCtrl = createFineTunerPanel({
         getContext: () => {
           const mode = appState.activePowertrainMode;
+          if (mode === 'chassis') {
+            const origin = appState.lastEngineOriginMode;
+            const cPage = chassisCtrl ? chassisCtrl.getPage() : 0;
+            const isFtPage = cPage === 5;
+            if (origin === 'electric' && evCtrl) {
+              const d = evCtrl.getFineTunerData();
+              return {
+                mode: 'electric',
+                mountMode: 'chassis',
+                peakPowerKw: d.peakPowerKw,
+                peakTorqueNm: d.peakTorqueNm,
+                maxRpm: d.maxRpm,
+                evConfig: d.config,
+                evEffPct: d.effPct,
+                hasRedlineAlert: d.hasAlert,
+                isFineTunerPage: isFtPage,
+                viewer: chassisCtrl?.getViewer() || null,
+              };
+            }
+            if (iceCtrl) {
+              const d = iceCtrl.getFineTunerData();
+              return {
+                mode: origin === 'hybrid' ? 'hybrid' : 'ice',
+                mountMode: 'chassis',
+                peakPowerKw: d.peakPowerKw,
+                peakTorqueNm: d.peakTorqueNm,
+                maxRpm: d.maxRpm,
+                iceConfig: d.config,
+                hasRedlineAlert: d.hasAlert,
+                isFineTunerPage: isFtPage,
+                viewer: chassisCtrl?.getViewer() || null,
+              };
+            }
+          }
           if (mode === 'electric' && evCtrl) {
             const d = evCtrl.getFineTunerData();
             return {
@@ -91,7 +129,9 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
           });
         },
         onCloseFineTunerPage: () => {
-          if (appState.activePowertrainMode === 'electric') {
+          if (appState.activePowertrainMode === 'chassis') {
+            if (chassisCtrl?.getPage() === 5) chassisCtrl.setPage(0);
+          } else if (appState.activePowertrainMode === 'electric') {
             if (evCtrl?.getPage() === 4) evCtrl.setPage(0);
           } else if (
             appState.activePowertrainMode === 'ice' ||
@@ -252,11 +292,48 @@ function ensureJetCtrl(): Promise<JetController> {
   return jetPromise;
 }
 
+function ensureChassisCtrl(): Promise<ChassisController> {
+  if (chassisCtrl) return Promise.resolve(chassisCtrl);
+  if (!chassisPromise) {
+    chassisPromise = import('./ui/chassisController').then(({ createChassisController }) => {
+      chassisCtrl = createChassisController({
+        onShowLauncher: () => {
+          launcherCtrl.showLauncher();
+          fineTunerCtrl?.onModeVisibilityChange();
+        },
+        onBackToEngine: () => {
+          const target = appState.lastEngineOriginMode || 'ice';
+          void prepareMode(target).then(() => {
+            launcherCtrl.enterPowertrainMode(target);
+            fineTunerCtrl?.onModeVisibilityChange();
+          });
+        },
+        getActiveEngineSnapshot: () => {
+          const origin = appState.lastEngineOriginMode;
+          if (origin === 'electric' && evCtrl) return evCtrl.getSnapshot();
+          if ((origin === 'ice' || origin === 'hybrid') && iceCtrl) return iceCtrl.getSnapshot();
+          return iceCtrl?.getSnapshot() || evCtrl?.getSnapshot() || null;
+        },
+        onStateUpdated: () => {
+          fineTunerCtrl?.refresh();
+        },
+        onPageChanged: () => {
+          fineTunerCtrl?.onModeVisibilityChange();
+        },
+      });
+      chassisCtrl.setLang(appState.appLang);
+      return chassisCtrl;
+    });
+  }
+  return chassisPromise;
+}
+
 function prepareMode(mode: LaunchableMode): Promise<void> {
   const ft = ensureFineTunerCtrl();
   const gar = ensureGarageCtrl();
   let modeLoader: Promise<unknown>;
-  if (mode === 'electric') modeLoader = ensureEvCtrl();
+  if (mode === 'chassis') modeLoader = ensureChassisCtrl();
+  else if (mode === 'electric') modeLoader = ensureEvCtrl();
   else if (mode === 'track') modeLoader = ensureTrackCtrl();
   else if (mode === 'steam') modeLoader = ensureSteamCtrl();
   else if (mode === 'jet') modeLoader = ensureJetCtrl();
@@ -264,7 +341,9 @@ function prepareMode(mode: LaunchableMode): Promise<void> {
   return Promise.all([modeLoader, ft, gar]).then(() => undefined);
 }
 
-const clearViewCtrl = initClearViewControls();
+const clearViewCtrl = initClearViewControls({
+  onOpenChassisGarage: () => launcherCtrl.launchChassisGarage(),
+});
 
 launcherCtrl = createLauncherController({
   onPrepareMode: prepareMode,
@@ -298,6 +377,12 @@ launcherCtrl = createLauncherController({
       fineTunerCtrl?.onModeVisibilityChange();
     });
   },
+  onEnterChassis: (lang) => {
+    void ensureChassisCtrl().then((ctrl) => {
+      ctrl.activate(lang);
+      fineTunerCtrl?.onModeVisibilityChange();
+    });
+  },
   onDeactivateAll: () => {
     clearViewCtrl.setActive(false);
     iceCtrl?.deactivate();
@@ -305,6 +390,7 @@ launcherCtrl = createLauncherController({
     trackCtrl?.deactivate();
     steamCtrl?.deactivate();
     jetCtrl?.deactivate();
+    chassisCtrl?.deactivate();
   },
   onLangChanged: (lang) => {
     clearViewCtrl.syncLang(lang);
@@ -313,18 +399,28 @@ launcherCtrl = createLauncherController({
     trackCtrl?.setLang(lang);
     steamCtrl?.setLang(lang);
     jetCtrl?.setLang(lang);
+    chassisCtrl?.setLang(lang);
     garageCtrl?.syncLang();
     fineTunerCtrl?.syncLang(lang);
   },
   onFineTunerActivated: () => {
     const mode = appState.activePowertrainMode;
     const ensureTarget =
-      mode === 'electric' ? ensureEvCtrl() : ensureIceCtrl();
+      mode === 'chassis'
+        ? ensureChassisCtrl()
+        : mode === 'electric'
+          ? ensureEvCtrl()
+          : ensureIceCtrl();
     void Promise.all([ensureTarget, ensureFineTunerCtrl()]).then(([, ft]) => {
       if (appState.activePowertrainMode === 'launcher') {
         launcherCtrl.enterPowertrainMode('ice');
       }
-      if (appState.activePowertrainMode === 'electric') {
+      if (appState.activePowertrainMode === 'chassis') {
+        chassisCtrl?.setPage(5);
+        ft.onModeVisibilityChange();
+        ft.refresh();
+        return;
+      } else if (appState.activePowertrainMode === 'electric') {
         evCtrl?.setPage(4);
       } else if (
         appState.activePowertrainMode === 'ice' ||
@@ -375,6 +471,7 @@ appState.onStudioBgChange(() => {
   trackCtrl?.refreshStudioBg();
   steamCtrl?.refreshStudioBg();
   jetCtrl?.refreshStudioBg();
+  chassisCtrl?.refreshStudioBg();
 });
 
 appState.onGarageRgbChange(() => {
@@ -383,6 +480,7 @@ appState.onGarageRgbChange(() => {
   trackCtrl?.refreshStudioBg();
   steamCtrl?.refreshStudioBg();
   jetCtrl?.refreshStudioBg();
+  chassisCtrl?.refreshStudioBg();
 });
 
 appState.onPerfChange(() => {
@@ -391,6 +489,7 @@ appState.onPerfChange(() => {
   trackCtrl?.refreshPerfMode();
   steamCtrl?.refreshPerfMode();
   jetCtrl?.refreshPerfMode();
+  chassisCtrl?.refreshPerfMode();
 });
 
 appState.onCadRealismChange(() => {
@@ -399,11 +498,14 @@ appState.onCadRealismChange(() => {
   trackCtrl?.refreshPerfMode();
   steamCtrl?.refreshPerfMode();
   jetCtrl?.refreshPerfMode();
+  chassisCtrl?.refreshPerfMode();
 });
 
 appState.onFineTunerChange(() => {
   if (!appState.isFineTunerEnabled()) {
-    if (appState.activePowertrainMode === 'electric' && evCtrl?.getPage() === 4) {
+    if (appState.activePowertrainMode === 'chassis' && chassisCtrl?.getPage() === 5) {
+      chassisCtrl.setPage(0);
+    } else if (appState.activePowertrainMode === 'electric' && evCtrl?.getPage() === 4) {
       evCtrl.setPage(0);
     } else if (
       (appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid') &&

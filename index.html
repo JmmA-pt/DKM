@@ -911,6 +911,64 @@
             </div>
         </div>
 
+        <!-- Animação de 5 segundos enquanto carrega a Nova Garagem (Chassis & Dinâmica) -->
+        <div id="chassis-transfer-overlay" class="chassis-transfer-overlay" hidden aria-hidden="true">
+            <div class="chassis-shutter-top" aria-hidden="true"></div>
+            <div class="chassis-shutter-bottom" aria-hidden="true"></div>
+            <div class="chassis-transfer-scan" aria-hidden="true"></div>
+            <div class="chassis-transfer-stage">
+                <span class="chassis-transfer-kicker" id="chassis-transfer-kicker">NOVA GARAGEM · CHASSIS</span>
+                <h2 class="chassis-transfer-title" id="chassis-transfer-title">GARAGEM DE CHASSIS &amp; DINÂMICA</h2>
+                <div class="chassis-van-road-stage" aria-hidden="true">
+                    <div class="chassis-van-road-glow"></div>
+                    <div class="chassis-van-road-dashes"></div>
+                    <div class="chassis-van-mover" id="chassis-van-mover">
+                        <div class="chassis-van-exhaust">
+                            <span class="van-puff p1"></span>
+                            <span class="van-puff p2"></span>
+                            <span class="van-puff p3"></span>
+                        </div>
+                        <svg class="chassis-van-svg" viewBox="0 0 180 82" fill="none">
+                            <!-- Farol feixe de luz -->
+                            <polygon points="164,46 180,38 180,62 164,56" fill="rgba(56,189,248,0.22)"/>
+                            <!-- Carroçaria da carrinha de oficina -->
+                            <g class="chassis-van-body">
+                                <path d="M16 56 L16 24 Q16 16 24 16 L112 16 Q124 16 132 24 L154 36 Q164 40 166 49 L166 58 Q166 63 160 63 L22 63 Q16 63 16 56 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
+                                <!-- Faixa lateral dinâmica -->
+                                <path d="M22 44 L148 44" stroke="#2dd4bf" stroke-width="3" stroke-linecap="round"/>
+                                <!-- Janela da cabine -->
+                                <path d="M114 21 L130 24 L148 36 L114 36 Z" fill="rgba(56,189,248,0.28)" stroke="#7dd3fc" stroke-width="1.4"/>
+                                <!-- Ícone de ferramenta/chassis no painel lateral -->
+                                <rect x="30" y="25" width="72" height="12" rx="3" fill="rgba(45,212,191,0.12)" stroke="rgba(45,212,191,0.45)" stroke-width="1"/>
+                                <line x1="38" y1="31" x2="94" y2="31" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4"/>
+                                <!-- Para-choques & farol -->
+                                <rect x="158" y="45" width="8" height="7" rx="2" fill="#fde047"/>
+                                <rect x="14" y="46" width="5" height="8" rx="1.5" fill="#ef4444"/>
+                            </g>
+                            <!-- Roda traseira -->
+                            <g class="chassis-van-wheel" transform="translate(48, 63)">
+                                <circle cx="0" cy="0" r="13" fill="#020617" stroke="#94a3b8" stroke-width="2.4"/>
+                                <g class="van-wheel-spokes">
+                                    <circle cx="0" cy="0" r="6" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+                                    <line x1="-6" y1="0" x2="6" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="0" y1="-6" x2="0" y2="6" stroke="#e2e8f0" stroke-width="1.8"/>
+                                </g>
+                            </g>
+                            <!-- Roda dianteira -->
+                            <g class="chassis-van-wheel" transform="translate(134, 63)">
+                                <circle cx="0" cy="0" r="13" fill="#020617" stroke="#94a3b8" stroke-width="2.4"/>
+                                <g class="van-wheel-spokes">
+                                    <circle cx="0" cy="0" r="6" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+                                    <line x1="-6" y1="0" x2="6" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="0" y1="-6" x2="0" y2="6" stroke="#e2e8f0" stroke-width="1.8"/>
+                                </g>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     <div id="app-ice" class="app-mode-shell" hidden>
     <!-- Motor 3D no background sobre a grelha -->
     <div id="motor-bg-stage" class="motor-bg-stage">
@@ -2405,9 +2463,9 @@
                             <label id="trk-lbl-controls">SIMULAÇÃO DE VOLTA</label>
                             <div class="track-sim-actions">
                                 <button type="button" class="btn-3d-ctrl track-btn-run" id="trk-btn-run">▶ Simular Volta</button>
-                                <button type="button" class="btn-3d-ctrl" id="trk-btn-speed" title="Velocidade da simulação">2×</button>
+                                <button type="button" class="btn-3d-ctrl" id="trk-btn-speed" title="Número de voltas a simular (1, 2 ou 5)">1 Volta</button>
                                 <button type="button" class="btn-3d-ctrl" id="trk-btn-reset">↺ Reiniciar</button>
-                                <button type="button" class="btn-3d-ctrl" id="trk-btn-finish" title="Avançar até ao final da volta">⏭ Fim</button>
+                                <button type="button" class="btn-3d-ctrl" id="trk-btn-finish" title="Avançar até ao final da simulação">⏭ Fim</button>
                                 <button type="button" class="btn-3d-ctrl ativo" id="trk-btn-sound">🔊 Som</button>
                             </div>
                         </div>
@@ -2433,6 +2491,280 @@
                             <strong class="ft-m-val" id="trk-val-energy">~2.40 L / volta</strong>
                             <small class="ft-m-sub" id="trk-sub-energy">Stint ~24.0 voltas/depósito</small>
                         </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Nova Garagem 3D: Chassis, Tração, Travões, Diferencial & Suspensão -->
+    <div id="app-chassis" class="app-mode-shell chassis-mode-shell" hidden>
+        <div id="chassis-motor-bg-stage" class="motor-bg-stage">
+            <canvas id="chassis-3d-canvas" class="motor-3d-canvas" aria-label="Modelo 3D interativo de chassis, tração, travões, diferencial e suspensão"></canvas>
+        </div>
+
+        <div class="ui-layer">
+            <div class="topbar-row">
+                <div class="topbar-subsystems-wrap">
+                    <nav class="dashboard-topbar topbar-subsystems" aria-label="Navegação da Garagem de Chassis">
+                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="chassis-btn-back-motor">← Voltar ao Motor</button>
+                        <button type="button" class="btn-3d-ctrl" id="chassis-btn-back-launcher">← Início</button>
+                    </nav>
+                </div>
+
+                <div class="dashboard-topbar topbar-controls">
+                    <button type="button" class="btn-3d-ctrl ativo" id="chassis-btn-3d-cutaway" aria-pressed="true">Vista Corte</button>
+                    <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-exploded" aria-pressed="false">Vista Explosiva</button>
+                    <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>
+                    <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-reset">Repor Vista</button>
+                    <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="chassis-btn-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="chassis-settings-lbl">Definições</span></button>
+                </div>
+            </div>
+
+            <main class="dashboard-container" id="chassis-dashboard-main">
+                <div class="motor-spacer">
+                    <div class="engine-action-dock" id="chassis-engine-dock">
+                        <div class="engine-dock-controls">
+                            <button type="button" class="btn-3d-ctrl ativo" id="chassis-btn-run" aria-pressed="true">▶ Ligar Rolos</button>
+                            <button type="button" class="btn-3d-ctrl" id="chassis-btn-brake" aria-pressed="false">🛑 Testar Travão</button>
+                        </div>
+                        <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill">
+                                <span id="chassis-lbl-tel-speed">ROLOS</span>
+                                <strong id="chassis-tel-speed">80 km/h</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="chassis-lbl-tel-launch">TRAÇÃO ARRANQUE</span>
+                                <strong id="chassis-tel-launch">×1.03</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="chassis-lbl-tel-brake">100–0 KM/H</span>
+                                <strong id="chassis-tel-brake">39.5 m</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="chassis-lbl-tel-lat">CURVA LATERAL</span>
+                                <strong id="chassis-tel-lat">×1.03 G</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panels-right-col" id="chassis-panels-right-col">
+                    <section class="widget-card widget-dyno widget-chassis-telemetry" id="widget-chassis-tel" aria-label="Telemetria de Chassis">
+                        <div class="widget-header">
+                            <span class="ficha-titulo" id="chassis-tel-title">DINÂMICA DO CHASSIS</span>
+                            <div class="dyno-header-actions">
+                                <span class="widget-badge" id="chassis-score-badge">SCORE 58 / 100</span>
+                            </div>
+                        </div>
+                        <div class="chassis-tel-bars">
+                            <div class="chassis-bar-row">
+                                <div class="chassis-bar-head">
+                                    <span id="chassis-bar-lbl-launch">Arranque / Tração</span>
+                                    <strong id="chassis-bar-val-launch">×1.03</strong>
+                                </div>
+                                <div class="chassis-bar-track"><div class="chassis-bar-fill fill-launch" id="chassis-bar-fill-launch"></div></div>
+                            </div>
+                            <div class="chassis-bar-row">
+                                <div class="chassis-bar-head">
+                                    <span id="chassis-bar-lbl-brake">Desaceleração Travagem</span>
+                                    <strong id="chassis-bar-val-brake">1.04 G</strong>
+                                </div>
+                                <div class="chassis-bar-track"><div class="chassis-bar-fill fill-brake" id="chassis-bar-fill-brake"></div></div>
+                            </div>
+                            <div class="chassis-bar-row">
+                                <div class="chassis-bar-head">
+                                    <span id="chassis-bar-lbl-corner">Aderência Lateral</span>
+                                    <strong id="chassis-bar-val-corner">×1.03</strong>
+                                </div>
+                                <div class="chassis-bar-track"><div class="chassis-bar-fill fill-corner" id="chassis-bar-fill-corner"></div></div>
+                            </div>
+                            <div class="chassis-bar-row">
+                                <div class="chassis-bar-head">
+                                    <span id="chassis-bar-lbl-fade">Resistência Térmica Travões</span>
+                                    <strong id="chassis-bar-val-fade">54%</strong>
+                                </div>
+                                <div class="chassis-bar-track"><div class="chassis-bar-fill fill-fade" id="chassis-bar-fill-fade"></div></div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </main>
+
+            <section class="widget-card widget-configs config-bar-inferior chassis-config-bar" id="chassis-widget-3">
+                <div class="widget-header config-bar-header">
+                    <span class="ficha-titulo" id="chassis-cfg-page-title">1 · DIMENSÕES DO CHASSIS &amp; EQUILÍBRIO</span>
+                    <div class="config-header-right">
+                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="chassis-btn-bottom-back-motor">← Voltar ao Motor</button>
+                        <div class="page-nav" role="navigation" aria-label="Páginas da Garagem de Chassis">
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
+                            <div class="page-dots" id="chassis-page-dots">
+                                <button type="button" class="btn-page-num ativo" id="chassis-page-dot-0" data-chassis-page="0" aria-current="page">1</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-1" data-chassis-page="1">2</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-2" data-chassis-page="2">3</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-3" data-chassis-page="3">4</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-4" data-chassis-page="4">5</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-5" data-chassis-page="5">6</button>
+                            </div>
+                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
+                        </div>
+                        <span class="widget-badge badge-live" id="chassis-cfg-live-badge">MODELO 3D ATIVO</span>
+                    </div>
+                </div>
+
+                <!-- Página 1: Dimensões do Chassis & Posição / Equilíbrio do Motor -->
+                <div class="config-page ativo" id="chassis-cfg-page-0" data-chassis-pane="0">
+                    <div class="config-page-grid grid-cols-4">
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-wheelbase" id="chassis-lbl-wheelbase">DISTÂNCIA ENTRE EIXOS</label>
+                                <strong class="chassis-slider-val" id="chassis-val-wheelbase">2700 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-wheelbase" class="chassis-range" min="2000" max="5000" step="10" value="2700">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-track-width" id="chassis-lbl-track-width">LARGURA / BITOLA</label>
+                                <strong class="chassis-slider-val" id="chassis-val-track-width">1620 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-track-width" class="chassis-range" min="1200" max="3000" step="10" value="1620">
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-eng-pos" id="chassis-lbl-eng-pos">POSIÇÃO DO MOTOR</label>
+                            <select id="chassis-select-eng-pos" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-weight-balance" id="chassis-lbl-weight-balance">EQUILÍBRIO DE PESO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-weight-balance">54% F / 46% T</strong>
+                            </div>
+                            <input type="range" id="chassis-range-weight-balance" class="chassis-range" min="35" max="70" step="1" value="54">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 2: Tração & Veios -->
+                <div class="config-page" id="chassis-cfg-page-1" data-chassis-pane="1">
+                    <div class="config-page-grid grid-cols-3">
+                        <div class="campo-grupo">
+                            <label for="chassis-select-dt-type" id="chassis-lbl-dt-type">TIPO DE TRAÇÃO</label>
+                            <select id="chassis-select-dt-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-dt-mat" id="chassis-lbl-dt-mat">MATERIAL DOS VEIOS</label>
+                            <select id="chassis-select-dt-mat" class="input-cyber"></select>
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-dt">42.0 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-dt"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 3: Diferencial -->
+                <div class="config-page" id="chassis-cfg-page-2" data-chassis-pane="2">
+                    <div class="config-page-grid grid-cols-3">
+                        <div class="campo-grupo">
+                            <label for="chassis-select-diff-type" id="chassis-lbl-diff-type">TIPO DE DIFERENCIAL</label>
+                            <select id="chassis-select-diff-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-diff-mat" id="chassis-lbl-diff-mat">MATERIAL DO DIFERENCIAL</label>
+                            <select id="chassis-select-diff-mat" class="input-cyber"></select>
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-diff">29.0 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-diff"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 4: Travões -->
+                <div class="config-page" id="chassis-cfg-page-3" data-chassis-pane="3">
+                    <div class="config-page-grid grid-cols-6">
+                        <div class="campo-grupo">
+                            <label for="chassis-select-brk-type" id="chassis-lbl-brk-type">TIPO DE TRAVÕES</label>
+                            <select id="chassis-select-brk-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-brk-mat" id="chassis-lbl-brk-mat">MATERIAL DISCOS &amp; PINÇAS</label>
+                            <select id="chassis-select-brk-mat" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-brk-pistons" id="chassis-lbl-brk-pistons">N.º DE PISTÕES</label>
+                            <select id="chassis-select-brk-pistons" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-brake-front" id="chassis-lbl-brake-front">DISCO DIANTEIRO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-brake-front">320 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-brake-front" class="chassis-range" min="260" max="440" step="5" value="320">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-brake-rear" id="chassis-lbl-brake-rear">DISCO TRASEIRO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-brake-rear">300 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-brake-rear" class="chassis-range" min="240" max="420" step="5" value="300">
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-brk">48.0 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-brk"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 5: Suspensão & Altura -->
+                <div class="config-page" id="chassis-cfg-page-4" data-chassis-pane="4">
+                    <div class="config-page-grid grid-cols-4">
+                        <div class="campo-grupo">
+                            <label for="chassis-select-susp-type" id="chassis-lbl-susp-type">TIPO DE SUSPENSÃO</label>
+                            <select id="chassis-select-susp-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-susp-mat" id="chassis-lbl-susp-mat">MATERIAL BRAÇOS &amp; MOLAS</label>
+                            <select id="chassis-select-susp-mat" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-ride-height" id="chassis-lbl-ride-height">ALTURA AO SOLO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-ride-height">-15 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-ride-height" class="chassis-range" min="-50" max="50" step="1" value="-15">
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-susp">44.0 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-susp"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Página 6: Fine Tuner Mode -->
+                <div class="config-page" id="chassis-cfg-page-5" data-chassis-pane="5">
+                    <div id="ft-bottom-mount-chassis" class="ft-bottom-mount"></div>
+                </div>
+
+                <div class="chassis-metrics-strip" id="chassis-metrics-strip">
+                    <div class="ft-metric-card">
+                        <span class="ft-m-lbl" id="chassis-m-lbl-dt">TRAÇÃO &amp; PERDAS</span>
+                        <strong class="ft-m-val" id="chassis-m-val-dt">RWD · 11.0%</strong>
+                        <small class="ft-m-sub" id="chassis-m-sub-dt">Eficiência 89.0%</small>
+                    </div>
+                    <div class="ft-metric-card">
+                        <span class="ft-m-lbl" id="chassis-m-lbl-brk">TRAVAGEM &amp; TEMPERATURA</span>
+                        <strong class="ft-m-val" id="chassis-m-val-brk">39.5 m (100–0)</strong>
+                        <small class="ft-m-sub" id="chassis-m-sub-brk">1.04 G · Fade 54%</small>
+                    </div>
+                    <div class="ft-metric-card">
+                        <span class="ft-m-lbl" id="chassis-m-lbl-diff">DIFERENCIAL &amp; CURVA</span>
+                        <strong class="ft-m-val" id="chassis-m-val-diff">×1.03 Lateral</strong>
+                        <small class="ft-m-sub" id="chassis-m-sub-diff">Arranque ×1.03</small>
+                    </div>
+                    <div class="ft-metric-card">
+                        <span class="ft-m-lbl" id="chassis-m-lbl-mass">PESO &amp; ALTURA SUSPENSÃO</span>
+                        <strong class="ft-m-val" id="chassis-m-val-mass">±0.0 kg</strong>
+                        <small class="ft-m-sub" id="chassis-m-sub-mass">Não suspenso ±0.0 kg · -15 mm</small>
                     </div>
                 </div>
             </section>

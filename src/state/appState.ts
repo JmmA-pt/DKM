@@ -1,4 +1,5 @@
-import type { AppLang, PowertrainMode, TachometerMode } from '../types/powertrain';
+import { DEFAULT_CHASSIS_CONFIG, sanitizeChassisConfig } from '../physics/chassisPhysics';
+import type { AppLang, ChassisConfig, PowertrainMode, TachometerMode } from '../types/powertrain';
 
 type BoolListener = (enabled: boolean) => void;
 
@@ -8,6 +9,7 @@ const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
 const TACH_MODE_STORAGE_KEY = 'dkm_tachometer_mode';
+const CHASSIS_CONFIG_STORAGE_KEY = 'dkm_chassis_config';
 export const DEFAULT_GARAGE_RGB = '#73777d';
 
 export interface GaragePalette {
@@ -67,6 +69,7 @@ export function computeGaragePalette(
 
 class AppStateStore {
   public activePowertrainMode: PowertrainMode = 'launcher';
+  public lastEngineOriginMode: 'ice' | 'hybrid' | 'electric' | 'track' = 'ice';
   public appLang: AppLang = 'pt';
   private perfEnabled = false;
   private studioEnabled = false;
@@ -74,12 +77,14 @@ class AppStateStore {
   private cadRealismEnabled = false;
   private garageRgb = '';
   private tachMode: TachometerMode = 'digital';
+  private chassisConfig: ChassisConfig = { ...DEFAULT_CHASSIS_CONFIG };
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
   private fineTunerListeners = new Set<BoolListener>();
   private cadRealismListeners = new Set<BoolListener>();
   private garageRgbListeners = new Set<() => void>();
   private tachListeners = new Set<(mode: TachometerMode) => void>();
+  private chassisListeners = new Set<(cfg: ChassisConfig) => void>();
 
   constructor() {
     try {
@@ -94,6 +99,10 @@ class AppStateStore {
         savedTach === 'analog' || savedTach === 'mix' || savedTach === 'digital'
           ? savedTach
           : 'digital';
+      const savedChassis = localStorage.getItem(CHASSIS_CONFIG_STORAGE_KEY);
+      if (savedChassis) {
+        this.chassisConfig = sanitizeChassisConfig(JSON.parse(savedChassis) as Partial<ChassisConfig>);
+      }
     } catch {
       this.perfEnabled = false;
       this.studioEnabled = false;
@@ -101,6 +110,7 @@ class AppStateStore {
       this.cadRealismEnabled = false;
       this.garageRgb = '';
       this.tachMode = 'digital';
+      this.chassisConfig = { ...DEFAULT_CHASSIS_CONFIG };
     }
   }
 
@@ -347,6 +357,31 @@ class AppStateStore {
       btn.classList.toggle('ativo', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+  }
+
+  public getChassisConfig(): ChassisConfig {
+    return { ...this.chassisConfig };
+  }
+
+  public setChassisConfig(patch: Partial<ChassisConfig>): ChassisConfig {
+    this.chassisConfig = sanitizeChassisConfig({ ...this.chassisConfig, ...patch });
+    try {
+      localStorage.setItem(CHASSIS_CONFIG_STORAGE_KEY, JSON.stringify(this.chassisConfig));
+    } catch {
+      // Ignore storage errors
+    }
+    const snap = this.getChassisConfig();
+    for (const cb of this.chassisListeners) cb(snap);
+    return snap;
+  }
+
+  public resetChassisConfig(): ChassisConfig {
+    return this.setChassisConfig({ ...DEFAULT_CHASSIS_CONFIG });
+  }
+
+  public onChassisConfigChange(cb: (cfg: ChassisConfig) => void): () => void {
+    this.chassisListeners.add(cb);
+    return () => this.chassisListeners.delete(cb);
   }
 }
 

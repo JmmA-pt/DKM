@@ -1,0 +1,853 @@
+import type {
+  AppLang,
+  BrakeMaterial,
+  BrakePistonCount,
+  BrakeType,
+  ChassisConfig,
+  ChassisMetrics,
+  DifferentialMaterial,
+  DifferentialType,
+  DrivetrainMaterial,
+  DrivetrainType,
+  EnginePosition,
+  SuspensionMaterial,
+  SuspensionType,
+} from '../types/powertrain';
+
+export interface ChassisOptionSpec<T extends string> {
+  id: T;
+  labelPt: string;
+  labelEn: string;
+  notePt: string;
+  noteEn: string;
+  color: [number, number, number, number];
+  spec: [number, number];
+}
+
+export const ENGINE_POSITION_SPECS: Record<
+  EnginePosition,
+  ChassisOptionSpec<EnginePosition> & { defaultFrontPct: number; polarAgilityBonus: number }
+> = {
+  front: {
+    id: 'front',
+    labelPt: 'Motor Dianteiro (FR / FF)',
+    labelEn: 'Front-Engine (FR / FF)',
+    notePt: 'Estabilidade em reta, peso sobre o eixo diretor',
+    noteEn: 'Straight-line stability with nose weight over steering axle',
+    color: [0.38, 0.56, 0.78, 1.0],
+    spec: [0.68, 46],
+    defaultFrontPct: 54,
+    polarAgilityBonus: 0,
+  },
+  mid: {
+    id: 'mid',
+    labelPt: 'Motor Central (MR)',
+    labelEn: 'Mid-Engine (MR)',
+    notePt: 'Momento polar mínimo, entrada em curva fulminante',
+    noteEn: 'Minimal polar inertia for razor-sharp corner turn-in',
+    color: [0.20, 0.78, 0.72, 1.0],
+    spec: [0.82, 62],
+    defaultFrontPct: 45,
+    polarAgilityBonus: 0.045,
+  },
+  rear: {
+    id: 'rear',
+    labelPt: 'Motor Traseiro (RR)',
+    labelEn: 'Rear-Engine (RR)',
+    notePt: 'Peso sobre o eixo traseiro para máxima tração em arranque',
+    noteEn: 'Rear-biased mass loading rear tires for launch bite',
+    color: [0.92, 0.52, 0.18, 1.0],
+    spec: [0.76, 56],
+    defaultFrontPct: 39,
+    polarAgilityBonus: 0.015,
+  },
+};
+
+export const DEFAULT_CHASSIS_CONFIG: ChassisConfig = {
+  drivetrain_type: 'RWD',
+  drivetrain_material: 'carbon_steel',
+  brake_type: 'vented_disc',
+  brake_material: 'cast_iron',
+  brake_pistons: 4,
+  brake_front_size_mm: 320,
+  brake_rear_size_mm: 300,
+  diff_type: 'lsd_torsen',
+  diff_material: 'nodular_iron',
+  suspension_type: 'sport_progressive',
+  suspension_material: 'stamped_steel',
+  engine_position: 'front',
+  weight_balance_front_pct: 54,
+  ride_height_mm: -15,
+  wheelbase_mm: 2700,
+  track_width_mm: 1620,
+};
+
+export const DRIVETRAIN_TYPE_SPECS: Record<
+  DrivetrainType,
+  ChassisOptionSpec<DrivetrainType> & {
+    baseMassKg: number;
+    lossPct: number;
+    launchMult: number;
+    lateralMult: number;
+  }
+> = {
+  RWD: {
+    id: 'RWD',
+    labelPt: 'RWD · Tração Traseira',
+    labelEn: 'RWD · Rear-Wheel Drive',
+    notePt: 'Equilíbrio clássico, direção pura e transferência de peso traseira',
+    noteEn: 'Classic balance, pure steering feel & rear weight-transfer bite',
+    color: [0.46, 0.54, 0.64, 1.0],
+    spec: [0.74, 52],
+    baseMassKg: 42,
+    lossPct: 10.5,
+    launchMult: 1.0,
+    lateralMult: 1.01,
+  },
+  FWD: {
+    id: 'FWD',
+    labelPt: 'FWD · Tração Dianteira',
+    labelEn: 'FWD · Front-Wheel Drive',
+    notePt: 'Conjunto compacto sem veio longitudinal, menor massa e perdas',
+    noteEn: 'Compact transaxle layout without propshaft, low mass & losses',
+    color: [0.38, 0.56, 0.68, 1.0],
+    spec: [0.70, 48],
+    baseMassKg: 26,
+    lossPct: 8.5,
+    launchMult: 0.90,
+    lateralMult: 0.96,
+  },
+  AWD: {
+    id: 'AWD',
+    labelPt: 'AWD · Integral Permanente',
+    labelEn: 'AWD · All-Wheel Drive',
+    notePt: 'Arrancada explosiva às 4 rodas e tração vetorial em saída de curva',
+    noteEn: 'Explosive 4-wheel launch grip & vectoring traction on corner exit',
+    color: [0.22, 0.72, 0.68, 1.0],
+    spec: [0.82, 62],
+    baseMassKg: 68,
+    lossPct: 13.5,
+    launchMult: 1.24,
+    lateralMult: 1.07,
+  },
+  '4WD': {
+    id: '4WD',
+    labelPt: '4WD · 4×4 Caixa Redutora',
+    labelEn: '4WD · 4×4 Transfer Case',
+    notePt: 'Caixa de transferência pesada para carga extrema e máxima robustez',
+    noteEn: 'Heavy-duty transfer case built for extreme torque & off-road grit',
+    color: [0.72, 0.52, 0.24, 1.0],
+    spec: [0.58, 38],
+    baseMassKg: 94,
+    lossPct: 16.0,
+    launchMult: 1.18,
+    lateralMult: 0.97,
+  },
+};
+
+export const DRIVETRAIN_MATERIAL_SPECS: Record<
+  DrivetrainMaterial,
+  ChassisOptionSpec<DrivetrainMaterial> & { massFactor: number; lossDeltaPct: number }
+> = {
+  carbon_steel: {
+    id: 'carbon_steel',
+    labelPt: 'Aço Carbono OEM',
+    labelEn: 'OEM Carbon Steel',
+    notePt: 'Robusto e económico, maior inércia rotacional nos eixos',
+    noteEn: 'Durable and economical with higher rotating inertia',
+    color: [0.48, 0.51, 0.56, 1.0],
+    spec: [0.68, 44],
+    massFactor: 1.0,
+    lossDeltaPct: 0.5,
+  },
+  chromoly_4130: {
+    id: 'chromoly_4130',
+    labelPt: 'Aço Cromoly 4130',
+    labelEn: '4130 Chromoly Steel',
+    notePt: 'Tubular de parede fina para binários altos de arrancada',
+    noteEn: 'Thin-wall tubular steel rated for high drag-launch torque',
+    color: [0.68, 0.73, 0.80, 1.0],
+    spec: [0.82, 64],
+    massFactor: 0.82,
+    lossDeltaPct: 0.0,
+  },
+  forged_alu: {
+    id: 'forged_alu',
+    labelPt: 'Alumínio Forjado 7075',
+    labelEn: '7075 Forged Aluminum',
+    notePt: 'Veio leve que reduz perdas e acelera a resposta do motor',
+    noteEn: 'Lightweight shaft lowering rotating inertia & drivetrain lag',
+    color: [0.78, 0.83, 0.90, 1.0],
+    spec: [0.88, 72],
+    massFactor: 0.65,
+    lossDeltaPct: -0.6,
+  },
+  carbon_fiber: {
+    id: 'carbon_fiber',
+    labelPt: 'Fibra de Carbono',
+    labelEn: 'Carbon Fiber Composite',
+    notePt: 'Massa mínima, amortecimento de torção e máxima eficiência',
+    noteEn: 'Ultra-low mass, torsional damping & peak drivetrain efficiency',
+    color: [0.16, 0.18, 0.21, 1.0],
+    spec: [0.46, 34],
+    massFactor: 0.44,
+    lossDeltaPct: -1.3,
+  },
+};
+
+export const BRAKE_TYPE_SPECS: Record<
+  BrakeType,
+  ChassisOptionSpec<BrakeType> & {
+    baseMassKg: number;
+    rotorRadiusScale: number;
+    decelMult: number;
+    fadeBonus: number;
+    caliperColor: [number, number, number, number];
+  }
+> = {
+  solid_disc: {
+    id: 'solid_disc',
+    labelPt: 'Disco Sólido Clássico',
+    labelEn: 'Classic Solid Disc',
+    notePt: 'Disco maciço leve de estrada, menor dissipação em uso intenso',
+    noteEn: 'Simple lightweight solid disc, prone to heat soak on track',
+    color: [0.50, 0.53, 0.58, 1.0],
+    spec: [0.60, 38],
+    baseMassKg: 42,
+    rotorRadiusScale: 0.90,
+    decelMult: 0.93,
+    fadeBonus: -8,
+    caliperColor: [0.32, 0.35, 0.40, 1.0],
+  },
+  vented_disc: {
+    id: 'vented_disc',
+    labelPt: 'Discos Ventilados OEM',
+    labelEn: 'OEM Vented Discs',
+    notePt: 'Canais internos radiais · Bom tato urbano e refrigeração base',
+    noteEn: 'Internal radial cooling vanes · Smooth street modulation',
+    color: [0.58, 0.61, 0.66, 1.0],
+    spec: [0.72, 48],
+    baseMassKg: 48,
+    rotorRadiusScale: 0.94,
+    decelMult: 1.0,
+    fadeBonus: 0,
+    caliperColor: [0.35, 0.39, 0.45, 1.0],
+  },
+  drilled_slotted: {
+    id: 'drilled_slotted',
+    labelPt: 'Perfurados & Ranhurados',
+    labelEn: 'Drilled & Slotted Sport',
+    notePt: 'Evacuação de gases e água com mordida inicial mais viva',
+    noteEn: 'Gas/wet evacuation with crisper initial pad bite',
+    color: [0.66, 0.70, 0.76, 1.0],
+    spec: [0.80, 62],
+    baseMassKg: 45,
+    rotorRadiusScale: 1.04,
+    decelMult: 1.07,
+    fadeBonus: 12,
+    caliperColor: [0.86, 0.19, 0.16, 1.0],
+  },
+  slotted_track: {
+    id: 'slotted_track',
+    labelPt: 'Ranhurados Endurance (J-Hook)',
+    labelEn: 'Endurance J-Hook Slotted',
+    notePt: 'Ranhuras sem furos que eliminam fissuras térmicas em pista longa',
+    noteEn: 'Crack-resistant J-hook grooves built for long endurance stints',
+    color: [0.70, 0.74, 0.80, 1.0],
+    spec: [0.84, 66],
+    baseMassKg: 46,
+    rotorRadiusScale: 1.08,
+    decelMult: 1.12,
+    fadeBonus: 18,
+    caliperColor: [0.22, 0.56, 0.92, 1.0],
+  },
+  floating_6pot: {
+    id: 'floating_6pot',
+    labelPt: 'Flutuante Bi-Partido (Alu Hat)',
+    labelEn: '2-Piece Floating Track Disc',
+    notePt: 'Campânula em alumínio flutuante que evita empeno sob alta temp.',
+    noteEn: 'Floating alloy bell preventing thermal coning under hard stops',
+    color: [0.74, 0.78, 0.84, 1.0],
+    spec: [0.86, 70],
+    baseMassKg: 41,
+    rotorRadiusScale: 1.12,
+    decelMult: 1.16,
+    fadeBonus: 24,
+    caliperColor: [0.92, 0.64, 0.12, 1.0],
+  },
+  carbon_ceramic: {
+    id: 'carbon_ceramic',
+    labelPt: 'Carbocerâmicos CCM-R',
+    labelEn: 'CCM-R Carbon-Ceramic',
+    notePt: 'Redução drástica de massa não suspensa e resistência extrema ao fade',
+    noteEn: 'Massive unsprung mass drop & fade-proof endurance braking',
+    color: [0.24, 0.26, 0.29, 1.0],
+    spec: [0.42, 30],
+    baseMassKg: 26,
+    rotorRadiusScale: 1.18,
+    decelMult: 1.22,
+    fadeBonus: 34,
+    caliperColor: [0.14, 0.78, 0.70, 1.0],
+  },
+};
+
+export const BRAKE_PISTON_OPTIONS: ReadonlyArray<{
+  count: BrakePistonCount;
+  labelPt: string;
+  labelEn: string;
+  decelMult: number;
+  fadeBonus: number;
+  massDeltaKg: number;
+}> = [
+  { count: 1, labelPt: '1 Pistão (Pinça Flutuante)', labelEn: '1-Piston Floating', decelMult: 0.92, fadeBonus: -5, massDeltaKg: -3.2 },
+  { count: 2, labelPt: '2 Pistões (Desportivo Base)', labelEn: '2-Piston Street', decelMult: 0.96, fadeBonus: 0, massDeltaKg: -1.8 },
+  { count: 4, labelPt: '4 Pistões (Pinça Fixa)', labelEn: '4-Piston Fixed', decelMult: 1.0, fadeBonus: 6, massDeltaKg: 0 },
+  { count: 6, labelPt: '6 Pistões (Monobloco GT)', labelEn: '6-Piston Monoblock', decelMult: 1.05, fadeBonus: 12, massDeltaKg: 2.0 },
+  { count: 8, labelPt: '8 Pistões (Superdesportivo)', labelEn: '8-Piston Supercar', decelMult: 1.09, fadeBonus: 16, massDeltaKg: 3.6 },
+  { count: 10, labelPt: '10 Pistões (Hipercarro)', labelEn: '10-Piston Hypercar', decelMult: 1.12, fadeBonus: 20, massDeltaKg: 4.8 },
+];
+
+export const BRAKE_MATERIAL_SPECS: Record<
+  BrakeMaterial,
+  ChassisOptionSpec<BrakeMaterial> & {
+    massFactor: number;
+    decelMult: number;
+    fadeBase: number;
+  }
+> = {
+  cast_iron: {
+    id: 'cast_iron',
+    labelPt: 'Ferro Fundido Cinzento',
+    labelEn: 'Grey Cast Iron',
+    notePt: 'Clássico e previsível a frio, pesado nos cubos',
+    noteEn: 'Predictable cold bite with heavier unsprung rotor mass',
+    color: [0.50, 0.52, 0.56, 1.0],
+    spec: [0.64, 42],
+    massFactor: 1.0,
+    decelMult: 1.0,
+    fadeBase: 54,
+  },
+  high_carbon_iron: {
+    id: 'high_carbon_iron',
+    labelPt: 'Ferro Alto Carbono + Pinça Alumínio',
+    labelEn: 'High-Carbon Iron + Alu Caliper',
+    notePt: 'Dissipação térmica superior e pinças mais rígidas',
+    noteEn: 'Higher thermal conductivity & stiffer aluminum calipers',
+    color: [0.68, 0.71, 0.76, 1.0],
+    spec: [0.80, 62],
+    massFactor: 0.88,
+    decelMult: 1.06,
+    fadeBase: 68,
+  },
+  ceramic_composite: {
+    id: 'ceramic_composite',
+    labelPt: 'Composto Cerâmico (SiC)',
+    labelEn: 'SiC Ceramic Composite',
+    notePt: 'Estável até 900 °C com metade do peso do ferro',
+    noteEn: 'Fade-free past 900 °C at roughly half the rotor weight',
+    color: [0.27, 0.29, 0.33, 1.0],
+    spec: [0.48, 32],
+    massFactor: 0.58,
+    decelMult: 1.12,
+    fadeBase: 82,
+  },
+  carbon_carbon: {
+    id: 'carbon_carbon',
+    labelPt: 'Carbono-Carbono + Pinça Titânio',
+    labelEn: 'Carbon-Carbon + Titanium Caliper',
+    notePt: 'Especificação F1/Prototipo · massa mínima e travagem extrema',
+    noteEn: 'F1/Prototype spec · featherweight unsprung mass & extreme bite',
+    color: [0.16, 0.17, 0.20, 1.0],
+    spec: [0.36, 24],
+    massFactor: 0.42,
+    decelMult: 1.18,
+    fadeBase: 92,
+  },
+};
+
+export const DIFF_TYPE_SPECS: Record<
+  DifferentialType,
+  ChassisOptionSpec<DifferentialType> & {
+    baseMassKg: number;
+    launchMult: number;
+    lateralMult: number;
+  }
+> = {
+  open: {
+    id: 'open',
+    labelPt: 'Diferencial Aberto',
+    labelEn: 'Open Differential',
+    notePt: 'Suave em curva lenta, perde tração quando a roda interior patina',
+    noteEn: 'Smooth in tight turns but spins the unloaded inside tire under power',
+    color: [0.54, 0.58, 0.64, 1.0],
+    spec: [0.68, 46],
+    baseMassKg: 26,
+    launchMult: 0.94,
+    lateralMult: 0.95,
+  },
+  lsd_torsen: {
+    id: 'lsd_torsen',
+    labelPt: 'LSD Helicoidal (Torsen)',
+    labelEn: 'Helical LSD (Torsen)',
+    notePt: 'Engrenagens sem-fim progressivas sem desgaste de discos',
+    noteEn: 'Progressive torque-sensing gears with zero clutch wear',
+    color: [0.80, 0.64, 0.28, 1.0],
+    spec: [0.82, 62],
+    baseMassKg: 29,
+    launchMult: 1.03,
+    lateralMult: 1.02,
+  },
+  lsd_clutch: {
+    id: 'lsd_clutch',
+    labelPt: 'LSD Embraiagem 2-Vias',
+    labelEn: '2-Way Clutch-Pack LSD',
+    notePt: 'Bloqueio mecânico agressivo em aceleração e travagem',
+    noteEn: 'Aggressive mechanical lock on both throttle & trail braking',
+    color: [0.88, 0.44, 0.18, 1.0],
+    spec: [0.80, 58],
+    baseMassKg: 31,
+    launchMult: 1.08,
+    lateralMult: 1.05,
+  },
+  e_diff: {
+    id: 'e_diff',
+    labelPt: 'e-Diff Vetorial Eletrónico',
+    labelEn: 'Electronic Torque-Vector e-Diff',
+    notePt: 'Atuadores instantâneos que otimizam entrada e saída de curva',
+    noteEn: 'Instant active lock maximizing corner turn-in & exit traction',
+    color: [0.22, 0.78, 0.74, 1.0],
+    spec: [0.88, 70],
+    baseMassKg: 34,
+    launchMult: 1.11,
+    lateralMult: 1.08,
+  },
+  spool_locked: {
+    id: 'spool_locked',
+    labelPt: 'Bloqueio Total (Spool / Drag)',
+    labelEn: 'Locked Spool (Drag / Drift)',
+    notePt: 'Eixo 100% solidário: máximo lançamento em linha reta, subviragem em curva',
+    noteEn: '100% locked axle: peak straight-line launch, stiff tight cornering',
+    color: [0.85, 0.22, 0.22, 1.0],
+    spec: [0.76, 54],
+    baseMassKg: 22,
+    launchMult: 1.13,
+    lateralMult: 0.94,
+  },
+};
+
+export const DIFF_MATERIAL_SPECS: Record<
+  DifferentialMaterial,
+  ChassisOptionSpec<DifferentialMaterial> & { massFactor: number; effBonusPct: number }
+> = {
+  nodular_iron: {
+    id: 'nodular_iron',
+    labelPt: 'Ferro Nodular Fundido',
+    labelEn: 'Nodular Cast Iron',
+    notePt: 'Carcaça rígida silenciosa, peso tradicional',
+    noteEn: 'Rigid, quiet housing with conventional cast weight',
+    color: [0.34, 0.37, 0.42, 1.0],
+    spec: [0.46, 30],
+    massFactor: 1.0,
+    effBonusPct: 0,
+  },
+  forged_steel_4340: {
+    id: 'forged_steel_4340',
+    labelPt: 'Aço Forjado 4340',
+    labelEn: '4340 Forged Steel',
+    notePt: 'Coroa e pinhão tratados para suportar binários de competição',
+    noteEn: 'Heat-treated ring & pinion built for extreme shock loads',
+    color: [0.64, 0.69, 0.76, 1.0],
+    spec: [0.80, 62],
+    massFactor: 0.90,
+    effBonusPct: 0.4,
+  },
+  billet_alu_6061: {
+    id: 'billet_alu_6061',
+    labelPt: 'Alumínio Billet 6061-T6',
+    labelEn: '6061-T6 Billet Aluminum',
+    notePt: 'Carcaça maquinada CNC com aletas térmicas e menor peso',
+    noteEn: 'CNC finned billet case saving weight & cooling diff oil faster',
+    color: [0.78, 0.84, 0.92, 1.0],
+    spec: [0.88, 74],
+    massFactor: 0.68,
+    effBonusPct: 0.7,
+  },
+  titanium_6al4v: {
+    id: 'titanium_6al4v',
+    labelPt: 'Titânio Ti-6Al-4V',
+    labelEn: 'Ti-6Al-4V Titanium',
+    notePt: 'Carcaça e semi-carretos em titânio aeroespacial ultraleve',
+    noteEn: 'Aerospace-grade ultra-light titanium carrier & gears',
+    color: [0.72, 0.67, 0.58, 1.0],
+    spec: [0.90, 76],
+    massFactor: 0.54,
+    effBonusPct: 1.1,
+  },
+};
+
+export const SUSPENSION_TYPE_SPECS: Record<
+  SuspensionType,
+  ChassisOptionSpec<SuspensionType> & {
+    baseMassKg: number;
+    rideHeightMm: number;
+    lateralMult: number;
+    brakeStabilityMult: number;
+    springColor: [number, number, number, number];
+  }
+> = {
+  oem_comfort: {
+    id: 'oem_comfort',
+    labelPt: 'Conforto OEM (MacPherson)',
+    labelEn: 'OEM Comfort (MacPherson)',
+    notePt: 'Curso longo e macio, mais inclinação da carroçaria em apoio',
+    noteEn: 'Plush long travel with higher body roll under hard cornering',
+    color: [0.42, 0.46, 0.52, 1.0],
+    spec: [0.58, 36],
+    baseMassKg: 48,
+    rideHeightMm: 12,
+    lateralMult: 0.94,
+    brakeStabilityMult: 0.95,
+    springColor: [0.18, 0.20, 0.24, 1.0],
+  },
+  sport_progressive: {
+    id: 'sport_progressive',
+    labelPt: 'Desportiva (Molas Progressivas)',
+    labelEn: 'Sport Progressive Springs',
+    notePt: 'Rebaixamento equilibrado (-15 mm) para estrada e pista ocasional',
+    noteEn: 'Balanced -15 mm drop for spirited road & occasional track days',
+    color: [0.22, 0.56, 0.88, 1.0],
+    spec: [0.74, 52],
+    baseMassKg: 44,
+    rideHeightMm: -15,
+    lateralMult: 1.0,
+    brakeStabilityMult: 1.0,
+    springColor: [0.16, 0.52, 0.92, 1.0],
+  },
+  coilover_2way: {
+    id: 'coilover_2way',
+    labelPt: 'Coilovers Ajustáveis (2-Vias)',
+    labelEn: '2-Way Adjustable Coilovers',
+    notePt: 'Compressão e extensão independentes, controlo preciso de transferência',
+    noteEn: 'Independent bump/rebound damping & sharp weight-transfer control',
+    color: [0.92, 0.56, 0.14, 1.0],
+    spec: [0.84, 66],
+    baseMassKg: 38,
+    rideHeightMm: -28,
+    lateralMult: 1.07,
+    brakeStabilityMult: 1.05,
+    springColor: [0.96, 0.62, 0.14, 1.0],
+  },
+  pushrod_track: {
+    id: 'pushrod_track',
+    labelPt: 'Pushrod / Duplo Triângulo Pista',
+    labelEn: 'Track Pushrod Double-Wishbone',
+    notePt: 'Geometria fixa sem mergulho, máxima carga lateral e aero estável',
+    noteEn: 'Anti-dive geometry & inboard dampers for peak lateral G stability',
+    color: [0.18, 0.84, 0.72, 1.0],
+    spec: [0.88, 72],
+    baseMassKg: 34,
+    rideHeightMm: -38,
+    lateralMult: 1.13,
+    brakeStabilityMult: 1.10,
+    springColor: [0.14, 0.82, 0.72, 1.0],
+  },
+  air_adaptive: {
+    id: 'air_adaptive',
+    labelPt: 'Pneumática Adaptativa (Air Ride)',
+    labelEn: 'Adaptive Air Suspension',
+    notePt: 'Altura variável em andamento e nivelamento ativo por curva',
+    noteEn: 'Variable ride height & active roll compensation per corner',
+    color: [0.58, 0.44, 0.92, 1.0],
+    spec: [0.78, 56],
+    baseMassKg: 54,
+    rideHeightMm: -20,
+    lateralMult: 1.04,
+    brakeStabilityMult: 1.03,
+    springColor: [0.46, 0.34, 0.82, 1.0],
+  },
+};
+
+export const SUSPENSION_MATERIAL_SPECS: Record<
+  SuspensionMaterial,
+  ChassisOptionSpec<SuspensionMaterial> & { massFactor: number; stiffnessGripBonus: number }
+> = {
+  stamped_steel: {
+    id: 'stamped_steel',
+    labelPt: 'Aço Estampado',
+    labelEn: 'Stamped Steel',
+    notePt: 'Resistente a impactos, massa não suspensa elevada',
+    noteEn: 'Impact-tolerant OEM arms with higher unsprung weight',
+    color: [0.36, 0.39, 0.44, 1.0],
+    spec: [0.50, 32],
+    massFactor: 1.0,
+    stiffnessGripBonus: 0,
+  },
+  forged_alu: {
+    id: 'forged_alu',
+    labelPt: 'Alumínio Forjado',
+    labelEn: 'Forged Aluminum',
+    notePt: 'Triângulos maquinados que melhoram leitura do asfalto',
+    noteEn: 'Machined forged wishbones sharpening tire contact response',
+    color: [0.78, 0.82, 0.88, 1.0],
+    spec: [0.84, 68],
+    massFactor: 0.72,
+    stiffnessGripBonus: 0.025,
+  },
+  light_titanium: {
+    id: 'light_titanium',
+    labelPt: 'Titânio & Molas Helicoide Leve',
+    labelEn: 'Titanium & Lightweight Coils',
+    notePt: 'Molas de baixa massa não suspensa com rigidez constante',
+    noteEn: 'Ultra-low unsprung spring mass with high fatigue resilience',
+    color: [0.76, 0.70, 0.60, 1.0],
+    spec: [0.88, 74],
+    massFactor: 0.56,
+    stiffnessGripBonus: 0.045,
+  },
+  carbon_composite: {
+    id: 'carbon_composite',
+    labelPt: 'Fibra de Carbono Aero',
+    labelEn: 'Aero Carbon Composite',
+    notePt: 'Braços aerodinâmicos de flexão zero ao nível GT3/LMP',
+    noteEn: 'Zero-deflection GT3/LMP aero wishbones & minimal unsprung mass',
+    color: [0.16, 0.18, 0.21, 1.0],
+    spec: [0.44, 30],
+    massFactor: 0.40,
+    stiffnessGripBonus: 0.065,
+  },
+};
+
+export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undefined): ChassisConfig {
+  const src = raw || {};
+  const suspType =
+    src.suspension_type && src.suspension_type in SUSPENSION_TYPE_SPECS
+      ? src.suspension_type
+      : DEFAULT_CHASSIS_CONFIG.suspension_type;
+  const engPos =
+    src.engine_position && src.engine_position in ENGINE_POSITION_SPECS
+      ? src.engine_position
+      : DEFAULT_CHASSIS_CONFIG.engine_position;
+  const rawBalance = Number(src.weight_balance_front_pct);
+  const weight_balance_front_pct = Number.isFinite(rawBalance)
+    ? Math.max(35, Math.min(70, Math.round(rawBalance)))
+    : ENGINE_POSITION_SPECS[engPos].defaultFrontPct;
+  const rawHeight = Number(src.ride_height_mm);
+  const ride_height_mm = Number.isFinite(rawHeight)
+    ? Math.max(-50, Math.min(50, Math.round(rawHeight)))
+    : SUSPENSION_TYPE_SPECS[suspType].rideHeightMm;
+  const brakeType =
+    src.brake_type && src.brake_type in BRAKE_TYPE_SPECS
+      ? src.brake_type
+      : DEFAULT_CHASSIS_CONFIG.brake_type;
+  const validPistons: BrakePistonCount[] = [1, 2, 4, 6, 8, 10];
+  const rawPistons = Number(src.brake_pistons) as BrakePistonCount;
+  const brake_pistons: BrakePistonCount = validPistons.includes(rawPistons)
+    ? rawPistons
+    : DEFAULT_CHASSIS_CONFIG.brake_pistons;
+  const legacySize = Number((src as { brake_size_mm?: unknown }).brake_size_mm);
+  const rawFrontBrake = Number(src.brake_front_size_mm ?? legacySize);
+  const brake_front_size_mm = Number.isFinite(rawFrontBrake)
+    ? Math.max(260, Math.min(440, Math.round(rawFrontBrake / 5) * 5))
+    : DEFAULT_CHASSIS_CONFIG.brake_front_size_mm;
+  const rawRearBrake = Number(src.brake_rear_size_mm ?? (Number.isFinite(legacySize) ? legacySize - 20 : NaN));
+  const brake_rear_size_mm = Number.isFinite(rawRearBrake)
+    ? Math.max(240, Math.min(420, Math.round(rawRearBrake / 5) * 5))
+    : DEFAULT_CHASSIS_CONFIG.brake_rear_size_mm;
+  const rawWb = Number(src.wheelbase_mm);
+  const wheelbase_mm = Number.isFinite(rawWb)
+    ? Math.max(2000, Math.min(5000, Math.round(rawWb / 10) * 10))
+    : DEFAULT_CHASSIS_CONFIG.wheelbase_mm;
+  const rawTw = Number(src.track_width_mm);
+  const track_width_mm = Number.isFinite(rawTw)
+    ? Math.max(1200, Math.min(3000, Math.round(rawTw / 10) * 10))
+    : DEFAULT_CHASSIS_CONFIG.track_width_mm;
+
+  return {
+    drivetrain_type:
+      src.drivetrain_type && src.drivetrain_type in DRIVETRAIN_TYPE_SPECS
+        ? src.drivetrain_type
+        : DEFAULT_CHASSIS_CONFIG.drivetrain_type,
+    drivetrain_material:
+      src.drivetrain_material && src.drivetrain_material in DRIVETRAIN_MATERIAL_SPECS
+        ? src.drivetrain_material
+        : DEFAULT_CHASSIS_CONFIG.drivetrain_material,
+    brake_type: brakeType,
+    brake_material:
+      src.brake_material && src.brake_material in BRAKE_MATERIAL_SPECS
+        ? src.brake_material
+        : DEFAULT_CHASSIS_CONFIG.brake_material,
+    brake_pistons,
+    brake_front_size_mm,
+    brake_rear_size_mm,
+    diff_type:
+      src.diff_type && src.diff_type in DIFF_TYPE_SPECS
+        ? src.diff_type
+        : DEFAULT_CHASSIS_CONFIG.diff_type,
+    diff_material:
+      src.diff_material && src.diff_material in DIFF_MATERIAL_SPECS
+        ? src.diff_material
+        : DEFAULT_CHASSIS_CONFIG.diff_material,
+    suspension_type: suspType,
+    suspension_material:
+      src.suspension_material && src.suspension_material in SUSPENSION_MATERIAL_SPECS
+        ? src.suspension_material
+        : DEFAULT_CHASSIS_CONFIG.suspension_material,
+    engine_position: engPos,
+    weight_balance_front_pct,
+    ride_height_mm,
+    wheelbase_mm,
+    track_width_mm,
+  };
+}
+
+export function getOptionLabel<T extends string>(
+  spec: ChassisOptionSpec<T>,
+  lang: AppLang
+): string {
+  return lang === 'en' ? spec.labelEn : spec.labelPt;
+}
+
+const BASELINE_TOTAL_MASS_KG = 42 + 48 + 29 + 44; // Default RWD + carbon steel + vented iron + torsen + sport steel = 163 kg
+const BASELINE_UNSPRUNG_KG = 48 + 44 * 0.55; // 72.2 kg
+
+export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
+  const cfg = sanitizeChassisConfig(cfgInput);
+  const dtType = DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type];
+  const dtMat = DRIVETRAIN_MATERIAL_SPECS[cfg.drivetrain_material];
+  const brType = BRAKE_TYPE_SPECS[cfg.brake_type];
+  const brMat = BRAKE_MATERIAL_SPECS[cfg.brake_material];
+  const dfType = DIFF_TYPE_SPECS[cfg.diff_type];
+  const dfMat = DIFF_MATERIAL_SPECS[cfg.diff_material];
+  const suType = SUSPENSION_TYPE_SPECS[cfg.suspension_type];
+  const suMat = SUSPENSION_MATERIAL_SPECS[cfg.suspension_material];
+  const engSpec = ENGINE_POSITION_SPECS[cfg.engine_position];
+
+  const pistonSpec =
+    BRAKE_PISTON_OPTIONS.find((p) => p.count === cfg.brake_pistons) || BRAKE_PISTON_OPTIONS[2];
+  const avgBrakeSizeMm = cfg.brake_front_size_mm * 0.62 + cfg.brake_rear_size_mm * 0.38;
+  const brakeSizeScale = avgBrakeSizeMm / 312.4;
+  const drivetrainMass = Math.round(dtType.baseMassKg * dtMat.massFactor * 10) / 10;
+  const brakesMass =
+    Math.round(
+      (brType.baseMassKg * brMat.massFactor * Math.pow(brakeSizeScale, 1.35) +
+        pistonSpec.massDeltaKg) *
+        10
+    ) / 10;
+  const diffMass = Math.round(dfType.baseMassKg * dfMat.massFactor * 10) / 10;
+  const suspensionMass = Math.round(suType.baseMassKg * suMat.massFactor * 10) / 10;
+
+  const totalMass = drivetrainMass + brakesMass + diffMass + suspensionMass;
+  const unsprungMass = brakesMass + suspensionMass * 0.55;
+  const frameDimensionDeltaKg =
+    ((cfg.wheelbase_mm - 2700) * 0.045 + (cfg.track_width_mm - 1620) * 0.03);
+
+  const totalWeightDeltaKg =
+    Math.round((totalMass - BASELINE_TOTAL_MASS_KG + frameDimensionDeltaKg) * 10) / 10;
+  const unsprungWeightDeltaKg = Math.round((unsprungMass - BASELINE_UNSPRUNG_KG) * 10) / 10;
+
+  const trackWidthBonus = (cfg.track_width_mm - 1620) * 0.00018;
+  const wheelbaseStability = (cfg.wheelbase_mm - 2700) * -0.00004;
+
+  const drivetrainLossPct = Math.max(
+    4.5,
+    Math.min(
+      22,
+      Math.round((dtType.lossPct + dtMat.lossDeltaPct - dfMat.effBonusPct) * 10) / 10
+    )
+  );
+  const drivetrainEfficiency = Math.round((1 - drivetrainLossPct / 100) * 1000) / 1000;
+
+  const frontFrac = cfg.weight_balance_front_pct / 100;
+  const rearFrac = 1 - frontFrac;
+  const balanceIdealPenalty = Math.abs(frontFrac - 0.5) * 0.16; // 50/50 maximizes cornering neutrality
+  const driveWeightBias =
+    cfg.drivetrain_type === 'FWD'
+      ? (frontFrac - 0.52) * 0.35
+      : cfg.drivetrain_type === 'RWD'
+        ? (rearFrac - 0.46) * 0.32
+        : (0.04 - Math.abs(frontFrac - 0.5) * 0.12);
+  const cgHeightBonus = Math.max(-0.04, Math.min(0.035, (-15 - cfg.ride_height_mm) * 0.0008));
+
+  const launchGripMult =
+    Math.round(
+      dtType.launchMult *
+        dfType.launchMult *
+        (1 + suMat.stiffnessGripBonus * 0.45 + driveWeightBias) *
+        1000
+    ) / 1000;
+
+  const unsprungGripBonus = Math.max(-0.04, Math.min(0.06, -unsprungWeightDeltaKg * 0.0011));
+  const lateralGripMult =
+    Math.round(
+      dtType.lateralMult *
+        dfType.lateralMult *
+        suType.lateralMult *
+        (1 +
+          suMat.stiffnessGripBonus +
+          unsprungGripBonus +
+          engSpec.polarAgilityBonus +
+          cgHeightBonus +
+          trackWidthBonus +
+          wheelbaseStability -
+          balanceIdealPenalty) *
+        1000
+    ) / 1000;
+
+  const brakeSizeDecelMult = 1 + (avgBrakeSizeMm - 312.4) * 0.0008;
+  const rawBrakeG =
+    1.04 *
+    brType.decelMult *
+    brMat.decelMult *
+    pistonSpec.decelMult *
+    brakeSizeDecelMult *
+    suType.brakeStabilityMult *
+    (1 + unsprungGripBonus * 0.4 + cgHeightBonus * 0.45 - Math.abs(frontFrac - 0.52) * 0.08);
+  const brakeDecelG = Math.round(Math.max(0.82, Math.min(1.92, rawBrakeG)) * 100) / 100;
+
+  // 100 km/h = 27.778 m/s -> d = v^2 / (2 * a) + ~4.2m reaction/ramp distance
+  const vMs = 100 / 3.6;
+  const brakeDistance100To0M =
+    Math.round(((vMs * vMs) / (2 * brakeDecelG * 9.81) + 4.2) * 10) / 10;
+
+  const thermalFadeResistancePct = Math.min(
+    99,
+    Math.max(
+      25,
+      Math.round(
+        brMat.fadeBase +
+          brType.fadeBonus * 0.45 +
+          pistonSpec.fadeBonus * 0.5 +
+          (avgBrakeSizeMm - 312.4) * 0.08
+      )
+    )
+  );
+
+  const scoreRaw =
+    50 +
+    (launchGripMult - 1) * 45 +
+    (lateralGripMult - 1) * 95 +
+    (brakeDecelG - 1.04) * 32 +
+    (thermalFadeResistancePct - 60) * 0.18 -
+    totalWeightDeltaKg * 0.14;
+  const chassisScore = Math.max(25, Math.min(99, Math.round(scoreRaw)));
+
+  return {
+    totalWeightDeltaKg,
+    unsprungWeightDeltaKg,
+    drivetrainLossPct,
+    drivetrainEfficiency,
+    launchGripMult,
+    lateralGripMult,
+    brakeDecelG,
+    brakeDistance100To0M,
+    thermalFadeResistancePct,
+    rideHeightDeltaMm: cfg.ride_height_mm,
+    chassisScore,
+    componentMassKg: {
+      drivetrain: drivetrainMass,
+      brakes: brakesMass,
+      diff: diffMass,
+      suspension: suspensionMass,
+    },
+  };
+}

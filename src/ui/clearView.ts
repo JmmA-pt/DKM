@@ -7,26 +7,44 @@ export interface ClearViewController {
   syncLang(lang: AppLang): void;
 }
 
+export interface ClearViewOptions {
+  onOpenChassisGarage?: () => void;
+}
+
 const LABELS: Record<
   AppLang,
-  { off: string; on: string; titleOff: string; titleOn: string }
+  {
+    off: string;
+    on: string;
+    titleOff: string;
+    titleOn: string;
+    chassisBtn: string;
+    chassisTitle: string;
+  }
 > = {
   pt: {
     off: 'Vista Limpa',
     on: 'Vista Limpa: ATIVA',
     titleOff: 'Esconder toda a UI e deixar apenas a barra inferior para capturas (Esc para sair)',
     titleOn: 'Sair da Vista Limpa e mostrar toda a interface (Esc)',
+    chassisBtn: 'Garagem Chassis',
+    chassisTitle: 'Ir para a Garagem de Chassis (Tração, Travões, Diferencial & Suspensão)',
   },
   en: {
     off: 'Clear View',
     on: 'Clear View: ON',
     titleOff: 'Hide all UI except the bottom bar for screenshots (Esc to exit)',
     titleOn: 'Exit Clear View and restore full UI (Esc)',
+    chassisBtn: 'Chassis Garage',
+    chassisTitle: 'Go to Chassis Garage (Drivetrain, Brakes, Differential & Suspension)',
   },
 };
 
-export function initClearViewControls(): ClearViewController {
+const CHASSIS_BUTTON_SHELLS = new Set(['app-ice', 'app-ev', 'app-track']);
+
+export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewController {
   const toggleBtns: HTMLButtonElement[] = [];
+  const chassisBtns: HTMLButtonElement[] = [];
   let active = false;
   let currentLang: AppLang = appState.appLang || 'pt';
 
@@ -46,6 +64,24 @@ export function initClearViewControls(): ClearViewController {
       }
       btn.addEventListener('click', () => setActive(!active));
       toggleBtns.push(btn);
+
+      if (
+        CHASSIS_BUTTON_SHELLS.has(shell.id) &&
+        !headerRight.querySelector('.btn-chassis-garage-bottom')
+      ) {
+        const cBtn = document.createElement('button');
+        cBtn.type = 'button';
+        cBtn.className = 'btn-3d-ctrl btn-chassis-garage-bottom';
+        if (btn.nextSibling) {
+          headerRight.insertBefore(cBtn, btn.nextSibling);
+        } else {
+          headerRight.appendChild(cBtn);
+        }
+        cBtn.addEventListener('click', () => {
+          opts.onOpenChassisGarage?.();
+        });
+        chassisBtns.push(cBtn);
+      }
     }
   });
 
@@ -59,6 +95,10 @@ export function initClearViewControls(): ClearViewController {
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.textContent = active ? t.on : t.off;
       btn.title = active ? t.titleOn : t.titleOff;
+    });
+    chassisBtns.forEach((btn) => {
+      btn.textContent = `🔧 ${t.chassisBtn}`;
+      btn.title = t.chassisTitle;
     });
   }
 

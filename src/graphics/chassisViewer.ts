@@ -1,0 +1,1382 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  BRAKE_MATERIAL_SPECS,
+  BRAKE_TYPE_SPECS,
+  DEFAULT_CHASSIS_CONFIG,
+  DIFF_MATERIAL_SPECS,
+  DIFF_TYPE_SPECS,
+  DRIVETRAIN_MATERIAL_SPECS,
+  DRIVETRAIN_TYPE_SPECS,
+  ENGINE_POSITION_SPECS,
+  SUSPENSION_MATERIAL_SPECS,
+  SUSPENSION_TYPE_SPECS,
+} from '../physics/chassisPhysics';
+import { appState } from '../state/appState';
+import type { ChassisConfig, EngineSnapshot, EvConfig, IceConfig } from '../types/powertrain';
+import { buildStudioEnvironment } from './studioEnvironment';
+import {
+  BaseMotor3DViewer,
+  type Color4,
+  type PartInspectMeta,
+  type Spec2,
+  type Vec3,
+} from './webglCore';
+
+export type ChassisFocusView = 'all' | 'drivetrain' | 'diff' | 'brakes' | 'suspension';
+
+export interface ChassisViewerHooks {
+  isActiveMode: () => boolean;
+  isRollRunning: () => boolean;
+  isBraking: () => boolean;
+  getWheelSpeedKmh: () => number;
+  getBrakeHeat: () => number;
+  onTick: (dt: number, now: number) => void;
+  stageId?: string;
+  dashboardMainId?: string;
+}
+
+const C_FRAME_DARK: Color4 = [0.14, 0.16, 0.20, 1.0];
+const C_FRAME_ALUM: Color4 = [0.58, 0.62, 0.68, 1.0];
+const C_ENGINE_BLOCK: Color4 = [0.36, 0.40, 0.46, 1.0];
+const C_ENGINE_HEAD: Color4 = [0.68, 0.72, 0.78, 1.0];
+const C_ENGINE_VALVE: Color4 = [0.84, 0.20, 0.16, 1.0];
+const C_INTAKE_PLENUM: Color4 = [0.18, 0.21, 0.26, 1.0];
+const C_EXHAUST_PIPE: Color4 = [0.70, 0.48, 0.34, 1.0];
+const C_TURBO_HOUSING: Color4 = [0.76, 0.80, 0.86, 1.0];
+const C_EV_STATOR: Color4 = [0.18, 0.48, 0.56, 1.0];
+const C_HV_ORANGE: Color4 = [0.94, 0.44, 0.12, 1.0];
+const C_HUB_STEEL: Color4 = [0.74, 0.78, 0.84, 1.0];
+const C_GOLD_BOBBIN: Color4 = [0.88, 0.68, 0.24, 1.0];
+const C_TEAL_EDIF: Color4 = [0.18, 0.80, 0.74, 1.0];
+const C_CG_GLOW: Color4 = [0.22, 0.84, 0.96, 1.0];
+
+const S_MATTE: Spec2 = [0.22, 16];
+const S_CAST: Spec2 = [0.42, 32];
+const S_PAINT: Spec2 = [0.64, 52];
+const S_CNC: Spec2 = [0.78, 68];
+const S_CHROME: Spec2 = [0.90, 82];
+
+export class Chassis3DViewer extends BaseMotor3DViewer {
+  public config: ChassisConfig = { ...DEFAULT_CHASSIS_CONFIG };
+  public engineSnapshot: EngineSnapshot | null = null;
+  public focusView: ChassisFocusView = 'all';
+  private readonly hooks: ChassisViewerHooks;
+  private wheelAngle = 0;
+
+  constructor(canvas: HTMLCanvasElement, hooks: ChassisViewerHooks) {
+    super(
+      canvas,
+      hooks.stageId || 'chassis-motor-bg-stage',
+      hooks.dashboardMainId || 'chassis-dashboard-main'
+    );
+    this.hooks = hooks;
+    this.baseDist = 6.9;
+    this.defaultCam.yaw = -0.68;
+    this.defaultCam.pitch = 0.36;
+    this.setRightPanelVisible(true, true);
+    this.cam = { ...this.defaultCam };
+    this.targetCam = { ...this.defaultCam };
+    this.initBase();
+  }
+
+  public setConfig(next: ChassisConfig): void {
+    this.config = { ...next };
+    this.rebuildScene();
+  }
+
+  public setEngineSnapshot(snap: EngineSnapshot | null): void {
+    this.engineSnapshot = snap;
+    this.rebuildScene();
+  }
+
+  public setFocusView(view: ChassisFocusView): void {
+    // Keep camera position/zoom fixed when switching subsystem tabs or pages
+    this.focusView = view;
+    this._needsRender = true;
+  }
+
+  public override resetView(): void {
+    this.focusView = 'all';
+    this.baseDist = 6.9;
+    this.sceneCenterX = 0;
+    super.resetView();
+  }
+
+  public rebuildEnv(): void {
+    const accent: Color4 = [0.22, 0.78, 0.74, 1.0];
+    this.envOpaque = buildStudioEnvironment(this, { floorY: -1.35, accent });
+    this._staticSorted = false;
+    this._needsRender = true;
+  }
+
+  public loop(now: number): void {
+    if (!this.hooks.isActiveMode()) {
+      this._loopPaused = true;
+      this.lastTime = now;
+      return;
+    }
+    this._loopPaused = false;
+
+    const perfOn = appState.isPerfEnabled();
+    const rafDelta = this._lastRafMs ? now - this._lastRafMs : 16.7;
+    this._lastRafMs = now;
+    if (rafDelta > 1 && rafDelta < 100) {
+      this._rafStepMs = this._rafStepMs ? this._rafStepMs * 0.85 + rafDelta * 0.15 : rafDelta;
+    }
+    const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
+    if (
+      targetMinMs > 0 &&
+      this._lastFrameMs &&
+      now - this._lastFrameMs < targetMinMs &&
+      !this._needsRender
+    ) {
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
+    this._lastFrameMs = now;
+    const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) * 0.001));
+    this.lastTime = now;
+
+    this.hooks.onTick(dt, now);
+
+    const speedKmh = this.hooks.getWheelSpeedKmh();
+    if (speedKmh > 0.2) {
+      const omega = Math.min(34, speedKmh / 3.6 / 0.33);
+      this.wheelAngle = (this.wheelAngle + omega * dt) % (Math.PI * 2);
+      this.crankAngle = this.wheelAngle;
+    }
+
+    const camMoving = this.stepCamera(dt);
+    const exploding = this.stepExplode(dt);
+    const shouldRender =
+      this._needsRender ||
+      camMoving ||
+      exploding ||
+      speedKmh > 0.2 ||
+      this.hooks.isRollRunning() ||
+      this.hooks.isBraking() ||
+      this.hooks.getBrakeHeat() > 0.01 ||
+      (this.autoRotate && this.pointers.size === 0) ||
+      this.pointers.size > 0;
+
+    if (shouldRender) {
+      if (this.gl) {
+        this.beginFrameMatPool();
+        try {
+          this.renderGL();
+        } finally {
+          this.endFrameMatPool();
+        }
+      } else {
+        this.renderFallback2D();
+      }
+      this._needsRender = false;
+    }
+
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  private getAxleCoords(): { frontX: number; rearX: number; trackHalfZ: number } {
+    const c = this.config;
+    const halfWb = 1.55 * ((c.wheelbase_mm || 2700) / 2700);
+    const trackHalfZ = 1.08 * ((c.track_width_mm || 1620) / 1620);
+    return { frontX: -halfWb, rearX: halfWb, trackHalfZ };
+  }
+
+  private getEngineX(pos: ChassisConfig['engine_position']): { engX: number; boxX: number } {
+    const { frontX, rearX } = this.getAxleCoords();
+    if (pos === 'mid') {
+      const engX = rearX - 1.12;
+      return { engX, boxX: engX + 0.56 };
+    }
+    if (pos === 'rear') {
+      const engX = rearX + 0.42;
+      return { engX, boxX: rearX - 0.24 };
+    }
+    const engX = frontX + 0.24;
+    return { engX, boxX: engX + 0.56 };
+  }
+
+  private getMetaMap(): Record<string, PartInspectMeta> {
+    const c = this.config;
+    const dtSpec = DRIVETRAIN_TYPE_SPECS[c.drivetrain_type];
+    const dtMat = DRIVETRAIN_MATERIAL_SPECS[c.drivetrain_material];
+    const brSpec = BRAKE_TYPE_SPECS[c.brake_type];
+    const brMat = BRAKE_MATERIAL_SPECS[c.brake_material];
+    const dfSpec = DIFF_TYPE_SPECS[c.diff_type];
+    const dfMat = DIFF_MATERIAL_SPECS[c.diff_material];
+    const suSpec = SUSPENSION_TYPE_SPECS[c.suspension_type];
+    const suMat = SUSPENSION_MATERIAL_SPECS[c.suspension_material];
+    const engSpec = ENGINE_POSITION_SPECS[c.engine_position];
+
+    let engTitlePt = `Conjunto Motor · ${engSpec.labelPt}`;
+    let engTitleEn = `Powertrain Unit · ${engSpec.labelEn}`;
+    if (appState.isCadRealismEnabled() && this.engineSnapshot) {
+      if (this.engineSnapshot.mode === 'electric') {
+        const ec = this.engineSnapshot.config as EvConfig;
+        engTitlePt = `Motor Elétrico (${ec.topology} · ${ec.motor_type})`;
+        engTitleEn = `EV Drive Unit (${ec.topology} · ${ec.motor_type})`;
+      } else {
+        const ic = this.engineSnapshot.config as IceConfig;
+        const fmt = ic.formato === 'WANKEL' ? `Wankel ${ic.cilindros}R` : `${ic.formato}${ic.cilindros}`;
+        engTitlePt = `Motor Real CAD · ${fmt} (${ic.admissao})`;
+        engTitleEn = `Real CAD Engine · ${fmt} (${ic.admissao})`;
+      }
+    }
+
+    return {
+      frame: {
+        id: 'chassis-frame',
+        namePt: 'Subchassi Tubular & Longarinas',
+        nameEn: 'Tubular Subframe & Chassis Rails',
+        sizePt: `Entre-eixos ${c.wheelbase_mm} mm · Bitola ${c.track_width_mm} mm`,
+        sizeEn: `Wheelbase ${c.wheelbase_mm} mm · Track ${c.track_width_mm} mm`,
+        matPt: 'Liga Estrutural Hidroformada',
+        matEn: 'Hydroformed Structural Alloy',
+        explode: [0, 0.72, 0],
+      },
+      engineUnit: {
+        id: 'chassis-engine-pos',
+        namePt: engTitlePt,
+        nameEn: engTitleEn,
+        sizePt: `Equilíbrio ${c.weight_balance_front_pct}% F / ${100 - c.weight_balance_front_pct}% T`,
+        sizeEn: `Balance ${c.weight_balance_front_pct}% F / ${100 - c.weight_balance_front_pct}% R`,
+        matPt: 'Bloco Alumínio + Cabeça Reforçada',
+        matEn: 'Alloy Block & Reinforced Head',
+        explode: [0, 0.85, 0],
+      },
+      drivetrain: {
+        id: 'chassis-drivetrain',
+        namePt: `Tração · ${dtSpec.labelPt}`,
+        nameEn: `Drivetrain · ${dtSpec.labelEn}`,
+        sizePt: `Perdas ${dtSpec.lossPct.toFixed(1)}% · Arranque ×${dtSpec.launchMult.toFixed(2)}`,
+        sizeEn: `Loss ${dtSpec.lossPct.toFixed(1)}% · Launch ×${dtSpec.launchMult.toFixed(2)}`,
+        matPt: dtMat.labelPt,
+        matEn: dtMat.labelEn,
+        explode: [0, -0.45, 0],
+      },
+      diffHousing: {
+        id: 'chassis-diff',
+        namePt: `Diferencial · ${dfSpec.labelPt}`,
+        nameEn: `Differential · ${dfSpec.labelEn}`,
+        sizePt: `Tração curva ×${dfSpec.lateralMult.toFixed(2)}`,
+        sizeEn: `Corner grip ×${dfSpec.lateralMult.toFixed(2)}`,
+        matPt: dfMat.labelPt,
+        matEn: dfMat.labelEn,
+        explode: [0.35, -0.55, 0],
+      },
+      diffGears: {
+        id: 'chassis-diff-gears',
+        namePt: `Miolo & Coroa (${dfSpec.labelPt})`,
+        nameEn: `Ring Gear & Carrier (${dfSpec.labelEn})`,
+        sizePt: `Eficiência +${dfMat.effBonusPct.toFixed(1)}%`,
+        sizeEn: `Efficiency +${dfMat.effBonusPct.toFixed(1)}%`,
+        matPt: dfMat.labelPt,
+        matEn: dfMat.labelEn,
+        explode: [0.55, -0.78, 0.35],
+      },
+      brakesRotor: {
+        id: 'chassis-brake-rotor',
+        namePt: `Discos · ${brSpec.labelPt}`,
+        nameEn: `Brake Rotors · ${brSpec.labelEn}`,
+        sizePt: `F ${c.brake_front_size_mm} mm · T ${c.brake_rear_size_mm} mm`,
+        sizeEn: `F ${c.brake_front_size_mm} mm · R ${c.brake_rear_size_mm} mm`,
+        matPt: brMat.labelPt,
+        matEn: brMat.labelEn,
+        explode: [0, 0, 0.65],
+      },
+      brakesCaliper: {
+        id: 'chassis-brake-caliper',
+        namePt: `Pinças (${c.brake_pistons} Pistões)`,
+        nameEn: `Calipers (${c.brake_pistons}-Piston)`,
+        sizePt: `${c.brake_pistons} pistões · Alta pressão`,
+        sizeEn: `${c.brake_pistons}-piston · High clamp`,
+        matPt: brMat.labelPt,
+        matEn: brMat.labelEn,
+        explode: [0, 0.35, 0.95],
+      },
+      suspension: {
+        id: 'chassis-suspension',
+        namePt: `Suspensão · ${suSpec.labelPt}`,
+        nameEn: `Suspension · ${suSpec.labelEn}`,
+        sizePt: `Carga lateral ×${suSpec.lateralMult.toFixed(2)} · ${c.ride_height_mm >= 0 ? '+' : ''}${c.ride_height_mm} mm`,
+        sizeEn: `Lateral G ×${suSpec.lateralMult.toFixed(2)} · ${c.ride_height_mm >= 0 ? '+' : ''}${c.ride_height_mm} mm`,
+        matPt: suMat.labelPt,
+        matEn: suMat.labelEn,
+        explode: [0, 0.62, 0.48],
+      },
+    };
+  }
+
+  private sideMeta(meta: PartInspectMeta, side: number): PartInspectMeta {
+    if (!meta.explode || side >= 0) return meta;
+    return {
+      ...meta,
+      explode: [meta.explode[0], meta.explode[1], -meta.explode[2]],
+    };
+  }
+
+  /**
+   * Renders a round shaft between two 3D points spinning strictly around its own longitudinal axis (with optional stripe collar + concentric carrier bearing).
+   */
+  private drawSpinningShaftBetween(
+    p1: Vec3,
+    p2: Vec3,
+    radius: number,
+    spinAngle: number,
+    color: Color4,
+    spec: Spec2,
+    meta?: PartInspectMeta,
+    withCarrier = false
+  ): void {
+    const dx = p2[0] - p1[0];
+    const dy = p2[1] - p1[1];
+    const dz = p2[2] - p1[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-4) return;
+    const mx = (p1[0] + p2[0]) * 0.5;
+    const my = (p1[1] + p2[1]) * 0.5;
+    const mz = (p1[2] + p2[2]) * 0.5;
+    const ux = dx / len;
+    const uy = dy / len;
+    const uz = dz / len;
+    const xyLen = Math.max(1e-6, Math.hypot(ux, uy));
+    const rx = Math.atan2(uz, xyLen);
+    const rz = -Math.atan2(ux, uy);
+
+    const spinRot = this.matAxisAngle(mx, my, mz, ux, uy, uz, spinAngle, 1, 1, 1);
+    const baseCyl = this.matTRS(0, 0, 0, rx, 0, rz, radius, len, radius);
+    this.drawDynamicItem(this.meshes.cyl, 'cyl', this.matMul(spinRot, baseCyl), color, spec, meta);
+
+    // Contrasting hexagonal coupling yokes at 25% & 75% rotating concentrically around exact shaft axis (ux, uy, uz)
+    for (const frac of [-0.28, 0.28]) {
+      const cx = mx + ux * len * frac;
+      const cy = my + uy * len * frac;
+      const cz = mz + uz * len * frac;
+      const yokeSpin = this.matAxisAngle(cx, cy, cz, ux, uy, uz, spinAngle, 1, 1, 1);
+      const baseYoke = this.matTRS(0, 0, 0, rx, 0, rz, radius * 1.48, 0.085, radius * 1.48);
+      this.drawDynamicItem(
+        this.meshes.hex,
+        'hex',
+        this.matMul(yokeSpin, baseYoke),
+        C_GOLD_BOBBIN,
+        S_CNC,
+        meta
+      );
+    }
+
+    if (withCarrier) {
+      // Torus hole axis defaults to +Z; Rx(PI/2) puts hole onto +Y, then rx/rz aligns +Y onto (ux, uy, uz)
+      const baseTorus = this.matTRS(0, 0, 0, Math.PI * 0.5, 0, 0, radius * 1.65, radius * 1.65, radius * 1.9);
+      const alignM = this.matTRS(mx, my, mz, rx, 0, rz, 1, 1, 1);
+      this.drawDynamicItem(
+        this.meshes.torus,
+        'torus',
+        this.matMul(alignM, baseTorus),
+        C_FRAME_ALUM,
+        S_CNC,
+        meta
+      );
+    }
+  }
+
+  private pushEngineAssembly(
+    pushOp: (type: any, model: Float32Array, color: Color4, spec: Spec2, meta?: PartInspectMeta) => void,
+    engX: number,
+    boxX: number,
+    railY: number,
+    dtSpecColor: Color4,
+    M: Record<string, PartInspectMeta>
+  ): void {
+    const cadRealism = appState.isCadRealismEnabled();
+    if (!cadRealism) {
+      // Standard lightweight schematic engine block + valve cover + sump
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.09, 0, 0, 0, 0, 0.56, 0.34, 0.36),
+        C_ENGINE_BLOCK,
+        S_CAST,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.29, 0, 0, 0, 0, 0.52, 0.09, 0.30),
+        C_ENGINE_VALVE,
+        S_PAINT,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, 0.48, 0.10, 0.32),
+        C_FRAME_DARK,
+        S_MATTE,
+        M.engineUnit
+      );
+      pushOp(
+        'cyl',
+        this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.19, 0.44, 0.19),
+        dtSpecColor,
+        S_CNC,
+        M.drivetrain
+      );
+      return;
+    }
+
+    // ================= REALISM CAD: FULL ENGINE GEOMETRY IN ITS CONFIGURED FORMAT =================
+    const snap = this.engineSnapshot;
+    if (snap?.mode === 'electric') {
+      const ec = snap.config as EvConfig;
+      // Skateboard battery pack between rails
+      pushOp(
+        'bevelBox',
+        this.matTRS(0, railY - 0.11, 0, 0, 0, 0, 1.85, 0.12, 0.72),
+        [0.14, 0.18, 0.24, 1.0],
+        S_CAST,
+        M.engineUnit
+      );
+      // Orange HV inverter & stator barrel at engX
+      pushOp(
+        'cyl',
+        this.matTRS(engX, railY + 0.06, 0, Math.PI * 0.5, 0, 0, 0.23, 0.44, 0.23),
+        C_EV_STATOR,
+        S_CNC,
+        M.engineUnit
+      );
+      for (const side of [-0.24, 0.24]) {
+        pushOp(
+          'cyl',
+          this.matTRS(engX, railY + 0.06, side, Math.PI * 0.5, 0, 0, 0.24, 0.04, 0.24),
+          C_FRAME_ALUM,
+          S_CNC,
+          M.engineUnit
+        );
+      }
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.30, 0, 0, 0, 0, 0.34, 0.09, 0.28),
+        C_HV_ORANGE,
+        S_PAINT,
+        M.engineUnit
+      );
+      if (ec.topology === 'Dual' || ec.topology === 'Tri' || ec.topology === 'Quad') {
+        const oppX = this.config.engine_position === 'rear' ? -1.35 : 1.35;
+        pushOp(
+          'cyl',
+          this.matTRS(oppX, railY + 0.02, 0, Math.PI * 0.5, 0, 0, 0.19, 0.36, 0.19),
+          C_EV_STATOR,
+          S_CNC,
+          M.engineUnit
+        );
+      }
+      pushOp(
+        'cyl',
+        this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.16, 0.32, 0.16),
+        dtSpecColor,
+        S_CNC,
+        M.drivetrain
+      );
+      return;
+    }
+
+    const ic = (snap?.config as IceConfig | undefined) || null;
+    const fmt = ic?.formato || 'I';
+    const cylCount = Math.max(1, Math.min(12, Math.round(ic?.cilindros || 4)));
+    const admissao = ic?.admissao || 'Aspirado';
+    const hasTurbo = admissao.includes('Turbo') || admissao === 'Twincharge';
+    const hasSc = admissao.includes('Supercharger') || admissao === 'Twincharge';
+
+    if (fmt === 'WANKEL') {
+      const rotors = Math.max(1, Math.min(4, cylCount));
+      const span = Math.min(0.56, rotors * 0.14);
+      for (let i = 0; i < rotors; i++) {
+        const rx = rotors === 1 ? engX : engX - span * 0.5 + (i * span) / (rotors - 1);
+        pushOp(
+          'wankelHousing',
+          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, 0.23, 0.23, 0.11),
+          C_ENGINE_HEAD,
+          S_CNC,
+          M.engineUnit
+        );
+        pushOp(
+          'wankelRotor',
+          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, 0.14, 0.14, 0.12),
+          C_ENGINE_VALVE,
+          S_PAINT,
+          M.engineUnit
+        );
+      }
+    } else if (fmt === 'B') {
+      // Horizontally opposed Boxer banks sticking sideways (+Z / -Z)
+      const perBank = Math.max(2, Math.ceil(cylCount / 2));
+      const lenX = Math.min(0.68, perBank * 0.17);
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.04, 0, 0, 0, 0, lenX, 0.24, 0.26),
+        C_ENGINE_BLOCK,
+        S_CAST,
+        M.engineUnit
+      );
+      for (const sgn of [-1, 1]) {
+        for (let i = 0; i < perBank; i++) {
+          const cx = engX - lenX * 0.38 + (i * lenX * 0.76) / Math.max(1, perBank - 1);
+          pushOp(
+            'cyl',
+            this.matTRS(cx, railY + 0.05, sgn * 0.21, Math.PI * 0.5, 0, 0, 0.068, 0.19, 0.068),
+            C_ENGINE_HEAD,
+            S_CNC,
+            M.engineUnit
+          );
+        }
+        pushOp(
+          'bevelBox',
+          this.matTRS(engX, railY + 0.05, sgn * 0.34, 0, 0, 0, lenX * 0.94, 0.18, 0.07),
+          C_ENGINE_VALVE,
+          S_PAINT,
+          M.engineUnit
+        );
+      }
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.22, 0, 0, 0, 0, lenX * 0.72, 0.10, 0.22),
+        C_INTAKE_PLENUM,
+        S_MATTE,
+        M.engineUnit
+      );
+    } else if (fmt === 'V' || fmt === 'VR' || fmt === 'W') {
+      const banks = fmt === 'W' ? 4 : 2;
+      const perBank = Math.max(2, Math.round(cylCount / banks));
+      const lenX = Math.min(0.76, perBank * 0.16);
+      const deg = fmt === 'VR' ? 15 : fmt === 'W' ? 72 : parseFloat(ic?.v_angle || '90') || 90;
+      const halfRad = (Math.min(110, Math.max(12, deg)) * 0.5 * Math.PI) / 180;
+
+      // Central V crankcase + sump
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.01, 0, 0, 0, 0, lenX, 0.22, 0.26),
+        C_ENGINE_BLOCK,
+        S_CAST,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY - 0.12, 0, 0, 0, 0, lenX * 0.92, 0.08, 0.24),
+        C_FRAME_DARK,
+        S_MATTE,
+        M.engineUnit
+      );
+
+      const bankAngles =
+        fmt === 'W'
+          ? [-halfRad * 1.15, -halfRad * 0.35, halfRad * 0.35, halfRad * 1.15]
+          : [-halfRad, halfRad];
+
+      for (const angBank of bankAngles) {
+        const sgn = Math.sign(angBank) || 1;
+        const offZ = Math.sin(angBank) * 0.18;
+        const offY = Math.cos(angBank) * 0.20 + 0.04;
+        for (let i = 0; i < perBank; i++) {
+          const cx =
+            perBank === 1 ? engX : engX - lenX * 0.38 + (i * lenX * 0.76) / (perBank - 1);
+          pushOp(
+            'cyl',
+            this.matTRS(cx, railY + offY, offZ, angBank, 0, 0, 0.062, 0.22, 0.062),
+            C_ENGINE_HEAD,
+            S_CAST,
+            M.engineUnit
+          );
+        }
+        pushOp(
+          'bevelBox',
+          this.matTRS(
+            engX,
+            railY + offY + Math.cos(angBank) * 0.12,
+            offZ + Math.sin(angBank) * 0.12,
+            angBank,
+            0,
+            0,
+            lenX * 0.96,
+            0.075,
+            0.13
+          ),
+          C_ENGINE_VALVE,
+          S_PAINT,
+          M.engineUnit
+        );
+        // Lateral exhaust header
+        pushOp(
+          'cyl',
+          this.matTRS(engX, railY + offY - 0.02, offZ + sgn * 0.14, 0, 0, Math.PI * 0.5, 0.032, lenX * 0.85, 0.032),
+          C_EXHAUST_PIPE,
+          S_CHROME,
+          M.engineUnit
+        );
+      }
+      // Central valley intake plenum
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.31, 0, 0, 0, 0, lenX * 0.84, 0.10, 0.18),
+        C_INTAKE_PLENUM,
+        S_MATTE,
+        M.engineUnit
+      );
+    } else {
+      // Inline (I3 / I4 / I5 / I6)
+      const lenX = Math.min(0.84, Math.max(0.42, cylCount * 0.145));
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.02, 0, 0, 0, 0, lenX, 0.22, 0.24),
+        C_ENGINE_BLOCK,
+        S_CAST,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, lenX * 0.92, 0.08, 0.22),
+        C_FRAME_DARK,
+        S_MATTE,
+        M.engineUnit
+      );
+      for (let i = 0; i < cylCount; i++) {
+        const cx =
+          cylCount === 1 ? engX : engX - lenX * 0.39 + (i * lenX * 0.78) / (cylCount - 1);
+        pushOp(
+          'cyl',
+          this.matTRS(cx, railY + 0.18, 0, 0, 0, 0, 0.062, 0.18, 0.062),
+          C_ENGINE_HEAD,
+          S_CAST,
+          M.engineUnit
+        );
+        // Intake runner on +Z side
+        pushOp(
+          'cyl',
+          this.matTRS(cx, railY + 0.22, 0.13, Math.PI * 0.38, 0, 0, 0.026, 0.14, 0.026),
+          C_INTAKE_PLENUM,
+          S_MATTE,
+          M.engineUnit
+        );
+        // Exhaust header runner on -Z side
+        pushOp(
+          'cyl',
+          this.matTRS(cx, railY + 0.19, -0.14, -Math.PI * 0.36, 0, 0, 0.026, 0.16, 0.026),
+          C_EXHAUST_PIPE,
+          S_CHROME,
+          M.engineUnit
+        );
+      }
+      // DOHC Cylinder head & Valve Cover
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.27, 0, 0, 0, 0, lenX * 0.96, 0.08, 0.22),
+        C_ENGINE_HEAD,
+        S_CNC,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.34, 0, 0, 0, 0, lenX * 0.92, 0.06, 0.18),
+        C_ENGINE_VALVE,
+        S_PAINT,
+        M.engineUnit
+      );
+      // Intake Plenum log on +Z
+      pushOp(
+        'cyl',
+        this.matTRS(engX, railY + 0.23, 0.21, 0, 0, Math.PI * 0.5, 0.055, lenX * 0.88, 0.055),
+        C_INTAKE_PLENUM,
+        S_MATTE,
+        M.engineUnit
+      );
+    }
+
+    // Turbo snail or Supercharger blower if configured
+    if (hasTurbo) {
+      pushOp(
+        'torus',
+        this.matTRS(engX + 0.08, railY + 0.22, -0.26, 0, 0, 0, 0.082, 0.082, 0.055),
+        C_TURBO_HOUSING,
+        S_CHROME,
+        M.engineUnit
+      );
+      pushOp(
+        'cyl',
+        this.matTRS(engX + 0.08, railY + 0.22, -0.21, Math.PI * 0.5, 0, 0, 0.055, 0.10, 0.055),
+        C_EXHAUST_PIPE,
+        S_CAST,
+        M.engineUnit
+      );
+    }
+    if (hasSc) {
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + 0.42, 0, 0, 0, 0, 0.36, 0.11, 0.18),
+        C_TURBO_HOUSING,
+        S_CNC,
+        M.engineUnit
+      );
+    }
+
+    // Hybrid P2 e-motor + HV inverter if hybrid_enabled
+    if (snap?.mode === 'hybrid' || ic?.hybrid_enabled) {
+      pushOp(
+        'cyl',
+        this.matTRS((engX + boxX) * 0.5, railY + 0.04, 0, 0, 0, Math.PI * 0.5, 0.21, 0.10, 0.21),
+        C_TEAL_EDIF,
+        S_CNC,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX - 0.18, railY + 0.16, 0.24, 0, 0, 0, 0.18, 0.12, 0.10),
+        C_HV_ORANGE,
+        S_PAINT,
+        M.engineUnit
+      );
+    }
+
+    // Gearbox housing coupled to engine
+    pushOp(
+      'cyl',
+      this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.19, 0.44, 0.19),
+      dtSpecColor,
+      S_CNC,
+      M.drivetrain
+    );
+  }
+
+  public rebuildScene(): void {
+    this.staticOpaque = [];
+    this.staticTrans = [];
+    if (this.envOpaque.length === 0) {
+      this.rebuildEnv();
+    }
+
+    const c = this.config;
+    const M = this.getMetaMap();
+    const dtSpec = DRIVETRAIN_TYPE_SPECS[c.drivetrain_type];
+    const dtMat = DRIVETRAIN_MATERIAL_SPECS[c.drivetrain_material];
+    const dfSpec = DIFF_TYPE_SPECS[c.diff_type];
+    const dfMat = DIFF_MATERIAL_SPECS[c.diff_material];
+    const brSpec = BRAKE_TYPE_SPECS[c.brake_type];
+    const suSpec = SUSPENSION_TYPE_SPECS[c.suspension_type];
+    const suMat = SUSPENSION_MATERIAL_SPECS[c.suspension_material];
+
+    const { frontX, rearX, trackHalfZ } = this.getAxleCoords();
+    const wheelY = -0.78;
+    const rideOffsetY = c.ride_height_mm * 0.0036;
+    const railY = -0.26 + rideOffsetY;
+    const { engX, boxX } = this.getEngineX(c.engine_position);
+
+    const railHalfZ = Math.max(0.38, trackHalfZ * 0.43);
+    const railTotalLen = rearX - frontX + 1.08;
+
+    const pushOp = (
+      type: any,
+      model: Float32Array,
+      color: Color4,
+      spec: Spec2,
+      meta?: PartInspectMeta,
+      explodeSignZ = 1
+    ) => {
+      const resolvedMeta =
+        meta && meta.explode
+          ? {
+              ...meta,
+              explode: [
+                meta.explode[0],
+                meta.explode[1],
+                meta.explode[2] * explodeSignZ,
+              ] as Vec3,
+            }
+          : meta;
+      this.staticOpaque.push({ type, model, color, spec, meta: resolvedMeta });
+    };
+
+    const pushTr = (
+      type: any,
+      model: Float32Array,
+      color: Color4,
+      spec: Spec2,
+      meta?: PartInspectMeta,
+      explodeSignZ = 1
+    ) => {
+      const resolvedMeta =
+        meta && meta.explode
+          ? {
+              ...meta,
+              explode: [
+                meta.explode[0],
+                meta.explode[1],
+                meta.explode[2] * explodeSignZ,
+              ] as Vec3,
+            }
+          : meta;
+      this.staticTrans.push({ type, model, color, spec, meta: resolvedMeta });
+    };
+
+    // ================= 1. CHASSIS RAILS & SUBFRAMES (Scaled by wheelbase_mm & track_width_mm) =================
+    for (const sz of [-railHalfZ, railHalfZ]) {
+      pushOp(
+        'bevelBox',
+        this.matTRS(0.04, railY, sz, 0, 0, 0, railTotalLen, 0.11, 0.11),
+        C_FRAME_DARK,
+        S_CAST,
+        M.frame,
+        sz >= 0 ? 1 : -1
+      );
+    }
+    // Front aerodynamic nose splitter bar (-X = Front)
+    pushOp(
+      'bevelBox',
+      this.matTRS(frontX - 0.50, railY - 0.04, 0, 0, 0, 0, 0.18, 0.08, trackHalfZ * 1.2),
+      [0.18, 0.72, 0.84, 1.0],
+      S_PAINT,
+      M.frame
+    );
+    const crossXs = [
+      frontX - 0.28,
+      frontX,
+      frontX * 0.36,
+      rearX * 0.36,
+      rearX,
+      rearX + 0.42,
+    ];
+    for (const cx of crossXs) {
+      pushOp(
+        'bevelBox',
+        this.matTRS(cx, railY - 0.01, 0, 0, 0, 0, 0.12, 0.09, railHalfZ * 2.25),
+        C_FRAME_ALUM,
+        S_CNC,
+        M.frame
+      );
+    }
+
+    // ================= 1B. ENGINE & GEARBOX AT CHOSEN POSITION (Full Format in CAD Realism) =================
+    this.pushEngineAssembly(pushOp, engX, boxX, railY, dtSpec.color, M);
+
+    // ================= 1C. CENTER OF GRAVITY / WEIGHT BALANCE INDICATOR =================
+    const cgFrac = (50 - c.weight_balance_front_pct) / 20;
+    const cgX = Math.max(frontX * 0.65, Math.min(rearX * 0.65, cgFrac * (rearX * 0.6)));
+    for (const sgn of [-1, 1]) {
+      pushOp(
+        'bevelBox',
+        this.matTRS(cgX, railY + 0.04, sgn * (railHalfZ + 0.07), 0, 0, 0, 0.24, 0.06, 0.04),
+        C_CG_GLOW,
+        S_PAINT,
+        M.engineUnit
+      );
+    }
+
+    // 4WD Transfer case or AWD center unit
+    if (c.drivetrain_type === '4WD') {
+      pushOp(
+        'bevelBox',
+        this.matTRS(-0.18, railY - 0.20, 0.08, 0, 0, 0, 0.38, 0.34, 0.38),
+        [0.44, 0.32, 0.18, 1.0],
+        S_CAST,
+        M.drivetrain
+      );
+      pushOp(
+        'cyl',
+        this.matTRS(-0.18, railY - 0.18, 0.28, 0, 0, Math.PI * 0.5, 0.12, 0.24, 0.12),
+        dtMat.color,
+        dtMat.spec,
+        M.drivetrain
+      );
+    } else if (c.drivetrain_type === 'AWD') {
+      pushOp(
+        'cyl',
+        this.matTRS(-0.18, railY - 0.15, 0, 0, 0, Math.PI * 0.5, 0.18, 0.28, 0.18),
+        [0.18, 0.58, 0.56, 1.0],
+        S_CNC,
+        M.drivetrain
+      );
+    }
+
+    // ================= 2. DIFFERENTIAL HOUSINGS =================
+    const hasFrontDiff =
+      c.drivetrain_type === 'FWD' ||
+      c.drivetrain_type === 'AWD' ||
+      c.drivetrain_type === '4WD';
+    const hasRearDiff =
+      c.drivetrain_type === 'RWD' ||
+      c.drivetrain_type === 'AWD' ||
+      c.drivetrain_type === '4WD';
+
+    const buildDiffCase = (dx: number, isFront: boolean) => {
+      const dy = wheelY;
+      pushTr(
+        'sphere',
+        this.matTRS(dx, dy, 0, 0, 0, 0, 0.30, 0.28, 0.34),
+        dfMat.color,
+        dfMat.spec,
+        M.diffHousing
+      );
+      pushOp(
+        'cyl',
+        this.matTRS(dx, dy, 0, Math.PI * 0.5, 0, 0, 0.11, 0.72, 0.11),
+        dfMat.color,
+        dfMat.spec,
+        M.diffHousing
+      );
+      const coverX = isFront ? dx - 0.22 : dx + 0.22;
+      pushOp(
+        'bevelBox',
+        this.matTRS(coverX, dy, 0, 0, 0, 0, 0.10, 0.34, 0.36),
+        dfSpec.color,
+        S_CNC,
+        M.diffHousing
+      );
+      if (c.diff_type === 'e_diff') {
+        pushOp(
+          'bevelBox',
+          this.matTRS(dx, dy + 0.24, 0.18, 0, 0, 0, 0.18, 0.14, 0.14),
+          C_TEAL_EDIF,
+          S_PAINT,
+          M.diffHousing
+        );
+      }
+    };
+    if (hasFrontDiff) buildDiffCase(frontX, true);
+    if (hasRearDiff) buildDiffCase(rearX, false);
+
+    // ================= 3. STATIC SUSPENSION ARMS, COILOVERS, ANTI-ROLL BARS =================
+    for (const ax of [frontX, rearX]) {
+      const barX = ax === frontX ? ax - 0.28 : ax + 0.28;
+      pushOp(
+        'cyl',
+        this.matTRS(barX, wheelY + 0.18, 0, Math.PI * 0.5, 0, 0, 0.025, trackHalfZ * 1.44, 0.025),
+        suSpec.color,
+        S_PAINT,
+        M.suspension
+      );
+    }
+
+    const corners: Array<{ ax: number; side: number }> = [
+      { ax: frontX, side: -1 },
+      { ax: frontX, side: 1 },
+      { ax: rearX, side: -1 },
+      { ax: rearX, side: 1 },
+    ];
+
+    const addArm = (p1: Vec3, p2: Vec3, r: number, side: number) => {
+      const dx = p2[0] - p1[0];
+      const dy = p2[1] - p1[1];
+      const dz = p2[2] - p1[2];
+      const len = Math.hypot(dx, dy, dz);
+      const mx = (p1[0] + p2[0]) * 0.5;
+      const my = (p1[1] + p2[1]) * 0.5;
+      const mz = (p1[2] + p2[2]) * 0.5;
+      const nx = dx / len;
+      const ny = dy / len;
+      const nz = dz / len;
+      const rx = Math.atan2(nz, Math.hypot(nx, ny));
+      const rz = -Math.atan2(nx, ny);
+      pushOp(
+        'cyl',
+        this.matTRS(mx, my, mz, rx, 0, rz, r, len, r),
+        suMat.color,
+        suMat.spec,
+        M.suspension,
+        side
+      );
+    };
+
+    for (const { ax, side } of corners) {
+      const hubZ = side * (trackHalfZ - 0.12);
+      const innerZ = side * (railHalfZ - 0.02);
+      const knuckleTopY = wheelY + 0.22;
+      const knuckleBotY = wheelY - 0.14;
+      const frameBotY = railY - 0.04;
+      const frameTopY = railY + 0.06;
+
+      pushOp(
+        'bevelBox',
+        this.matTRS(ax, wheelY + 0.03, hubZ, 0, 0, 0, 0.16, 0.42, 0.10),
+        suMat.color,
+        suMat.spec,
+        M.suspension,
+        side
+      );
+
+      addArm([ax - 0.17, frameBotY, innerZ], [ax, knuckleBotY, hubZ], 0.026, side);
+      addArm([ax + 0.17, frameBotY, innerZ], [ax, knuckleBotY, hubZ], 0.026, side);
+
+      if (c.suspension_type === 'pushrod_track') {
+        addArm([ax - 0.14, frameTopY, innerZ], [ax, knuckleTopY, hubZ], 0.022, side);
+        addArm([ax + 0.14, frameTopY, innerZ], [ax, knuckleTopY, hubZ], 0.022, side);
+        addArm([ax, knuckleBotY + 0.08, hubZ * 0.88], [ax, railY + 0.24, innerZ * 0.9], 0.020, side);
+        pushOp(
+          'bevelBox',
+          this.matTRS(ax, railY + 0.24, innerZ * 0.82, 0, 0, 0, 0.10, 0.10, 0.08),
+          C_GOLD_BOBBIN,
+          S_CNC,
+          M.suspension,
+          side
+        );
+        pushOp(
+          'cyl',
+          this.matTRS(ax, railY + 0.24, side * 0.18, Math.PI * 0.5, 0, 0, 0.036, 0.30, 0.036),
+          suSpec.color,
+          S_CNC,
+          M.suspension,
+          side
+        );
+        pushOp(
+          'spring',
+          this.matTRS(ax, railY + 0.24, side * 0.18, Math.PI * 0.5, 0, 0, 0.056, 0.22, 0.056),
+          suSpec.springColor,
+          S_PAINT,
+          M.suspension,
+          side
+        );
+      } else {
+        addArm([ax - 0.12, frameTopY, innerZ], [ax, knuckleTopY, hubZ], 0.021, side);
+        addArm([ax + 0.12, frameTopY, innerZ], [ax, knuckleTopY, hubZ], 0.021, side);
+
+        const strutBot: Vec3 = [ax, knuckleTopY - 0.05, hubZ * 0.90];
+        const strutTop: Vec3 = [ax, railY + 0.36, innerZ * 1.12];
+        const sdx = strutTop[0] - strutBot[0];
+        const sdy = strutTop[1] - strutBot[1];
+        const sdz = strutTop[2] - strutBot[2];
+        const slen = Math.hypot(sdx, sdy, sdz);
+        const smx = (strutBot[0] + strutTop[0]) * 0.5;
+        const smy = (strutBot[1] + strutTop[1]) * 0.5;
+        const smz = (strutBot[2] + strutTop[2]) * 0.5;
+        const srx = Math.atan2(sdz / slen, Math.hypot(sdx / slen, sdy / slen));
+        const srz = -Math.atan2(sdx / slen, sdy / slen);
+
+        pushOp(
+          'cyl',
+          this.matTRS(smx, smy, smz, srx, 0, srz, 0.036, slen, 0.036),
+          suMat.color,
+          S_CHROME,
+          M.suspension,
+          side
+        );
+        pushOp(
+          'cyl',
+          this.matTRS(strutTop[0], strutTop[1], strutTop[2], 0, 0, 0, 0.09, 0.04, 0.09),
+          suSpec.color,
+          S_CNC,
+          M.suspension,
+          side
+        );
+
+        if (c.suspension_type === 'air_adaptive') {
+          pushOp(
+            'cyl',
+            this.matTRS(smx, smy + 0.03, smz, srx, 0, srz, 0.095, slen * 0.56, 0.095),
+            [0.14, 0.14, 0.17, 1.0],
+            S_MATTE,
+            M.suspension,
+            side
+          );
+          for (const k of [-0.08, 0.08]) {
+            pushOp(
+              'torus',
+              this.matTRS(smx, smy + k, smz, srx + Math.PI * 0.5, 0, srz, 0.092, 0.092, 0.025),
+              suSpec.springColor,
+              S_PAINT,
+              M.suspension,
+              side
+            );
+          }
+        } else {
+          const springR = c.suspension_type === 'coilover_2way' ? 0.068 : 0.078;
+          pushOp(
+            'spring',
+            this.matTRS(smx, smy, smz, srx, 0, srz, springR, slen * 0.72, springR),
+            suSpec.springColor,
+            S_PAINT,
+            M.suspension,
+            side
+          );
+          if (c.suspension_type === 'coilover_2way') {
+            pushOp(
+              'cyl',
+              this.matTRS(ax + 0.11, railY + 0.22, innerZ * 1.08, 0, 0, 0, 0.042, 0.22, 0.042),
+              C_GOLD_BOBBIN,
+              S_CNC,
+              M.suspension,
+              side
+            );
+          }
+        }
+      }
+
+      // ================= 4. BRAKE CALIPERS (INDEPENDENT FRONT/REAR DISC SIZE & PISTON COUNT, NO TIRES) =================
+      const isFrontCorner = Math.abs(ax - frontX) < 0.01;
+      const cornerDiscMm = isFrontCorner ? c.brake_front_size_mm || 320 : c.brake_rear_size_mm || 300;
+      const rotorR = 0.255 * (cornerDiscMm / 320);
+      const pistons = Math.max(1, Math.min(10, Number(c.brake_pistons) || 4));
+      const caliperLen = 0.14 + pistons * 0.022;
+      const caliperW = 0.085 + Math.min(6, pistons) * 0.014;
+      const calZ = side * (trackHalfZ + 0.02);
+      const calAngle = side > 0 ? 0.34 : -0.34;
+      const calX = ax + rotorR * 0.65;
+      const calY = wheelY + rotorR * 0.34;
+      pushOp(
+        'bevelBox',
+        this.matTRS(calX, calY, calZ, 0, 0, calAngle, caliperW, caliperLen, 0.115),
+        brSpec.caliperColor,
+        S_PAINT,
+        M.brakesCaliper,
+        side
+      );
+      // Visible cylindrical piston bores on caliper face proportional to piston count
+      const visPots = Math.max(1, Math.round(pistons / 2));
+      for (let pi = 0; pi < visPots; pi++) {
+        const frac = visPots === 1 ? 0 : -0.5 + pi / (visPots - 1);
+        const py = calY + frac * (caliperLen * 0.66);
+        const px = calX - Math.sin(calAngle) * frac * (caliperLen * 0.35);
+        pushOp(
+          'cyl',
+          this.matTRS(px, py, calZ + side * 0.056, Math.PI * 0.5, 0, 0, 0.020, 0.022, 0.020),
+          C_HUB_STEEL,
+          S_CHROME,
+          M.brakesCaliper,
+          side
+        );
+      }
+    }
+
+    this._staticSorted = false;
+    this._needsRender = true;
+  }
+
+  public renderGL(): void {
+    const frame = this.beginGLFrame();
+    if (!frame) return;
+    const { gl, eye, lowPerf } = frame;
+    const M = this.getMetaMap();
+    const c = this.config;
+    const dtMat = DRIVETRAIN_MATERIAL_SPECS[c.drivetrain_material];
+    const dfSpec = DIFF_TYPE_SPECS[c.diff_type];
+    const dfMat = DIFF_MATERIAL_SPECS[c.diff_material];
+    const brMat = BRAKE_MATERIAL_SPECS[c.brake_material];
+
+    this.drawEnvAndStaticOpaque(eye);
+
+    // +ang rolls top of wheels toward -X (Front = forward travel)
+    const ang = this.wheelAngle;
+    const { frontX, rearX, trackHalfZ } = this.getAxleCoords();
+    const wheelY = -0.78;
+    const rideOffsetY = c.ride_height_mm * 0.0036;
+    const railY = -0.26 + rideOffsetY;
+    const { boxX } = this.getEngineX(c.engine_position);
+    const brakeHeat = Math.max(0, Math.min(1, this.hooks.getBrakeHeat()));
+
+    const hasFrontDiff =
+      c.drivetrain_type === 'FWD' ||
+      c.drivetrain_type === 'AWD' ||
+      c.drivetrain_type === '4WD';
+    const hasRearDiff =
+      c.drivetrain_type === 'RWD' ||
+      c.drivetrain_type === 'AWD' ||
+      c.drivetrain_type === '4WD';
+
+    // ================= SPINNING DRIVETRAIN PROPSHAFTS (EXACT AXIAL SPIN WITH NO WOBBLE) =================
+    if (hasRearDiff && c.engine_position !== 'rear') {
+      const startX = c.drivetrain_type === 'RWD' ? boxX + 0.16 : -0.05;
+      const startY = c.drivetrain_type === 'RWD' ? railY + 0.0 : railY - 0.16;
+      const endX = rearX - 0.24;
+      const endY = wheelY;
+      this.drawSpinningShaftBetween(
+        [startX, startY, 0],
+        [endX, endY, 0],
+        0.046,
+        ang * 3.1,
+        dtMat.color,
+        dtMat.spec,
+        M.drivetrain,
+        true
+      );
+    }
+
+    if (c.drivetrain_type === 'AWD' || c.drivetrain_type === '4WD') {
+      this.drawSpinningShaftBetween(
+        [-0.32, railY - 0.18, 0.12],
+        [frontX + 0.24, wheelY, 0.04],
+        0.038,
+        ang * 3.1,
+        dtMat.color,
+        dtMat.spec,
+        M.drivetrain,
+        false
+      );
+    }
+
+    // ================= SPINNING HALFSHAFTS AROUND +Z =================
+    const drawAxleHalfshafts = (dx: number) => {
+      const halfSpan = Math.max(0.45, trackHalfZ - 0.20);
+      const midZ = halfSpan * 0.5 + 0.12;
+      for (const side of [-1, 1]) {
+        const dtSideMeta = this.sideMeta(M.drivetrain, side);
+        const shaftM = this.matTRS(
+          dx,
+          wheelY,
+          side * midZ,
+          Math.PI * 0.5,
+          0,
+          ang,
+          0.036,
+          halfSpan,
+          0.036
+        );
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', shaftM, dtMat.color, dtMat.spec, dtSideMeta);
+        const cvM = this.matTRS(
+          dx,
+          wheelY,
+          side * (trackHalfZ - 0.18),
+          Math.PI * 0.5,
+          0,
+          ang,
+          0.062,
+          0.11,
+          0.062
+        );
+        this.drawDynamicItem(this.meshes.gear, 'gear', cvM, C_FRAME_DARK, S_MATTE, dtSideMeta);
+      }
+    };
+    if (hasFrontDiff) drawAxleHalfshafts(frontX);
+    if (hasRearDiff) drawAxleHalfshafts(rearX);
+
+    // ================= SPINNING DIFFERENTIAL INTERNALS AROUND +Z =================
+    const drawDiffInternals = (dx: number) => {
+      const dy = wheelY;
+      const ringM = this.matTRS(dx, dy, 0.07, Math.PI * 0.5, 0, ang, 0.19, 0.055, 0.19);
+      this.drawDynamicItem(this.meshes.gear, 'gear', ringM, dfMat.color, dfMat.spec, M.diffGears);
+
+      if (c.diff_type === 'lsd_clutch' || c.diff_type === 'e_diff') {
+        const packCol = c.diff_type === 'e_diff' ? C_TEAL_EDIF : C_GOLD_BOBBIN;
+        for (const sz of [-0.09, 0.13]) {
+          const pM = this.matTRS(dx, dy, sz, Math.PI * 0.5, 0, ang, 0.125, 0.06, 0.125);
+          this.drawDynamicItem(this.meshes.gear, 'gear', pM, packCol, S_CNC, M.diffGears);
+        }
+      } else if (c.diff_type === 'lsd_torsen') {
+        for (const sgn of [-1, 1]) {
+          const wM = this.matTRS(dx + sgn * 0.06, dy, -0.06, 0, ang * 2, 0, 0.055, 0.14, 0.055);
+          this.drawDynamicItem(this.meshes.gear, 'gear', wM, dfSpec.color, S_CHROME, M.diffGears);
+        }
+      } else if (c.diff_type === 'spool_locked') {
+        const spM = this.matTRS(dx, dy, -0.02, Math.PI * 0.5, 0, ang, 0.12, 0.24, 0.12);
+        this.drawDynamicItem(this.meshes.gear, 'gear', spM, dfSpec.color, S_PAINT, M.diffGears);
+      } else {
+        for (const sy of [-0.075, 0.075]) {
+          const sgM = this.matTRS(dx, dy + sy, -0.05, Math.PI * 0.5, 0, ang, 0.052, 0.04, 0.052);
+          this.drawDynamicItem(this.meshes.gear, 'gear', sgM, C_HUB_STEEL, S_CHROME, M.diffGears);
+        }
+      }
+    };
+    if (hasFrontDiff) drawDiffInternals(frontX);
+    if (hasRearDiff) drawDiffInternals(rearX);
+
+    // ================= SPINNING BRAKE ROTORS, BELLS & 5-LUG HUBS =================
+    const rotorColor: Color4 = [
+      Math.min(1.0, brMat.color[0] + brakeHeat * 0.68),
+      Math.max(0.08, brMat.color[1] * (1 - brakeHeat * 0.35) + brakeHeat * 0.18),
+      Math.max(0.06, brMat.color[2] * (1 - brakeHeat * 0.65)),
+      1.0,
+    ];
+    const rotorSpec: Spec2 = brakeHeat > 0.25 ? [0.48, 30] : brMat.spec;
+
+    for (const ax of [frontX, rearX]) {
+      const isFrontCorner = Math.abs(ax - frontX) < 0.01;
+      const cornerDiscMm = isFrontCorner ? c.brake_front_size_mm || 320 : c.brake_rear_size_mm || 300;
+      const rotorR = 0.255 * (cornerDiscMm / 320);
+      for (const side of [-1, 1]) {
+        const rotZ = side * (trackHalfZ + 0.02);
+        const rotorSideMeta = this.sideMeta(M.brakesRotor, side);
+        const discM = this.matTRS(
+          ax,
+          wheelY,
+          rotZ,
+          Math.PI * 0.5,
+          0,
+          ang,
+          rotorR,
+          0.038,
+          rotorR
+        );
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', discM, rotorColor, rotorSpec, rotorSideMeta);
+
+        const bellColor =
+          c.brake_type === 'floating_6pot' || c.brake_type === 'carbon_ceramic'
+            ? C_GOLD_BOBBIN
+            : C_HUB_STEEL;
+        const bellM = this.matTRS(
+          ax,
+          wheelY,
+          rotZ + side * 0.018,
+          Math.PI * 0.5,
+          0,
+          ang,
+          rotorR * 0.52,
+          0.044,
+          rotorR * 0.52
+        );
+        this.drawDynamicItem(this.meshes.cyl, 'cyl', bellM, bellColor, S_CNC, rotorSideMeta);
+
+        for (let bi = 0; bi < 5; bi++) {
+          const ba = ang + (bi * Math.PI * 2) / 5;
+          const bx = ax + Math.cos(ba) * rotorR * 0.33;
+          const by = wheelY + Math.sin(ba) * rotorR * 0.33;
+          const lugM = this.matTRS(
+            bx,
+            by,
+            rotZ + side * 0.044,
+            Math.PI * 0.5,
+            0,
+            ba,
+            0.018,
+            0.026,
+            0.018
+          );
+          this.drawDynamicItem(this.meshes.hex, 'hex', lugM, C_HUB_STEEL, S_CHROME, rotorSideMeta);
+        }
+
+        if (lowPerf < 0.5 && c.brake_type !== 'solid_disc') {
+          const slotCount = c.brake_type === 'vented_disc' ? 4 : c.brake_type === 'slotted_track' ? 8 : 6;
+          for (let li = 0; li < slotCount; li++) {
+            const la = ang + (li * Math.PI * 2) / slotCount;
+            const lx = ax + Math.cos(la) * rotorR * 0.78;
+            const ly = wheelY + Math.sin(la) * rotorR * 0.78;
+            const slotM = this.matTRS(lx, ly, rotZ + side * 0.021, 0, 0, la, 0.045, 0.012, 0.008);
+            this.drawDynamicItem(
+              this.meshes.box,
+              'box',
+              slotM,
+              [0.09, 0.10, 0.12, 1.0],
+              S_MATTE,
+              rotorSideMeta
+            );
+          }
+        }
+      }
+    }
+
+    if (this.isCutawayRender()) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      const cullFaces = lowPerf > 0.5 ? [gl.BACK] : [gl.FRONT, gl.BACK];
+      for (const cullFace of cullFaces) {
+        gl.cullFace(cullFace);
+        this.drawPartListWithAssembly(this.staticTrans, 0.25);
+      }
+      gl.cullFace(gl.BACK);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    } else {
+      this.drawPartListWithAssembly(this.staticTrans);
+    }
+
+    if (this.hiMeshes) this.meshes = this.hiMeshes;
+  }
+
+  public renderFallback2D(): void {
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+}
