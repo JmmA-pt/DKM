@@ -43,11 +43,36 @@ export type DifferentialMaterial =
   | 'billet_alu_6061'
   | 'titanium_6al4v';
 
+export type ChassisBodyType =
+  | 'unibody_coupe'
+  | 'sedan_gt'
+  | 'hatch_compact'
+  | 'hypercar_monocoque'
+  | 'open_wheel_buggy'
+  | 'pickup_truck'
+  | 'grand_limo';
+export type ChassisFrameType =
+  | 'perimeter_rails'
+  | 'tubular_spaceframe'
+  | 'monocoque_tub'
+  | 'spaceframe_honeycomb'
+  | 'ladder_heavy'
+  | 'twin_spar_backbone';
+export type ChassisMaterial =
+  | 'mild_steel'
+  | 'high_strength_steel'
+  | 'chromoly_4130'
+  | 'alu_6061'
+  | 'magnesium_alloy'
+  | 'titanium_aluminum'
+  | 'carbon_monocoque';
+
 export type SuspensionType =
   | 'oem_comfort'
   | 'sport_progressive'
   | 'coilover_2way'
   | 'pushrod_track'
+  | 'inboard_mag_pushrod'
   | 'air_adaptive';
 export type SuspensionMaterial =
   | 'stamped_steel'
@@ -58,6 +83,9 @@ export type SuspensionMaterial =
 export type EnginePosition = 'front' | 'mid' | 'mid_rear' | 'rear';
 
 export interface ChassisConfig {
+  chassis_type: ChassisBodyType;
+  frame_type: ChassisFrameType;
+  chassis_material: ChassisMaterial;
   drivetrain_type: DrivetrainType;
   drivetrain_material: DrivetrainMaterial;
   brake_type: BrakeType;
@@ -69,15 +97,22 @@ export interface ChassisConfig {
   diff_type: DifferentialType;
   diff_material: DifferentialMaterial;
   suspension_type: SuspensionType;
+  suspension_front_type?: SuspensionType;
+  suspension_rear_type?: SuspensionType;
   suspension_material: SuspensionMaterial;
   engine_position: EnginePosition;
   weight_balance_front_pct: number;
   ride_height_mm: number;
   wheelbase_mm: number;
   track_width_mm: number;
+  vehicle_length_mm?: number;
+  vehicle_width_mm?: number;
+  curb_ballast_kg?: number;
 }
 
 export interface ChassisMetrics {
+  chassisBodyMassKg: number;
+  chassisTotalMassKg: number;
   totalWeightDeltaKg: number;
   unsprungWeightDeltaKg: number;
   drivetrainLossPct: number;
@@ -90,6 +125,7 @@ export interface ChassisMetrics {
   rideHeightDeltaMm: number;
   chassisScore: number;
   componentMassKg: {
+    bodyFrame: number;
     drivetrain: number;
     brakes: number;
     diff: number;

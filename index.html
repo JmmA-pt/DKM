@@ -2559,7 +2559,7 @@
                             </div>
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-speed">ROLOS</span>
-                                <strong id="chassis-tel-speed">80 km/h</strong>
+                                <strong id="chassis-tel-speed">0 km/h</strong>
                             </div>
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-launch">TRAÇÃO ARRANQUE</span>
@@ -2621,7 +2621,7 @@
 
             <section class="widget-card widget-configs config-bar-inferior chassis-config-bar" id="chassis-widget-3">
                 <div class="widget-header config-bar-header">
-                    <span class="ficha-titulo" id="chassis-cfg-page-title">1 · DIMENSÕES DO CHASSIS &amp; EQUILÍBRIO</span>
+                    <span class="ficha-titulo" id="chassis-cfg-page-title">1 · CHASSIS, ESTRUTURA &amp; DIMENSÕES</span>
                     <div class="config-header-right">
                         <button type="button" class="btn-3d-ctrl btn-back-launcher" id="chassis-btn-bottom-back-motor">← Voltar ao Motor</button>
                         <div class="page-nav" role="navigation" aria-label="Páginas da Garagem de Chassis">
@@ -2633,6 +2633,7 @@
                                 <button type="button" class="btn-page-num" id="chassis-page-dot-3" data-chassis-page="3">4</button>
                                 <button type="button" class="btn-page-num" id="chassis-page-dot-4" data-chassis-page="4">5</button>
                                 <button type="button" class="btn-page-num" id="chassis-page-dot-5" data-chassis-page="5">6</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-6" data-chassis-page="6">7</button>
                             </div>
                             <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                         </div>
@@ -2640,19 +2641,49 @@
                     </div>
                 </div>
 
-                <!-- Página 1: Dimensões do Chassis & Posição / Equilíbrio do Motor -->
+                <!-- Página 1: Tipo de Chassis, Estrutura, Material & Dimensões -->
                 <div class="config-page ativo" id="chassis-cfg-page-0" data-chassis-pane="0">
                     <div class="config-page-grid grid-cols-4">
                         <div class="campo-grupo">
+                            <label for="chassis-select-body-type" id="chassis-lbl-body-type">TIPO DE CHASSIS</label>
+                            <select id="chassis-select-body-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-frame-type" id="chassis-lbl-frame-type">ESTRUTURA / QUADRO</label>
+                            <select id="chassis-select-frame-type" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-body-mat" id="chassis-lbl-body-mat">MATERIAL DO CHASSIS</label>
+                            <select id="chassis-select-body-mat" class="input-cyber"></select>
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-body">980 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-body"></div>
+                        </div>
+                        <div class="campo-grupo">
                             <div class="chassis-slider-head">
-                                <label for="chassis-range-wheelbase" id="chassis-lbl-wheelbase">DISTÂNCIA ENTRE EIXOS</label>
+                                <label for="chassis-range-length" id="chassis-lbl-length">COMPRIMENTO (L)</label>
+                                <strong class="chassis-slider-val" id="chassis-val-length">4.62 m</strong>
+                            </div>
+                            <input type="range" id="chassis-range-length" class="chassis-range" min="3600" max="6800" step="10" value="4620">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-width" id="chassis-lbl-width">LARGURA (W)</label>
+                                <strong class="chassis-slider-val" id="chassis-val-width">1.88 m</strong>
+                            </div>
+                            <input type="range" id="chassis-range-width" class="chassis-range" min="1600" max="2500" step="10" value="1880">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-wheelbase" id="chassis-lbl-wheelbase">ENTRE-EIXOS</label>
                                 <strong class="chassis-slider-val" id="chassis-val-wheelbase">2700 mm</strong>
                             </div>
                             <input type="range" id="chassis-range-wheelbase" class="chassis-range" min="2000" max="6000" step="10" value="2700">
                         </div>
                         <div class="campo-grupo">
                             <div class="chassis-slider-head">
-                                <label for="chassis-range-track-width" id="chassis-lbl-track-width">LARGURA / BITOLA</label>
+                                <label for="chassis-range-track-width" id="chassis-lbl-track-width">BITOLA (TRACK)</label>
                                 <strong class="chassis-slider-val" id="chassis-val-track-width">1620 mm</strong>
                             </div>
                             <input type="range" id="chassis-range-track-width" class="chassis-range" min="1200" max="3000" step="10" value="1620">
@@ -2667,6 +2698,17 @@
                                 <strong class="chassis-slider-val" id="chassis-val-weight-balance">54% F / 46% T</strong>
                             </div>
                             <input type="range" id="chassis-range-weight-balance" class="chassis-range" min="35" max="70" step="1" value="54">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-ballast" id="chassis-lbl-ballast">LASTRO / EQUIP. (CURB)</label>
+                                <strong class="chassis-slider-val" id="chassis-val-ballast">±0 kg</strong>
+                            </div>
+                            <input type="range" id="chassis-range-ballast" class="chassis-range" min="-250" max="1200" step="10" value="0">
+                        </div>
+                        <div class="chassis-page-info">
+                            <span class="chassis-sub-mass" id="chassis-mass-curb">Curb ~1335 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-curb"></div>
                         </div>
                     </div>
                 </div>
@@ -2747,12 +2789,16 @@
                     </div>
                 </div>
 
-                <!-- Página 5: Suspensão & Altura -->
+                <!-- Página 5: Suspensão (Dianteira/Traseira Independente) & Altura -->
                 <div class="config-page" id="chassis-cfg-page-4" data-chassis-pane="4">
-                    <div class="config-page-grid grid-cols-4">
+                    <div class="config-page-grid grid-cols-5-intake">
                         <div class="campo-grupo">
-                            <label for="chassis-select-susp-type" id="chassis-lbl-susp-type">TIPO DE SUSPENSÃO</label>
-                            <select id="chassis-select-susp-type" class="input-cyber"></select>
+                            <label for="chassis-select-susp-front" id="chassis-lbl-susp-front">SUSPENSÃO DIANTEIRA</label>
+                            <select id="chassis-select-susp-front" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-susp-rear" id="chassis-lbl-susp-rear">SUSPENSÃO TRASEIRA</label>
+                            <select id="chassis-select-susp-rear" class="input-cyber"></select>
                         </div>
                         <div class="campo-grupo">
                             <label for="chassis-select-susp-mat" id="chassis-lbl-susp-mat">MATERIAL BRAÇOS &amp; MOLAS</label>
@@ -2772,32 +2818,45 @@
                     </div>
                 </div>
 
-                <!-- Página 6: Fine Tuner Mode -->
+                <!-- Página 6: Detalhes Completos, Peso Combinado & Relação Peso-Potência -->
                 <div class="config-page" id="chassis-cfg-page-5" data-chassis-pane="5">
-                    <div id="ft-bottom-mount-chassis" class="ft-bottom-mount"></div>
+                    <div class="summary-stats-grid chassis-summary-grid">
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-combined">PESO COMBINADO (MOTOR + CHASSIS)</span>
+                            <strong id="chassis-sum-val-combined">1335 kg · 1.34 t</strong>
+                            <small id="chassis-sum-sub-combined">Motor/Cx 192 kg + Chassis 1143 kg</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-pw">RELAÇÃO PESO / POTÊNCIA</span>
+                            <strong id="chassis-sum-val-pw">150 hp/t · 110 kW/t</strong>
+                            <small id="chassis-sum-sub-pw">6.7 kg/hp · 210 Nm/t</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-frame">CHASSIS &amp; ESTRUTURA</span>
+                            <strong id="chassis-sum-val-frame">Coupé · OEM Rails</strong>
+                            <small id="chassis-sum-sub-frame">Aço OEM · 2700 × 1620 mm</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-powertrain">MOTOR &amp; TRAÇÃO</span>
+                            <strong id="chassis-sum-val-powertrain">RWD · 89.0% Ef.</strong>
+                            <small id="chassis-sum-sub-powertrain">Perdas 11.0% · Arranque ×1.03</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-handling">DIFERENCIAL &amp; SUSPENSÃO</span>
+                            <strong id="chassis-sum-val-handling">Torsen · Sport (-15 mm)</strong>
+                            <small id="chassis-sum-sub-handling">Curva ×1.03 G · Score 58/100</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-brakes">SISTEMA DE TRAVAGEM</span>
+                            <strong id="chassis-sum-val-brakes">39.5 m (100–0) · 1.04 G</strong>
+                            <small id="chassis-sum-sub-brakes">320/300 mm · 4/4P · Fade 54%</small>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="chassis-metrics-strip" id="chassis-metrics-strip">
-                    <div class="ft-metric-card">
-                        <span class="ft-m-lbl" id="chassis-m-lbl-dt">TRAÇÃO &amp; PERDAS</span>
-                        <strong class="ft-m-val" id="chassis-m-val-dt">RWD · 11.0%</strong>
-                        <small class="ft-m-sub" id="chassis-m-sub-dt">Eficiência 89.0%</small>
-                    </div>
-                    <div class="ft-metric-card">
-                        <span class="ft-m-lbl" id="chassis-m-lbl-brk">TRAVAGEM &amp; TEMPERATURA</span>
-                        <strong class="ft-m-val" id="chassis-m-val-brk">39.5 m (100–0)</strong>
-                        <small class="ft-m-sub" id="chassis-m-sub-brk">1.04 G · Fade 54%</small>
-                    </div>
-                    <div class="ft-metric-card">
-                        <span class="ft-m-lbl" id="chassis-m-lbl-diff">DIFERENCIAL &amp; CURVA</span>
-                        <strong class="ft-m-val" id="chassis-m-val-diff">×1.03 Lateral</strong>
-                        <small class="ft-m-sub" id="chassis-m-sub-diff">Arranque ×1.03</small>
-                    </div>
-                    <div class="ft-metric-card">
-                        <span class="ft-m-lbl" id="chassis-m-lbl-mass">PESO &amp; ALTURA SUSPENSÃO</span>
-                        <strong class="ft-m-val" id="chassis-m-val-mass">±0.0 kg</strong>
-                        <small class="ft-m-sub" id="chassis-m-sub-mass">Não suspenso ±0.0 kg · -15 mm</small>
-                    </div>
+                <!-- Página 7: Fine Tuner Mode -->
+                <div class="config-page" id="chassis-cfg-page-6" data-chassis-pane="6">
+                    <div id="ft-bottom-mount-chassis" class="ft-bottom-mount"></div>
                 </div>
             </section>
         </div>

@@ -49,7 +49,7 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
           if (mode === 'chassis') {
             const origin = appState.lastEngineOriginMode;
             const cPage = chassisCtrl ? chassisCtrl.getPage() : 0;
-            const isFtPage = cPage === 5;
+            const isFtPage = cPage === 6;
             if (origin === 'electric' && evCtrl) {
               const d = evCtrl.getFineTunerData();
               return {
@@ -130,7 +130,7 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
         },
         onCloseFineTunerPage: () => {
           if (appState.activePowertrainMode === 'chassis') {
-            if (chassisCtrl?.getPage() === 5) chassisCtrl.setPage(0);
+            if (chassisCtrl?.getPage() === 6) chassisCtrl.setPage(0);
           } else if (appState.activePowertrainMode === 'electric') {
             if (evCtrl?.getPage() === 4) evCtrl.setPage(0);
           } else if (
@@ -143,6 +143,13 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
         applyIceEasterEgg: (patch) => {
           const targetMode = patch.hybrid_enabled ? 'hybrid' : 'ice';
           void ensureIceCtrl().then((ctrl) => {
+            if (appState.activePowertrainMode === 'chassis') {
+              appState.lastEngineOriginMode = targetMode;
+              ctrl.applyPartialConfig(patch);
+              chassisCtrl?.refreshPerfMode();
+              fineTunerCtrl?.refresh();
+              return;
+            }
             if (appState.activePowertrainMode !== targetMode) {
               launcherCtrl.enterPowertrainMode(targetMode);
             }
@@ -153,6 +160,9 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
         onEasterEggDiscovered: () => {
           iceCtrl?.refreshStudioBg();
           evCtrl?.refreshStudioBg();
+          if (appState.activePowertrainMode === 'track') {
+            void trackCtrl?.refreshSavedEngines();
+          }
         },
         onTriggerSteamMode: () => {
           launcherCtrl.launchSteamMode();
@@ -435,7 +445,7 @@ launcherCtrl = createLauncherController({
         launcherCtrl.enterPowertrainMode('ice');
       }
       if (appState.activePowertrainMode === 'chassis') {
-        chassisCtrl?.setPage(5);
+        chassisCtrl?.setPage(6);
         ft.onModeVisibilityChange();
         ft.refresh();
         return;
@@ -451,10 +461,20 @@ launcherCtrl = createLauncherController({
     });
   },
   onSelectDiscoveredEgg: (egg) => {
+    const mode = appState.activePowertrainMode;
+    if (mode === 'track') {
+      void ensureTrackCtrl().then((ctrl) => ctrl.selectSecretEngine(egg.id));
+      return;
+    }
     if (!appState.isFineTunerEnabled()) {
       appState.setFineTunerEnabled(true);
     }
-    const mode = appState.activePowertrainMode;
+    if (mode === 'chassis') {
+      void Promise.all([ensureIceCtrl(), ensureFineTunerCtrl()]).then(([, ft]) => {
+        ft.loadEasterEgg(egg);
+      });
+      return;
+    }
     const ensureTarget =
       mode === 'electric'
         ? ensureEvCtrl()

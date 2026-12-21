@@ -23,10 +23,16 @@ import type { ChassisConfig } from '../src/types/powertrain';
 describe('Chassis Garage Physics', () => {
   it('sanitizes invalid or partial configs back to valid defaults', () => {
     const partial = sanitizeChassisConfig({
+      chassis_type: 'hypercar_monocoque',
+      frame_type: 'monocoque_tub',
+      chassis_material: 'carbon_monocoque',
       drivetrain_type: 'AWD',
       brake_type: 'invalid_brake' as never,
       suspension_material: 'carbon_composite',
     });
+    expect(partial.chassis_type).toBe('hypercar_monocoque');
+    expect(partial.frame_type).toBe('monocoque_tub');
+    expect(partial.chassis_material).toBe('carbon_monocoque');
     expect(partial.drivetrain_type).toBe('AWD');
     expect(partial.brake_type).toBe(DEFAULT_CHASSIS_CONFIG.brake_type);
     expect(partial.suspension_material).toBe('carbon_composite');
@@ -37,13 +43,34 @@ describe('Chassis Garage Physics', () => {
     expect(Object.keys(BRAKE_MATERIAL_SPECS)).toHaveLength(4);
     expect(Object.keys(DIFF_TYPE_SPECS)).toHaveLength(5);
     expect(Object.keys(DIFF_MATERIAL_SPECS)).toHaveLength(4);
-    expect(Object.keys(SUSPENSION_TYPE_SPECS)).toHaveLength(5);
+    expect(Object.keys(SUSPENSION_TYPE_SPECS)).toHaveLength(6);
     expect(Object.keys(SUSPENSION_MATERIAL_SPECS)).toHaveLength(4);
+
+    const flagship = sanitizeChassisConfig({
+      chassis_type: 'grand_limo',
+      frame_type: 'spaceframe_honeycomb',
+      chassis_material: 'titanium_aluminum',
+      suspension_front_type: 'inboard_mag_pushrod',
+      suspension_rear_type: 'air_adaptive',
+      weight_balance_front_pct: 45,
+      vehicle_length_mm: 5400,
+      vehicle_width_mm: 2100,
+    });
+    const flagshipMetrics = computeChassisMetrics(flagship);
+    expect(flagship.suspension_front_type).toBe('inboard_mag_pushrod');
+    expect(flagship.suspension_rear_type).toBe('air_adaptive');
+    expect(flagship.vehicle_length_mm).toBe(5400);
+    expect(flagship.vehicle_width_mm).toBe(2100);
+    expect(flagshipMetrics.chassisBodyMassKg).toBeGreaterThan(1300);
+    expect(flagshipMetrics.lateralGripMult).toBeGreaterThan(1.0);
   });
 
   it('computes lighter weight, stronger braking, and higher cornering grip for track/carbon upgrades', () => {
     const stock = computeChassisMetrics(DEFAULT_CHASSIS_CONFIG);
     const trackSpec: ChassisConfig = {
+      chassis_type: 'hypercar_monocoque',
+      frame_type: 'monocoque_tub',
+      chassis_material: 'carbon_monocoque',
       drivetrain_type: 'AWD',
       drivetrain_material: 'carbon_fiber',
       brake_type: 'carbon_ceramic',
@@ -100,6 +127,9 @@ describe('Chassis Garage Physics', () => {
     const upgradedInput: TrackVehicleInput = {
       ...baseInput,
       chassisConfig: {
+        chassis_type: 'hypercar_monocoque',
+        frame_type: 'monocoque_tub',
+        chassis_material: 'carbon_monocoque',
         drivetrain_type: 'AWD',
         drivetrain_material: 'carbon_fiber',
         brake_type: 'carbon_ceramic',

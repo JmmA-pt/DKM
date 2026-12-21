@@ -4,6 +4,9 @@ import {
   BRAKE_MATERIAL_SPECS,
   BRAKE_PISTON_OPTIONS,
   BRAKE_TYPE_SPECS,
+  CHASSIS_BODY_TYPE_SPECS,
+  CHASSIS_FRAME_TYPE_SPECS,
+  CHASSIS_MATERIAL_SPECS,
   computeChassisMetrics,
   DIFF_MATERIAL_SPECS,
   DIFF_TYPE_SPECS,
@@ -16,6 +19,10 @@ import {
   type ChassisOptionSpec,
 } from '../physics/chassisPhysics';
 import { computeEvDyno } from '../physics/evPhysics';
+import {
+  computeEvPhysicalDimensionsAndWeight,
+  computeIcePhysicalDimensionsAndWeight,
+} from '../physics/fineTunerPhysics';
 import {
   computeGearShiftRpm,
   formatGearLabel,
@@ -35,7 +42,10 @@ import type {
   BrakeMaterial,
   BrakePistonCount,
   BrakeType,
+  ChassisBodyType,
   ChassisConfig,
+  ChassisFrameType,
+  ChassisMaterial,
   DifferentialMaterial,
   DifferentialType,
   DrivetrainMaterial,
@@ -97,16 +107,29 @@ const CHASSIS_I18N = {
     barCorner: 'Aderência Lateral',
     barFade: 'Resistência Térmica Travões',
     pageTitles: [
-      '1 · DIMENSÕES DO CHASSIS & EQUILÍBRIO',
+      '1 · CHASSIS, ESTRUTURA & DIMENSÕES',
       '2 · TRAÇÃO & VEIOS DE TRANSMISSÃO',
       '3 · DIFERENCIAL & CARRETOS',
       '4 · SISTEMA DE TRAVÕES',
       '5 · SUSPENSÃO & ALTURA AO SOLO',
-      '6 · FINE TUNER · IA',
+      '6 · DETALHES, PESO COMBINADO & PESO-POTÊNCIA',
+      '7 · FINE TUNER · IA',
     ],
     liveBadge: 'MODELO 3D ATIVO',
-    lblWheelbase: 'DISTÂNCIA ENTRE EIXOS',
-    lblTrackWidth: 'LARGURA / BITOLA',
+    lblBodyType: 'TIPO DE CHASSIS',
+    lblFrameType: 'ESTRUTURA / QUADRO',
+    lblBodyMat: 'MATERIAL DO CHASSIS',
+    lblLength: 'COMPRIMENTO (L)',
+    lblWidth: 'LARGURA (W)',
+    lblBallast: 'LASTRO / EQUIP. (CURB)',
+    sumCombinedLbl: 'PESO COMBINADO (MOTOR + CHASSIS)',
+    sumPwLbl: 'RELAÇÃO PESO / POTÊNCIA',
+    sumFrameLbl: 'CHASSIS & ESTRUTURA',
+    sumPowertrainLbl: 'MOTOR & TRAÇÃO',
+    sumHandlingLbl: 'DIFERENCIAL & SUSPENSÃO',
+    sumBrakesLbl: 'SISTEMA DE TRAVAGEM',
+    lblWheelbase: 'ENTRE-EIXOS',
+    lblTrackWidth: 'BITOLA (TRACK)',
     lblEngPos: 'POSIÇÃO DO MOTOR',
     lblWeightBal: 'EQUILÍBRIO DE PESO',
     lblDtType: 'TIPO DE TRAÇÃO',
@@ -119,18 +142,16 @@ const CHASSIS_I18N = {
     lblBrkRearPistons: 'PISTÕES TRASEIROS',
     lblBrakeFront: 'DISCO DIANTEIRO',
     lblBrakeRear: 'DISCO TRASEIRO',
-    lblSuspType: 'TIPO DE SUSPENSÃO',
+    lblSuspFront: 'SUSPENSÃO DIANTEIRA',
+    lblSuspRear: 'SUSPENSÃO TRASEIRA',
     lblSuspMat: 'MATERIAL BRAÇOS & MOLAS',
     lblRideHeight: 'ALTURA AO SOLO',
-    mDtLbl: 'TRAÇÃO & MOTOR',
-    mBrkLbl: 'TRAVAGEM & TEMPERATURA',
-    mDiffLbl: 'DIFERENCIAL & CURVA',
-    mMassLbl: 'PESO & DIMENSÕES',
     effPrefix: 'Eficiência',
+    lossPrefix: 'Perdas',
     fadeWord: 'Fade',
     latWord: 'Lateral',
     launchWord: 'Arranque',
-    unsprungWord: 'Não suspenso',
+    unsprungWord: 'Não susp.',
     frontShort: 'F',
     rearShort: 'T',
   },
@@ -165,14 +186,27 @@ const CHASSIS_I18N = {
     barCorner: 'Lateral Cornering',
     barFade: 'Brake Fade Resistance',
     pageTitles: [
-      '1 · CHASSIS DIMENSIONS & BALANCE',
+      '1 · CHASSIS, FRAME & DIMENSIONS',
       '2 · DRIVETRAIN & SHAFTS',
       '3 · DIFFERENTIAL & INTERNALS',
       '4 · BRAKE SYSTEM',
       '5 · SUSPENSION & RIDE HEIGHT',
-      '6 · FINE TUNER · AI',
+      '6 · SUMMARY, COMBINED WEIGHT & POWER-TO-WEIGHT',
+      '7 · FINE TUNER · AI',
     ],
     liveBadge: '3D MODEL LIVE',
+    lblBodyType: 'CHASSIS / BODY TYPE',
+    lblFrameType: 'FRAME ARCHITECTURE',
+    lblBodyMat: 'CHASSIS MATERIAL',
+    lblLength: 'OVERALL LENGTH (L)',
+    lblWidth: 'OVERALL WIDTH (W)',
+    lblBallast: 'TRIM / CURB BALLAST',
+    sumCombinedLbl: 'COMBINED WEIGHT (ENGINE + CHASSIS)',
+    sumPwLbl: 'POWER-TO-WEIGHT RATIO',
+    sumFrameLbl: 'CHASSIS & FRAME',
+    sumPowertrainLbl: 'ENGINE & DRIVETRAIN',
+    sumHandlingLbl: 'DIFF & SUSPENSION',
+    sumBrakesLbl: 'BRAKING SYSTEM',
     lblWheelbase: 'WHEELBASE LENGTH',
     lblTrackWidth: 'TRACK WIDTH',
     lblEngPos: 'ENGINE POSITION',
@@ -187,14 +221,12 @@ const CHASSIS_I18N = {
     lblBrkRearPistons: 'REAR PISTONS',
     lblBrakeFront: 'FRONT DISC SIZE',
     lblBrakeRear: 'REAR DISC SIZE',
-    lblSuspType: 'SUSPENSION TYPE',
+    lblSuspFront: 'FRONT SUSPENSION',
+    lblSuspRear: 'REAR SUSPENSION',
     lblSuspMat: 'ARMS & SPRING MATERIAL',
     lblRideHeight: 'RIDE HEIGHT',
-    mDtLbl: 'DRIVETRAIN & ENGINE',
-    mBrkLbl: 'BRAKING & THERMAL',
-    mDiffLbl: 'DIFF & CORNERING',
-    mMassLbl: 'MASS & DIMENSIONS',
     effPrefix: 'Efficiency',
+    lossPrefix: 'Loss',
     fadeWord: 'Fade',
     latWord: 'Lateral',
     launchWord: 'Launch',
@@ -218,7 +250,6 @@ export function createChassisController(hooks: {
   const canvas = byId<HTMLCanvasElement>('chassis-3d-canvas');
   const configBar = byId<HTMLElement>('chassis-widget-3');
   const telWidget = byId<HTMLElement>('widget-chassis-tel');
-  const metricsStrip = byId<HTMLElement>('chassis-metrics-strip');
   const btnBackMotorTop = byId<HTMLButtonElement>('chassis-btn-back-motor');
   const btnBackMotorBottom = byId<HTMLButtonElement>('chassis-btn-bottom-back-motor');
   const btnBackLauncher = byId<HTMLButtonElement>('chassis-btn-back-launcher');
@@ -248,6 +279,12 @@ export function createChassisController(hooks: {
     document.querySelectorAll<HTMLElement>('[data-chassis-pane]')
   );
 
+  const selectBodyType = byId<HTMLSelectElement>('chassis-select-body-type');
+  const selectFrameType = byId<HTMLSelectElement>('chassis-select-frame-type');
+  const selectBodyMat = byId<HTMLSelectElement>('chassis-select-body-mat');
+  const rangeLength = byId<HTMLInputElement>('chassis-range-length');
+  const rangeWidth = byId<HTMLInputElement>('chassis-range-width');
+  const rangeBallast = byId<HTMLInputElement>('chassis-range-ballast');
   const rangeWheelbase = byId<HTMLInputElement>('chassis-range-wheelbase');
   const rangeTrackWidth = byId<HTMLInputElement>('chassis-range-track-width');
   const selectEngPos = byId<HTMLSelectElement>('chassis-select-eng-pos');
@@ -262,7 +299,8 @@ export function createChassisController(hooks: {
   const selectBrkRearPistons = byId<HTMLSelectElement>('chassis-select-brk-rear-pistons');
   const rangeBrakeFront = byId<HTMLInputElement>('chassis-range-brake-front');
   const rangeBrakeRear = byId<HTMLInputElement>('chassis-range-brake-rear');
-  const selectSuspType = byId<HTMLSelectElement>('chassis-select-susp-type');
+  const selectSuspFront = byId<HTMLSelectElement>('chassis-select-susp-front');
+  const selectSuspRear = byId<HTMLSelectElement>('chassis-select-susp-rear');
   const selectSuspMat = byId<HTMLSelectElement>('chassis-select-susp-mat');
   const rangeRideHeight = byId<HTMLInputElement>('chassis-range-ride-height');
 
@@ -290,6 +328,7 @@ export function createChassisController(hooks: {
     dynoPoints: DynoPoint[];
     peakPowerKw: number;
     peakTorqueNm: number;
+    powertrainWeightKg: number;
     idleRpm: number;
     maxRpm: number;
     gearboxType: string;
@@ -306,6 +345,7 @@ export function createChassisController(hooks: {
     dynoPoints: [],
     peakPowerKw: 300,
     peakTorqueNm: 450,
+    powertrainWeightKg: 210,
     idleRpm: 880,
     maxRpm: 8200,
     gearboxType: DEFAULT_ICE_SAMPLE.gearbox_type,
@@ -323,6 +363,7 @@ export function createChassisController(hooks: {
         ...((snap?.config as Partial<EvConfig>) || {}),
       };
       const dyno = computeEvDyno(evCfg);
+      const evPhys = computeEvPhysicalDimensionsAndWeight(evCfg);
       maxGears = getEvMaxGears(evCfg.gearbox_type, evCfg.gearbox_speeds);
       const gearRatios = resolveGearRatios(maxGears, evCfg.gear_ratios, true);
       if (maxGears <= 1) currentGear = 1;
@@ -334,6 +375,7 @@ export function createChassisController(hooks: {
         dynoPoints: dyno.points,
         peakPowerKw: dyno.peakPowerKw,
         peakTorqueNm: dyno.peakTorqueNm,
+        powertrainWeightKg: evPhys.powertrainWeightKg,
         idleRpm: 0,
         maxRpm: evCfg.max_rpm || 16000,
         gearboxType: evCfg.gearbox_type,
@@ -350,6 +392,7 @@ export function createChassisController(hooks: {
         hybrid_enabled: hybridEnabled,
       };
       const dyno = computeIceDyno(iceCfg, hybridEnabled);
+      const icePhys = computeIcePhysicalDimensionsAndWeight(iceCfg);
       maxGears = getIceMaxGears(iceCfg.gearbox_type, iceCfg.gearbox_speeds);
       const gearRatios = resolveGearRatios(maxGears, iceCfg.gear_ratios, false);
       if (currentGear > maxGears) currentGear = maxGears;
@@ -361,6 +404,7 @@ export function createChassisController(hooks: {
         dynoPoints: dyno.points,
         peakPowerKw: dyno.peakPowerKw,
         peakTorqueNm: dyno.peakTorqueNm,
+        powertrainWeightKg: icePhys.powertrainWeightKg,
         idleRpm,
         maxRpm: iceCfg.max_rpm || 7500,
         gearboxType: iceCfg.gearbox_type,
@@ -626,14 +670,15 @@ export function createChassisController(hooks: {
 
                 if (thr > 0.02) {
                   const speedMs = wheelSpeedKmh / 3.6;
+                  const vehicleMassKg = Math.max(650, metrics.chassisTotalMassKg + ptCache.powertrainWeightKg);
                   const rawWheelForceN =
                     (sample.torqueNm * totalDriveRatio * metrics.drivetrainEfficiency * thr) / 0.33;
                   // Launch grip limits peak low-speed traction without penalizing aero top speed
-                  const maxLaunchForceN = 1400 * 9.81 * Math.min(2.15, 1.35 * metrics.launchGripMult);
+                  const maxLaunchForceN = vehicleMassKg * 9.81 * Math.min(2.15, 1.35 * metrics.launchGripMult);
                   const wheelForceN = speedMs < 24 ? Math.min(rawWheelForceN, maxLaunchForceN) : rawWheelForceN;
-                  // Match Track Sim aero & rolling model (cdA=0.68, mass=1400kg, aero cap 160 m/s * 1.01 = 582 km/h)
-                  const dragN = 165 + 0.5 * 1.225 * 0.68 * speedMs * speedMs;
-                  const accelMs2 = Math.max(-2.5, Math.min(22, (wheelForceN - dragN) / 1400));
+                  // Match Track Sim aero & rolling model (cdA=0.68, aero cap 160 m/s * 1.01 = 582 km/h)
+                  const dragN = vehicleMassKg * 9.81 * 0.012 + 0.5 * 1.225 * 0.68 * speedMs * speedMs;
+                  const accelMs2 = Math.max(-2.5, Math.min(24, (wheelForceN - dragN) / vehicleMassKg));
                   const vCurGearTopKmh = (((ptCache.maxRpm * 1.01) / totalDriveRatio) * wheelCircM * 60) / 1000;
                   const vCapKmh = Math.min(582, Math.max(30, vCurGearTopKmh));
                   wheelSpeedKmh = Math.max(0, Math.min(vCapKmh, wheelSpeedKmh + accelMs2 * 3.6 * dt));
@@ -734,7 +779,7 @@ export function createChassisController(hooks: {
   }
 
   function setPage(pageIdx: number) {
-    const next = Math.max(0, Math.min(5, pageIdx));
+    const next = Math.max(0, Math.min(6, pageIdx));
     const dir = next < currentPage ? 'prev' : 'next';
     currentPage = next;
     if (configBar) configBar.dataset.pageDir = dir;
@@ -754,11 +799,10 @@ export function createChassisController(hooks: {
       dot.setAttribute('aria-current', active ? 'page' : 'false');
     });
     if (btnPagePrev) btnPagePrev.disabled = currentPage <= 0;
-    if (btnPageNext) btnPageNext.disabled = currentPage >= 5;
+    if (btnPageNext) btnPageNext.disabled = currentPage >= 6;
 
-    const isFineTunerPage = currentPage === 5;
+    const isFineTunerPage = currentPage === 6;
     if (telWidget) telWidget.hidden = isFineTunerPage;
-    if (metricsStrip) metricsStrip.hidden = isFineTunerPage;
     if (isChassisActive()) {
       document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
       if (isFineTunerPage && !appState.isFineTunerEnabled()) {
@@ -791,6 +835,9 @@ export function createChassisController(hooks: {
   }
 
   function populateAllSelects(cfg: ChassisConfig) {
+    populateSelect(selectBodyType, CHASSIS_BODY_TYPE_SPECS, cfg.chassis_type);
+    populateSelect(selectFrameType, CHASSIS_FRAME_TYPE_SPECS, cfg.frame_type);
+    populateSelect(selectBodyMat, CHASSIS_MATERIAL_SPECS, cfg.chassis_material);
     populateSelect(selectDtType, DRIVETRAIN_TYPE_SPECS, cfg.drivetrain_type);
     populateSelect(selectDtMat, DRIVETRAIN_MATERIAL_SPECS, cfg.drivetrain_material);
     populateSelect(selectEngPos, ENGINE_POSITION_SPECS, cfg.engine_position);
@@ -800,8 +847,12 @@ export function createChassisController(hooks: {
     populateSelect(selectBrkMat, BRAKE_MATERIAL_SPECS, cfg.brake_material);
     populatePistonsSelect(selectBrkFrontPistons, cfg.brake_front_pistons);
     populatePistonsSelect(selectBrkRearPistons, cfg.brake_rear_pistons);
-    populateSelect(selectSuspType, SUSPENSION_TYPE_SPECS, cfg.suspension_type);
+    populateSelect(selectSuspFront, SUSPENSION_TYPE_SPECS, cfg.suspension_front_type || cfg.suspension_type);
+    populateSelect(selectSuspRear, SUSPENSION_TYPE_SPECS, cfg.suspension_rear_type || cfg.suspension_type);
     populateSelect(selectSuspMat, SUSPENSION_MATERIAL_SPECS, cfg.suspension_material);
+    if (rangeLength) rangeLength.value = String(cfg.vehicle_length_mm ?? 4620);
+    if (rangeWidth) rangeWidth.value = String(cfg.vehicle_width_mm ?? 1880);
+    if (rangeBallast) rangeBallast.value = String(cfg.curb_ballast_kg ?? 0);
     if (rangeWheelbase) rangeWheelbase.value = String(cfg.wheelbase_mm);
     if (rangeTrackWidth) rangeTrackWidth.value = String(cfg.track_width_mm);
     if (rangeWeightBal) rangeWeightBal.value = String(cfg.weight_balance_front_pct);
@@ -830,12 +881,25 @@ export function createChassisController(hooks: {
     const signMm = (v: number) => `${v > 0 ? '+' : ''}${v} mm`;
     const balStr = `${cfg.weight_balance_front_pct}% ${t.frontShort} / ${100 - cfg.weight_balance_front_pct}% ${t.rearShort}`;
 
+    const lenMm = cfg.vehicle_length_mm ?? 4620;
+    const widMm = cfg.vehicle_width_mm ?? 1880;
+    const ballastKg = cfg.curb_ballast_kg ?? 0;
+    const engMassKg = Math.round(ptCache.powertrainWeightKg);
+    const chassisMassKg = Math.round(m.chassisTotalMassKg);
+    const combinedKg = engMassKg + chassisMassKg;
+
+    setTxt('chassis-val-length', `${(lenMm / 1000).toFixed(2)} m`);
+    setTxt('chassis-val-width', `${(widMm / 1000).toFixed(2)} m`);
+    setTxt('chassis-val-ballast', signKg(ballastKg).replace('.0', ''));
     setTxt('chassis-val-wheelbase', `${cfg.wheelbase_mm} mm`);
     setTxt('chassis-val-track-width', `${cfg.track_width_mm} mm`);
     setTxt('chassis-val-weight-balance', balStr);
     setTxt('chassis-val-brake-front', `${cfg.brake_front_size_mm} mm`);
     setTxt('chassis-val-brake-rear', `${cfg.brake_rear_size_mm} mm`);
     setTxt('chassis-val-ride-height', signMm(cfg.ride_height_mm));
+    if (rangeLength) rangeLength.value = String(lenMm);
+    if (rangeWidth) rangeWidth.value = String(widMm);
+    if (rangeBallast) rangeBallast.value = String(ballastKg);
     if (rangeWheelbase) rangeWheelbase.value = String(cfg.wheelbase_mm);
     if (rangeTrackWidth) rangeTrackWidth.value = String(cfg.track_width_mm);
     if (rangeWeightBal) rangeWeightBal.value = String(cfg.weight_balance_front_pct);
@@ -843,10 +907,26 @@ export function createChassisController(hooks: {
     if (rangeBrakeRear) rangeBrakeRear.value = String(cfg.brake_rear_size_mm);
     if (rangeRideHeight) rangeRideHeight.value = String(cfg.ride_height_mm);
 
+    setTxt('chassis-mass-body', `${m.chassisBodyMassKg.toFixed(0)} kg`);
+    setTxt('chassis-mass-curb', `${combinedKg.toLocaleString()} kg Curb`);
+    setTxt(
+      'chassis-note-curb',
+      `${(lenMm / 1000).toFixed(2)} m (L) × ${(widMm / 1000).toFixed(2)} m (W) · ${balStr}`
+    );
     setTxt('chassis-mass-dt', `${m.componentMassKg.drivetrain.toFixed(1)} kg`);
     setTxt('chassis-mass-diff', `${m.componentMassKg.diff.toFixed(1)} kg`);
     setTxt('chassis-mass-brk', `${m.componentMassKg.brakes.toFixed(1)} kg`);
     setTxt('chassis-mass-susp', `${m.componentMassKg.suspension.toFixed(1)} kg`);
+
+    const bodySpec = CHASSIS_BODY_TYPE_SPECS[cfg.chassis_type];
+    const frameSpec = CHASSIS_FRAME_TYPE_SPECS[cfg.frame_type];
+    const bodyMatSpec = CHASSIS_MATERIAL_SPECS[cfg.chassis_material];
+    const suFrontSpec = SUSPENSION_TYPE_SPECS[cfg.suspension_front_type || cfg.suspension_type];
+    const suRearSpec = SUSPENSION_TYPE_SPECS[cfg.suspension_rear_type || cfg.suspension_type];
+    setTxt(
+      'chassis-note-body',
+      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} — ${isEn ? frameSpec.noteEn : frameSpec.notePt}`
+    );
 
     setTxt(
       'chassis-note-dt',
@@ -864,7 +944,9 @@ export function createChassisController(hooks: {
     );
     setTxt(
       'chassis-note-susp',
-      isEn ? SUSPENSION_TYPE_SPECS[cfg.suspension_type].noteEn : SUSPENSION_TYPE_SPECS[cfg.suspension_type].notePt
+      suFrontSpec.id === suRearSpec.id
+        ? (isEn ? suFrontSpec.noteEn : suFrontSpec.notePt)
+        : `F: ${isEn ? suFrontSpec.labelEn : suFrontSpec.labelPt} / ${t.rearShort}: ${isEn ? suRearSpec.labelEn : suRearSpec.labelPt}`
     );
 
     setTxt('chassis-tel-speed', `${Math.round(wheelSpeedKmh)} km/h`);
@@ -883,25 +965,56 @@ export function createChassisController(hooks: {
     setBar('chassis-bar-fill-corner', ((m.lateralGripMult - 0.8) / 0.5) * 100);
     setBar('chassis-bar-fill-fade', m.thermalFadeResistancePct);
 
-    setTxt('chassis-m-val-dt', `${cfg.drivetrain_type} · ${balStr}`);
+    const combinedT = combinedKg / 1000;
+    const peakKw = Math.max(1, ptCache.peakPowerKw);
+    const peakHp = peakKw * 1.34102209;
+    const hpPerT = Math.round(peakHp / combinedT);
+    const kwPerT = Math.round(peakKw / combinedT);
+    const kgPerHp = combinedKg / Math.max(1, peakHp);
+    const nmPerT = Math.round(ptCache.peakTorqueNm / combinedT);
+    const dtLabel = isEn ? DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].labelEn : DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].labelPt;
+    const diffLabel = isEn ? DIFF_TYPE_SPECS[cfg.diff_type].labelEn : DIFF_TYPE_SPECS[cfg.diff_type].labelPt;
+    const suspLabel =
+      suFrontSpec.id === suRearSpec.id
+        ? (isEn ? suFrontSpec.labelEn : suFrontSpec.labelPt)
+        : `F: ${isEn ? suFrontSpec.labelEn : suFrontSpec.labelPt} / ${t.rearShort}: ${isEn ? suRearSpec.labelEn : suRearSpec.labelPt}`;
+    const brkLabel = isEn ? BRAKE_TYPE_SPECS[cfg.brake_type].labelEn : BRAKE_TYPE_SPECS[cfg.brake_type].labelPt;
+    const brkMatLabel = isEn ? BRAKE_MATERIAL_SPECS[cfg.brake_material].labelEn : BRAKE_MATERIAL_SPECS[cfg.brake_material].labelPt;
+
+    setTxt('chassis-sum-val-combined', `${combinedKg.toLocaleString()} kg · ${combinedT.toFixed(2)} t`);
     setTxt(
-      'chassis-m-sub-dt',
-      `${t.effPrefix} ${(m.drivetrainEfficiency * 100).toFixed(1)}% · ${m.drivetrainLossPct.toFixed(1)}%`
+      'chassis-sum-sub-combined',
+      isEn
+        ? `Engine/Box ${engMassKg} kg + Chassis ${chassisMassKg} kg (${balStr}) · Δ ${signKg(m.totalWeightDeltaKg)} · ${t.unsprungWord} ${signKg(m.unsprungWeightDeltaKg)}`
+        : `Motor/Cx ${engMassKg} kg + Chassis ${chassisMassKg} kg (${balStr}) · Δ ${signKg(m.totalWeightDeltaKg)} · ${t.unsprungWord} ${signKg(m.unsprungWeightDeltaKg)}`
+    );
+    setTxt('chassis-sum-val-pw', `${hpPerT} hp/t · ${kwPerT} kW/t`);
+    setTxt('chassis-sum-sub-pw', `${kgPerHp.toFixed(2)} kg/hp · ${nmPerT} Nm/t (${Math.round(peakHp)} hp)`);
+    setTxt(
+      'chassis-sum-val-frame',
+      `${isEn ? bodySpec.labelEn : bodySpec.labelPt} · ${isEn ? frameSpec.labelEn : frameSpec.labelPt}`
     );
     setTxt(
-      'chassis-m-val-brk',
-      `${m.brakeDistance100To0M.toFixed(1)} m · ${cfg.brake_front_pistons}/${cfg.brake_rear_pistons}P`
+      'chassis-sum-sub-frame',
+      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} · ${(lenMm / 1000).toFixed(2)}m × ${(widMm / 1000).toFixed(2)}m (${cfg.wheelbase_mm}×${cfg.track_width_mm})`
     );
     setTxt(
-      'chassis-m-sub-brk',
-      `${cfg.brake_front_size_mm}/${cfg.brake_rear_size_mm}mm · ${m.brakeDecelG.toFixed(2)}G · ${t.fadeWord} ${m.thermalFadeResistancePct}%`
+      'chassis-sum-val-powertrain',
+      `${ptCache.summary} · ${cfg.drivetrain_type}`
     );
-    setTxt('chassis-m-val-diff', `×${m.lateralGripMult.toFixed(2)} ${t.latWord}`);
-    setTxt('chassis-m-sub-diff', `${t.launchWord} ×${m.launchGripMult.toFixed(2)}`);
-    setTxt('chassis-m-val-mass', signKg(m.totalWeightDeltaKg));
     setTxt(
-      'chassis-m-sub-mass',
-      `${t.unsprungWord} ${signKg(m.unsprungWeightDeltaKg)} · ${cfg.wheelbase_mm}×${cfg.track_width_mm}`
+      'chassis-sum-sub-powertrain',
+      `${dtLabel} · ${t.effPrefix} ${(m.drivetrainEfficiency * 100).toFixed(1)}% (${t.lossPrefix} ${m.drivetrainLossPct.toFixed(1)}%) · ${t.launchWord} ×${m.launchGripMult.toFixed(2)}`
+    );
+    setTxt('chassis-sum-val-handling', `${diffLabel} · ${suspLabel}`);
+    setTxt(
+      'chassis-sum-sub-handling',
+      `${t.latWord} ×${m.lateralGripMult.toFixed(2)} G · ${signMm(cfg.ride_height_mm)} · Score ${m.chassisScore}/100`
+    );
+    setTxt('chassis-sum-val-brakes', `${brkLabel} · ${m.brakeDistance100To0M.toFixed(1)} m`);
+    setTxt(
+      'chassis-sum-sub-brakes',
+      `${brkMatLabel} · ${cfg.brake_front_size_mm}/${cfg.brake_rear_size_mm} mm · ${cfg.brake_front_pistons}/${cfg.brake_rear_pistons}P · ${m.brakeDecelG.toFixed(2)}G (${t.fadeWord} ${m.thermalFadeResistancePct}%)`
     );
 
     if (btnBrake) {
@@ -945,6 +1058,18 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
     setTxt('chassis-lbl-tel-lat', t.telLatLbl);
     setTxt('chassis-cfg-page-title', t.pageTitles[currentPage]);
+    setTxt('chassis-lbl-body-type', t.lblBodyType);
+    setTxt('chassis-lbl-frame-type', t.lblFrameType);
+    setTxt('chassis-lbl-body-mat', t.lblBodyMat);
+    setTxt('chassis-lbl-length', t.lblLength);
+    setTxt('chassis-lbl-width', t.lblWidth);
+    setTxt('chassis-lbl-ballast', t.lblBallast);
+    setTxt('chassis-sum-lbl-combined', t.sumCombinedLbl);
+    setTxt('chassis-sum-lbl-pw', t.sumPwLbl);
+    setTxt('chassis-sum-lbl-frame', t.sumFrameLbl);
+    setTxt('chassis-sum-lbl-powertrain', t.sumPowertrainLbl);
+    setTxt('chassis-sum-lbl-handling', t.sumHandlingLbl);
+    setTxt('chassis-sum-lbl-brakes', t.sumBrakesLbl);
     setTxt('chassis-lbl-wheelbase', t.lblWheelbase);
     setTxt('chassis-lbl-track-width', t.lblTrackWidth);
     setTxt('chassis-lbl-dt-type', t.lblDtType);
@@ -959,13 +1084,10 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-brk-rear-pistons', t.lblBrkRearPistons);
     setTxt('chassis-lbl-brake-front', t.lblBrakeFront);
     setTxt('chassis-lbl-brake-rear', t.lblBrakeRear);
-    setTxt('chassis-lbl-susp-type', t.lblSuspType);
+    setTxt('chassis-lbl-susp-front', t.lblSuspFront);
+    setTxt('chassis-lbl-susp-rear', t.lblSuspRear);
     setTxt('chassis-lbl-susp-mat', t.lblSuspMat);
     setTxt('chassis-lbl-ride-height', t.lblRideHeight);
-    setTxt('chassis-m-lbl-dt', t.mDtLbl);
-    setTxt('chassis-m-lbl-brk', t.mBrkLbl);
-    setTxt('chassis-m-lbl-diff', t.mDiffLbl);
-    setTxt('chassis-m-lbl-mass', t.mMassLbl);
 
     if (btnCutaway && viewer) {
       btnCutaway.textContent = viewer.cutaway ? t.cutawayOn : t.cutawayOff;
@@ -982,6 +1104,30 @@ export function createChassisController(hooks: {
     hooks.onStateUpdated?.();
   }
 
+  selectBodyType?.addEventListener('change', () =>
+    applyConfigUpdate({ chassis_type: selectBodyType.value as ChassisBodyType })
+  );
+  selectFrameType?.addEventListener('change', () =>
+    applyConfigUpdate({ frame_type: selectFrameType.value as ChassisFrameType })
+  );
+  selectBodyMat?.addEventListener('change', () =>
+    applyConfigUpdate({ chassis_material: selectBodyMat.value as ChassisMaterial })
+  );
+  if (rangeLength) {
+    const onLen = () => applyConfigUpdate({ vehicle_length_mm: Number(rangeLength.value) });
+    rangeLength.addEventListener('input', onLen);
+    rangeLength.addEventListener('change', onLen);
+  }
+  if (rangeWidth) {
+    const onWid = () => applyConfigUpdate({ vehicle_width_mm: Number(rangeWidth.value) });
+    rangeWidth.addEventListener('input', onWid);
+    rangeWidth.addEventListener('change', onWid);
+  }
+  if (rangeBallast) {
+    const onBalKg = () => applyConfigUpdate({ curb_ballast_kg: Number(rangeBallast.value) });
+    rangeBallast.addEventListener('input', onBalKg);
+    rangeBallast.addEventListener('change', onBalKg);
+  }
   if (rangeWheelbase) {
     const onWb = () => applyConfigUpdate({ wheelbase_mm: Number(rangeWheelbase.value) });
     rangeWheelbase.addEventListener('input', onWb);
@@ -1038,10 +1184,14 @@ export function createChassisController(hooks: {
     rangeBrakeRear.addEventListener('input', onBR);
     rangeBrakeRear.addEventListener('change', onBR);
   }
-  selectSuspType?.addEventListener('change', () => {
-    const st = selectSuspType.value as SuspensionType;
+  selectSuspFront?.addEventListener('change', () => {
+    const st = selectSuspFront.value as SuspensionType;
     const defaultH = SUSPENSION_TYPE_SPECS[st]?.rideHeightMm ?? -15;
-    applyConfigUpdate({ suspension_type: st, ride_height_mm: defaultH });
+    applyConfigUpdate({ suspension_front_type: st, suspension_type: st, ride_height_mm: defaultH });
+  });
+  selectSuspRear?.addEventListener('change', () => {
+    const st = selectSuspRear.value as SuspensionType;
+    applyConfigUpdate({ suspension_rear_type: st });
   });
   selectSuspMat?.addEventListener('change', () =>
     applyConfigUpdate({ suspension_material: selectSuspMat.value as SuspensionMaterial })
@@ -1181,7 +1331,7 @@ export function createChassisController(hooks: {
         viewer.engineSnapshot = snap;
         viewer.rebuildScene();
       }
-      if (!appState.isFineTunerEnabled() && currentPage === 5) {
+      if (!appState.isFineTunerEnabled() && currentPage === 6) {
         setPage(0);
       } else {
         setPage(currentPage);

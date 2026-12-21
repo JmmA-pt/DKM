@@ -2,6 +2,10 @@ import { engineAudio } from '../audio/engineAudio';
 import { drawTrackChart } from '../charts/trackChart';
 import { EvMotor3DViewer } from '../graphics/evViewer';
 import { IceMotor3DViewer } from '../graphics/iceViewer';
+import {
+  ENGINE_EASTER_EGGS,
+  getDiscoveredEasterEggIds,
+} from '../physics/easterEggs';
 import { computeEvDyno } from '../physics/evPhysics';
 import { getEvGearboxBehavior, getIceGearboxBehavior, getOutputDriveScale, resolveGearRatios } from '../physics/gearboxSim';
 import { computeIceDyno } from '../physics/icePhysics';
@@ -38,6 +42,7 @@ import type {
   IceConfig,
   IceEngineSim,
   SavedEngine,
+  VehicleArchetypeId,
 } from '../types/powertrain';
 import { createTachometerGauge } from './tachometerGauge';
 
@@ -48,6 +53,7 @@ export interface TrackModeController {
   refreshStudioBg(): void;
   refreshPerfMode(): void;
   refreshSavedEngines(): Promise<void>;
+  selectSecretEngine(eggId: string): Promise<void>;
   getActiveEngineMode(): EngineMode;
 }
 
@@ -519,6 +525,8 @@ export function createTrackModeController(hooks: {
     name: string;
     config: Record<string, unknown>;
     chassis_config?: ChassisConfig;
+    archetypeId?: VehicleArchetypeId;
+    vehicleWeightTonnes?: number;
   }) {
     hasSavedEngine = true;
     activeMode = entry.mode;
@@ -555,6 +563,8 @@ export function createTrackModeController(hooks: {
         evConfig: activeEvConfig,
         evEffPct: evDyno.effPct,
         customGearRatios: activeEvConfig.gear_ratios,
+        ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
+        ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
         ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
       };
       evViewer?.setConfig({
@@ -607,6 +617,8 @@ export function createTrackModeController(hooks: {
         dynoPoints: iceDyno.points,
         iceConfig: activeIceConfig,
         customGearRatios: activeIceConfig.gear_ratios,
+        ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
+        ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
         ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
       };
       iceViewer?.setConfig({
@@ -678,6 +690,8 @@ export function createTrackModeController(hooks: {
     name: string;
     config: Record<string, unknown>;
     chassis_config?: ChassisConfig;
+    archetypeId?: VehicleArchetypeId;
+    vehicleWeightTonnes?: number;
   } | null {
     const preset = getTrackPresetByKey(key);
     if (preset) {
@@ -685,6 +699,22 @@ export function createTrackModeController(hooks: {
         mode: preset.mode,
         name: preset.name[currentLang],
         config: preset.config as unknown as Record<string, unknown>,
+      };
+    }
+    if (key.startsWith('secret:')) {
+      const eggId = key.slice(7);
+      const discovered = getDiscoveredEasterEggIds();
+      const egg = discovered.includes(eggId)
+        ? ENGINE_EASTER_EGGS.find((e) => e.id === eggId)
+        : undefined;
+      if (!egg) return null;
+      const mode: EngineMode = egg.config.hybrid_enabled ? 'hybrid' : 'ice';
+      return {
+        mode,
+        name: `${egg.triggerLabel} · ${egg.carName}`,
+        config: egg.config as unknown as Record<string, unknown>,
+        archetypeId: egg.archetypeId,
+        vehicleWeightTonnes: egg.weightT,
       };
     }
     if (!key.startsWith('saved:')) return null;
@@ -734,8 +764,13 @@ export function createTrackModeController(hooks: {
       return;
     }
 
+    const activeSecret = selectedEngineKey.startsWith('secret:')
+      ? getSelectedEngineEntry(selectedEngineKey)
+      : null;
     const hasPrev = allOpts.some((o) => o.key === selectedEngineKey);
-    selectedEngineKey = hasPrev ? selectedEngineKey : allOpts[0].key;
+    if (!activeSecret) {
+      selectedEngineKey = hasPrev ? selectedEngineKey : allOpts[0].key;
+    }
 
     if (selectEngine) {
       selectEngine.disabled = false;
@@ -751,10 +786,14 @@ export function createTrackModeController(hooks: {
         `<optgroup label="${escapeHtml(t.presetGroupLabel)}">${presetOpts.map(renderOpt).join('')}</optgroup>`
       );
       selectEngine.innerHTML = groups.join('');
-      selectEngine.value = selectedEngineKey;
+      if (activeSecret) {
+        selectEngine.selectedIndex = -1;
+      } else {
+        selectEngine.value = selectedEngineKey;
+      }
     }
 
-    const found = getSelectedEngineEntry(selectedEngineKey) || getSelectedEngineEntry(allOpts[0].key);
+    const found = activeSecret || getSelectedEngineEntry(selectedEngineKey) || getSelectedEngineEntry(allOpts[0].key);
     if (found) {
       applySelectedEngine(found);
     } else {
@@ -1250,6 +1289,10 @@ export function createTrackModeController(hooks: {
       redrawTrack();
     },
     refreshSavedEngines,
+    async selectSecretEngine(eggId: string) {
+      selectedEngineKey = `secret:${eggId}`;
+      await refreshSavedEngines();
+    },
     getActiveEngineMode() {
       return activeMode;
     },

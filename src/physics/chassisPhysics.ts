@@ -3,7 +3,10 @@ import type {
   BrakeMaterial,
   BrakePistonCount,
   BrakeType,
+  ChassisBodyType,
   ChassisConfig,
+  ChassisFrameType,
+  ChassisMaterial,
   ChassisMetrics,
   DifferentialMaterial,
   DifferentialType,
@@ -24,6 +27,244 @@ export interface ChassisOptionSpec<T extends string> {
   color: [number, number, number, number];
   spec: [number, number];
 }
+
+export const CHASSIS_BODY_TYPE_SPECS: Record<
+  ChassisBodyType,
+  ChassisOptionSpec<ChassisBodyType> & { baseMassKg: number; rigidityBonus: number }
+> = {
+  unibody_coupe: {
+    id: 'unibody_coupe',
+    labelPt: 'Coupé Desportivo (GT)',
+    labelEn: 'Sports Coupé (GT)',
+    notePt: 'Plataforma equilibrada de centro de gravidade baixo e boa rigidez',
+    noteEn: 'Balanced low-CG sports coupé shell with clean torsional stiffness',
+    color: [0.30, 0.56, 0.80, 1.0],
+    spec: [0.76, 54],
+    baseMassKg: 980,
+    rigidityBonus: 0.015,
+  },
+  hatch_compact: {
+    id: 'hatch_compact',
+    labelPt: 'Compacto / Rally Hatch',
+    labelEn: 'Compact / Rally Hatch',
+    notePt: 'Carroçaria curta e leve com transferências ágeis entre curvas',
+    noteEn: 'Short-overhang nimble shell built for quick rally & street transitions',
+    color: [0.24, 0.72, 0.64, 1.0],
+    spec: [0.78, 56],
+    baseMassKg: 890,
+    rigidityBonus: 0.012,
+  },
+  sedan_gt: {
+    id: 'sedan_gt',
+    labelPt: 'Berlina / Gran Turismo',
+    labelEn: 'Sedan / Grand Tourer',
+    notePt: 'Maior rigidez estrutural de cabina e estabilidade direcional a alta vel.',
+    noteEn: 'Long cabin floorplan optimized for high-speed touring stability',
+    color: [0.46, 0.54, 0.66, 1.0],
+    spec: [0.70, 48],
+    baseMassKg: 1180,
+    rigidityBonus: 0.008,
+  },
+  hypercar_monocoque: {
+    id: 'hypercar_monocoque',
+    labelPt: 'Hipercarro / Protótipo LMP',
+    labelEn: 'Hypercar / LMP Prototype',
+    notePt: 'Silhueta ultra-baixa com fundo plano e máxima rigidez torsional',
+    noteEn: 'Ultra-low ground-effect silhouette with extreme torsional stiffness',
+    color: [0.18, 0.82, 0.78, 1.0],
+    spec: [0.88, 72],
+    baseMassKg: 740,
+    rigidityBonus: 0.055,
+  },
+  open_wheel_buggy: {
+    id: 'open_wheel_buggy',
+    labelPt: 'Monolugar / Track Exoesqueleto',
+    labelEn: 'Open-Wheel / Track Exoskeleton',
+    notePt: 'Peso pluma extremo sem painéis supérfluos para rácio peso-potência recorde',
+    noteEn: 'Featherweight stripped exoskeleton maximizing power-to-weight ratio',
+    color: [0.95, 0.52, 0.16, 1.0],
+    spec: [0.90, 76],
+    baseMassKg: 540,
+    rigidityBonus: 0.048,
+  },
+  pickup_truck: {
+    id: 'pickup_truck',
+    labelPt: 'SUV / Pick-up Heavy-Duty',
+    labelEn: 'Heavy-Duty Truck / SUV',
+    notePt: 'Estrutura reforçada para carga pesada e reboque a custa de maior massa',
+    noteEn: 'High-payload utility platform built for towing & rough terrain durability',
+    color: [0.68, 0.52, 0.30, 1.0],
+    spec: [0.58, 36],
+    baseMassKg: 1460,
+    rigidityBonus: -0.018,
+  },
+  grand_limo: {
+    id: 'grand_limo',
+    labelPt: 'Flagship Hyper-GT / Limousine (5.4m)',
+    labelEn: 'Flagship Hyper-GT / Concept Limo',
+    notePt: 'Plataforma executiva/conceito longa (5.40 m × 2.10 m) para máxima estabilidade e luxo blindado',
+    noteEn: 'Long-wheelbase flagship platform (5.40 m × 2.10 m) engineered for armored luxury & Vmax stability',
+    color: [0.28, 0.72, 0.90, 1.0],
+    spec: [0.80, 62],
+    baseMassKg: 1680,
+    rigidityBonus: 0.028,
+  },
+};
+
+export const CHASSIS_FRAME_TYPE_SPECS: Record<
+  ChassisFrameType,
+  ChassisOptionSpec<ChassisFrameType> & { massMult: number; rigidityBonus: number }
+> = {
+  perimeter_rails: {
+    id: 'perimeter_rails',
+    labelPt: 'Longarinas Perimetrais OEM',
+    labelEn: 'Perimeter Box Rails (OEM)',
+    notePt: 'Duas longarinas fechadas e travessas aparafusadas de série',
+    noteEn: 'Closed-section perimeter rails & bolted crossmembers',
+    color: [0.44, 0.49, 0.56, 1.0],
+    spec: [0.68, 44],
+    massMult: 1.0,
+    rigidityBonus: 0.0,
+  },
+  tubular_spaceframe: {
+    id: 'tubular_spaceframe',
+    labelPt: 'Gaiola Tubular (Spaceframe)',
+    labelEn: 'Tubular Spaceframe + Cage',
+    notePt: 'Treliça espacial com arco roll-cage soldado e alta rigidez em pista',
+    noteEn: 'Triangulated multi-tube spaceframe & integrated motorsport roll cage',
+    color: [0.34, 0.72, 0.88, 1.0],
+    spec: [0.84, 66],
+    massMult: 0.86,
+    rigidityBonus: 0.035,
+  },
+  monocoque_tub: {
+    id: 'monocoque_tub',
+    labelPt: 'Célula Monocoque Central',
+    labelEn: 'Closed Monocoque Tub',
+    notePt: 'Banheira estrutural contínua com subchassis dianteiro/traseiro leves',
+    noteEn: 'Central structural survival cell with bolted front & rear subframes',
+    color: [0.20, 0.24, 0.28, 1.0],
+    spec: [0.50, 38],
+    massMult: 0.78,
+    rigidityBonus: 0.048,
+  },
+  spaceframe_honeycomb: {
+    id: 'spaceframe_honeycomb',
+    labelPt: 'Spaceframe + Monocoque Favo de Mel',
+    labelEn: 'Spaceframe / Honeycomb Monocoque',
+    notePt: 'Célula central em favo de mel combinada com subquadros tubulares espaciais dianteiro e traseiro',
+    noteEn: 'Honeycomb monocoque survival cell mated to triangulated front & rear tubular spaceframes',
+    color: [0.64, 0.70, 0.76, 1.0],
+    spec: [0.90, 76],
+    massMult: 0.92,
+    rigidityBonus: 0.052,
+  },
+  twin_spar_backbone: {
+    id: 'twin_spar_backbone',
+    labelPt: 'Viga Dupla / Backbone Central',
+    labelEn: 'Twin-Spar / Central Backbone',
+    notePt: 'Túnel central reforçado de elevada rigidez à torção e baixo momento polar',
+    noteEn: 'Rigid central spine frame minimizing flex along the tunnel',
+    color: [0.60, 0.68, 0.76, 1.0],
+    spec: [0.80, 58],
+    massMult: 0.90,
+    rigidityBonus: 0.025,
+  },
+  ladder_heavy: {
+    id: 'ladder_heavy',
+    labelPt: 'Quadro em Escada Reforçado',
+    labelEn: 'Heavy-Duty Ladder Frame',
+    notePt: 'Vigas em C de secção alta capazes de suportar binário bruto extremo',
+    noteEn: 'Deep C-channel ladder beams engineered for extreme torque loads',
+    color: [0.56, 0.46, 0.34, 1.0],
+    spec: [0.62, 40],
+    massMult: 1.24,
+    rigidityBonus: -0.010,
+  },
+};
+
+export const CHASSIS_MATERIAL_SPECS: Record<
+  ChassisMaterial,
+  ChassisOptionSpec<ChassisMaterial> & { massMult: number; rigidityBonus: number }
+> = {
+  mild_steel: {
+    id: 'mild_steel',
+    labelPt: 'Aço Estampado OEM',
+    labelEn: 'Stamped OEM Steel',
+    notePt: 'Material base económico, reparável e de massa elevada',
+    noteEn: 'Conventional stamped mild steel · economical and heavy',
+    color: [0.22, 0.25, 0.30, 1.0],
+    spec: [0.58, 38],
+    massMult: 1.0,
+    rigidityBonus: 0.0,
+  },
+  high_strength_steel: {
+    id: 'high_strength_steel',
+    labelPt: 'Aço Alta Resistência (AHSS)',
+    labelEn: 'High-Strength Steel (AHSS)',
+    notePt: 'Ligas de boro/AHSS que reduzem espessura mantendo rigidez elevada',
+    noteEn: 'Boron/AHSS alloys reducing gauge thickness while stiffening the bay',
+    color: [0.30, 0.38, 0.48, 1.0],
+    spec: [0.72, 50],
+    massMult: 0.88,
+    rigidityBonus: 0.018,
+  },
+  chromoly_4130: {
+    id: 'chromoly_4130',
+    labelPt: 'Aço Cromoly 4130 Motorsport',
+    labelEn: '4130 Chromoly Motorsport',
+    notePt: 'Padrão de competição FIA/NHRA · grande resistência à fadiga',
+    noteEn: 'FIA/NHRA race-spec 4130 alloy balancing low mass and crash toughness',
+    color: [0.58, 0.64, 0.72, 1.0],
+    spec: [0.84, 66],
+    massMult: 0.76,
+    rigidityBonus: 0.032,
+  },
+  alu_6061: {
+    id: 'alu_6061',
+    labelPt: 'Alumínio Hidroformado 6061',
+    labelEn: 'Hydroformed 6061 Aluminum',
+    notePt: 'Corte dramático na massa do chassis mantendo excelente precisão',
+    noteEn: 'Hydroformed aluminum extrusions cutting chassis mass dramatically',
+    color: [0.76, 0.81, 0.88, 1.0],
+    spec: [0.88, 72],
+    massMult: 0.62,
+    rigidityBonus: 0.028,
+  },
+  magnesium_alloy: {
+    id: 'magnesium_alloy',
+    labelPt: 'Liga Magnésio-Alumínio',
+    labelEn: 'Magnesium-Aluminum Alloy',
+    notePt: 'Ligas ultraleves exóticas usadas em subquadros de supercarros',
+    noteEn: 'Exotic lightweight magnesium alloy used in supercar subframes',
+    color: [0.68, 0.63, 0.54, 1.0],
+    spec: [0.86, 74],
+    massMult: 0.52,
+    rigidityBonus: 0.035,
+  },
+  titanium_aluminum: {
+    id: 'titanium_aluminum',
+    labelPt: 'Titânio-Alumínio / Favo Mel (Sem Carbono)',
+    labelEn: 'Titanium-Aluminum / Honeycomb (Non-Carbon)',
+    notePt: 'Liga aeroespacial Ti-Al e núcleo alveolar sem carbono · alta rigidez torsional e térmica',
+    noteEn: 'Non-carbon aerospace Ti-Al alloy with metallic honeycomb core · extreme rigidity & heat resistance',
+    color: [0.74, 0.72, 0.67, 1.0],
+    spec: [0.92, 80],
+    massMult: 0.84,
+    rigidityBonus: 0.050,
+  },
+  carbon_monocoque: {
+    id: 'carbon_monocoque',
+    labelPt: 'Compósito Fibra de Carbono',
+    labelEn: 'Carbon Fiber Composite',
+    notePt: 'Rigidez extrema ao nível Fórmula 1 / Hipercarro com peso mínimo',
+    noteEn: 'F1/Hypercar carbon prepreg · maximum torsional stiffness & minimal weight',
+    color: [0.12, 0.14, 0.17, 1.0],
+    spec: [0.46, 32],
+    massMult: 0.42,
+    rigidityBonus: 0.055,
+  },
+};
 
 export const ENGINE_POSITION_SPECS: Record<
   EnginePosition,
@@ -76,6 +317,9 @@ export const ENGINE_POSITION_SPECS: Record<
 };
 
 export const DEFAULT_CHASSIS_CONFIG: ChassisConfig = {
+  chassis_type: 'unibody_coupe',
+  frame_type: 'perimeter_rails',
+  chassis_material: 'mild_steel',
   drivetrain_type: 'RWD',
   drivetrain_material: 'carbon_steel',
   brake_type: 'vented_disc',
@@ -87,12 +331,17 @@ export const DEFAULT_CHASSIS_CONFIG: ChassisConfig = {
   diff_type: 'lsd_torsen',
   diff_material: 'nodular_iron',
   suspension_type: 'sport_progressive',
+  suspension_front_type: 'sport_progressive',
+  suspension_rear_type: 'sport_progressive',
   suspension_material: 'stamped_steel',
   engine_position: 'front',
   weight_balance_front_pct: 54,
   ride_height_mm: -15,
   wheelbase_mm: 2700,
   track_width_mm: 1620,
+  vehicle_length_mm: 4620,
+  vehicle_width_mm: 1880,
+  curb_ballast_kg: 0,
 };
 
 export const DRIVETRAIN_TYPE_SPECS: Record<
@@ -564,12 +813,26 @@ export const SUSPENSION_TYPE_SPECS: Record<
     brakeStabilityMult: 1.10,
     springColor: [0.14, 0.82, 0.72, 1.0],
   },
+  inboard_mag_pushrod: {
+    id: 'inboard_mag_pushrod',
+    labelPt: 'Pushrod Magnético Inboard',
+    labelEn: 'Inboard Magnetic Pushrod',
+    notePt: 'Amortecedores magneto-reológicos horizontais inboard · zero mergulho e resposta em milissegundos',
+    noteEn: 'Horizontal inboard magnetorheological pushrod dampers · millisecond active damping & near-zero unsprung weight',
+    color: [0.16, 0.86, 0.96, 1.0],
+    spec: [0.92, 78],
+    baseMassKg: 36,
+    rideHeightMm: -24,
+    lateralMult: 1.12,
+    brakeStabilityMult: 1.12,
+    springColor: [0.16, 0.86, 0.96, 1.0],
+  },
   air_adaptive: {
     id: 'air_adaptive',
-    labelPt: 'Pneumática Adaptativa (Air Ride)',
-    labelEn: 'Adaptive Air Suspension',
-    notePt: 'Altura variável em andamento e nivelamento ativo por curva',
-    noteEn: 'Variable ride height & active roll compensation per corner',
+    labelPt: 'Pneumática Regulável em Altura (Air)',
+    labelEn: 'Height-Adjustable Pneumatic',
+    notePt: 'Altura regulável eletronicamente com fole pneumático e nivelamento ativo por eixo',
+    noteEn: 'Electronically height-adjustable pneumatic bellows with active leveling per axle',
     color: [0.58, 0.44, 0.92, 1.0],
     spec: [0.78, 56],
     baseMassKg: 54,
@@ -636,6 +899,14 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
     src.suspension_type && src.suspension_type in SUSPENSION_TYPE_SPECS
       ? src.suspension_type
       : DEFAULT_CHASSIS_CONFIG.suspension_type;
+  const suspension_front_type =
+    src.suspension_front_type && src.suspension_front_type in SUSPENSION_TYPE_SPECS
+      ? src.suspension_front_type
+      : suspType;
+  const suspension_rear_type =
+    src.suspension_rear_type && src.suspension_rear_type in SUSPENSION_TYPE_SPECS
+      ? src.suspension_rear_type
+      : suspType;
   const engPos =
     src.engine_position && src.engine_position in ENGINE_POSITION_SPECS
       ? src.engine_position
@@ -679,8 +950,32 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
   const track_width_mm = Number.isFinite(rawTw)
     ? Math.max(1200, Math.min(3000, Math.round(rawTw / 10) * 10))
     : DEFAULT_CHASSIS_CONFIG.track_width_mm;
+  const rawLen = Number(src.vehicle_length_mm);
+  const vehicle_length_mm = Number.isFinite(rawLen)
+    ? Math.max(3600, Math.min(6800, Math.round(rawLen / 10) * 10))
+    : Math.max(3600, Math.min(6800, wheelbase_mm + 1920));
+  const rawWid = Number(src.vehicle_width_mm);
+  const vehicle_width_mm = Number.isFinite(rawWid)
+    ? Math.max(1600, Math.min(2500, Math.round(rawWid / 10) * 10))
+    : Math.max(1600, Math.min(2500, track_width_mm + 260));
+  const rawBallast = Number(src.curb_ballast_kg);
+  const curb_ballast_kg = Number.isFinite(rawBallast)
+    ? Math.max(-250, Math.min(1200, Math.round(rawBallast / 10) * 10))
+    : 0;
 
   return {
+    chassis_type:
+      src.chassis_type && src.chassis_type in CHASSIS_BODY_TYPE_SPECS
+        ? src.chassis_type
+        : DEFAULT_CHASSIS_CONFIG.chassis_type,
+    frame_type:
+      src.frame_type && src.frame_type in CHASSIS_FRAME_TYPE_SPECS
+        ? src.frame_type
+        : DEFAULT_CHASSIS_CONFIG.frame_type,
+    chassis_material:
+      src.chassis_material && src.chassis_material in CHASSIS_MATERIAL_SPECS
+        ? src.chassis_material
+        : DEFAULT_CHASSIS_CONFIG.chassis_material,
     drivetrain_type:
       src.drivetrain_type && src.drivetrain_type in DRIVETRAIN_TYPE_SPECS
         ? src.drivetrain_type
@@ -706,7 +1001,9 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
       src.diff_material && src.diff_material in DIFF_MATERIAL_SPECS
         ? src.diff_material
         : DEFAULT_CHASSIS_CONFIG.diff_material,
-    suspension_type: suspType,
+    suspension_type: suspension_front_type,
+    suspension_front_type,
+    suspension_rear_type,
     suspension_material:
       src.suspension_material && src.suspension_material in SUSPENSION_MATERIAL_SPECS
         ? src.suspension_material
@@ -716,6 +1013,9 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
     ride_height_mm,
     wheelbase_mm,
     track_width_mm,
+    vehicle_length_mm,
+    vehicle_width_mm,
+    curb_ballast_kg,
   };
 }
 
@@ -726,20 +1026,29 @@ export function getOptionLabel<T extends string>(
   return lang === 'en' ? spec.labelEn : spec.labelPt;
 }
 
+const BASELINE_BODY_FRAME_KG = 980; // Default unibody_coupe (980) + perimeter_rails (1.0) + mild_steel (1.0)
 const BASELINE_TOTAL_MASS_KG = 42 + 48 + 29 + 44; // Default RWD + carbon steel + vented iron + torsen + sport steel = 163 kg
 const BASELINE_UNSPRUNG_KG = 48 + 44 * 0.55; // 72.2 kg
 
 export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
   const cfg = sanitizeChassisConfig(cfgInput);
+  const bodySpec = CHASSIS_BODY_TYPE_SPECS[cfg.chassis_type];
+  const frameSpec = CHASSIS_FRAME_TYPE_SPECS[cfg.frame_type];
+  const bodyMatSpec = CHASSIS_MATERIAL_SPECS[cfg.chassis_material];
   const dtType = DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type];
   const dtMat = DRIVETRAIN_MATERIAL_SPECS[cfg.drivetrain_material];
   const brType = BRAKE_TYPE_SPECS[cfg.brake_type];
   const brMat = BRAKE_MATERIAL_SPECS[cfg.brake_material];
   const dfType = DIFF_TYPE_SPECS[cfg.diff_type];
   const dfMat = DIFF_MATERIAL_SPECS[cfg.diff_material];
-  const suType = SUSPENSION_TYPE_SPECS[cfg.suspension_type];
+  const suFront = SUSPENSION_TYPE_SPECS[cfg.suspension_front_type || cfg.suspension_type];
+  const suRear = SUSPENSION_TYPE_SPECS[cfg.suspension_rear_type || cfg.suspension_type];
   const suMat = SUSPENSION_MATERIAL_SPECS[cfg.suspension_material];
   const engSpec = ENGINE_POSITION_SPECS[cfg.engine_position];
+
+  const suBaseMassKg = suFront.baseMassKg * 0.52 + suRear.baseMassKg * 0.48;
+  const suLateralMult = suFront.lateralMult * 0.54 + suRear.lateralMult * 0.46;
+  const suBrakeStabMult = suFront.brakeStabilityMult * 0.65 + suRear.brakeStabilityMult * 0.35;
 
   const frontPistonSpec =
     BRAKE_PISTON_OPTIONS.find((p) => p.count === cfg.brake_front_pistons) || BRAKE_PISTON_OPTIONS[2];
@@ -761,19 +1070,39 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
         10
     ) / 10;
   const diffMass = Math.round(dfType.baseMassKg * dfMat.massFactor * 10) / 10;
-  const suspensionMass = Math.round(suType.baseMassKg * suMat.massFactor * 10) / 10;
+  const suspensionMass = Math.round(suBaseMassKg * suMat.massFactor * 10) / 10;
 
   const totalMass = drivetrainMass + brakesMass + diffMass + suspensionMass;
   const unsprungMass = brakesMass + suspensionMass * 0.55;
+  const lenMm = cfg.vehicle_length_mm ?? 4620;
+  const widMm = cfg.vehicle_width_mm ?? 1880;
+  const ballastKg = cfg.curb_ballast_kg ?? 0;
   const frameDimensionDeltaKg =
-    ((cfg.wheelbase_mm - 2700) * 0.045 + (cfg.track_width_mm - 1620) * 0.03);
+    (cfg.wheelbase_mm - 2700) * 0.04 +
+    (cfg.track_width_mm - 1620) * 0.03 +
+    (lenMm - 4620) * 0.11 +
+    (widMm - 1880) * 0.15;
+  const chassisBodyMassKg =
+    Math.round(
+      Math.max(
+        180,
+        bodySpec.baseMassKg * frameSpec.massMult * bodyMatSpec.massMult +
+          frameDimensionDeltaKg +
+          ballastKg
+      ) * 10
+    ) / 10;
+  const chassisTotalMassKg = Math.round((chassisBodyMassKg + totalMass) * 10) / 10;
 
+  const bodyDeltaKg = chassisBodyMassKg - BASELINE_BODY_FRAME_KG;
   const totalWeightDeltaKg =
-    Math.round((totalMass - BASELINE_TOTAL_MASS_KG + frameDimensionDeltaKg) * 10) / 10;
+    Math.round((totalMass - BASELINE_TOTAL_MASS_KG + bodyDeltaKg) * 10) / 10;
   const unsprungWeightDeltaKg = Math.round((unsprungMass - BASELINE_UNSPRUNG_KG) * 10) / 10;
 
   const trackWidthBonus = (cfg.track_width_mm - 1620) * 0.00018;
   const wheelbaseStability = (cfg.wheelbase_mm - 2700) * -0.00004;
+  const rigidityBonus =
+    bodySpec.rigidityBonus + frameSpec.rigidityBonus + bodyMatSpec.rigidityBonus;
+  const lightnessAgilityBonus = Math.max(-0.04, Math.min(0.055, -bodyDeltaKg * 0.00008));
 
   const drivetrainLossPct = Math.max(
     4.5,
@@ -799,7 +1128,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     Math.round(
       dtType.launchMult *
         dfType.launchMult *
-        (1 + suMat.stiffnessGripBonus * 0.45 + driveWeightBias) *
+        (1 + suMat.stiffnessGripBonus * 0.45 + driveWeightBias + rigidityBonus * 0.25) *
         1000
     ) / 1000;
 
@@ -808,14 +1137,16 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     Math.round(
       dtType.lateralMult *
         dfType.lateralMult *
-        suType.lateralMult *
+        suLateralMult *
         (1 +
           suMat.stiffnessGripBonus +
           unsprungGripBonus +
           engSpec.polarAgilityBonus +
           cgHeightBonus +
           trackWidthBonus +
-          wheelbaseStability -
+          wheelbaseStability +
+          rigidityBonus +
+          lightnessAgilityBonus -
           balanceIdealPenalty) *
         1000
     ) / 1000;
@@ -827,7 +1158,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     brMat.decelMult *
     pistonDecelMult *
     brakeSizeDecelMult *
-    suType.brakeStabilityMult *
+    suBrakeStabMult *
     (1 + unsprungGripBonus * 0.4 + cgHeightBonus * 0.45 - Math.abs(frontFrac - 0.52) * 0.08);
   const brakeDecelG = Math.round(Math.max(0.82, Math.min(1.92, rawBrakeG)) * 100) / 100;
 
@@ -854,11 +1185,14 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     (launchGripMult - 1) * 45 +
     (lateralGripMult - 1) * 95 +
     (brakeDecelG - 1.04) * 32 +
-    (thermalFadeResistancePct - 60) * 0.18 -
-    totalWeightDeltaKg * 0.14;
+    (thermalFadeResistancePct - 60) * 0.18 +
+    rigidityBonus * 75 -
+    totalWeightDeltaKg * 0.025;
   const chassisScore = Math.max(25, Math.min(99, Math.round(scoreRaw)));
 
   return {
+    chassisBodyMassKg,
+    chassisTotalMassKg,
     totalWeightDeltaKg,
     unsprungWeightDeltaKg,
     drivetrainLossPct,
@@ -871,6 +1205,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     rideHeightDeltaMm: cfg.ride_height_mm,
     chassisScore,
     componentMassKg: {
+      bodyFrame: chassisBodyMassKg,
       drivetrain: drivetrainMass,
       brakes: brakesMass,
       diff: diffMass,

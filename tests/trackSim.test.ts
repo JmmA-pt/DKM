@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ENGINE_EASTER_EGGS } from '../src/physics/easterEggs';
+import { DEFAULT_ICE_SAMPLE } from '../src/physics/trackPresets';
 import { computeEvDyno } from '../src/physics/evPhysics';
 import { computeIceDyno } from '../src/physics/icePhysics';
 import {
@@ -400,5 +402,33 @@ describe('trackSim', () => {
     expect(dragRun.lapFinished).toBe(true);
     expect(dragRun.currentLap).toBe(1);
     expect(dragRun.lapTimesSec).toHaveLength(1);
+  });
+
+  it('estimates valid track laps for every discoverable Easter Egg secret engine', () => {
+    const monza = buildTrackGeometry('monza');
+    expect(ENGINE_EASTER_EGGS.length).toBeGreaterThan(0);
+    for (const egg of ENGINE_EASTER_EGGS) {
+      const iceCfg: IceConfig = {
+        ...DEFAULT_ICE_SAMPLE,
+        ...egg.config,
+        ciclo: '4T',
+        hybrid_enabled: Boolean(egg.config.hybrid_enabled),
+      };
+      const dyno = computeIceDyno(iceCfg, Boolean(iceCfg.hybrid_enabled));
+      const est = estimateTrackLap(monza, {
+        mode: iceCfg.hybrid_enabled ? 'hybrid' : 'ice',
+        archetypeId: egg.archetypeId,
+        vehicleWeightTonnes: egg.weightT,
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm: iceCfg.combustivel?.includes('Diesel') ? 700 : 880,
+        maxRpm: iceCfg.max_rpm || 6500,
+        dynoPoints: dyno.points,
+        iceConfig: iceCfg,
+        customGearRatios: iceCfg.gear_ratios,
+      });
+      expect(est.estLapTimeSec).toBeGreaterThan(45);
+      expect(est.estTopSpeedKmh).toBeGreaterThan(150);
+    }
   });
 });

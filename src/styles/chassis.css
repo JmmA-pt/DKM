@@ -511,25 +511,34 @@
     margin-top: 2px;
 }
 
-.chassis-metrics-strip {
-    margin-top: 9px;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+.chassis-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chassis-summary-pill strong {
+    font-size: 0.84rem;
+    color: #f8fafc;
+}
+
+.chassis-summary-pill small {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    line-height: 1.3;
+    color: var(--text-secondary);
 }
 
 @media (max-width: 1120px) {
     .chassis-subsystems-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .chassis-metrics-strip {
+    .chassis-summary-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 640px) {
     .chassis-subsystems-grid,
-    .chassis-metrics-strip,
+    .chassis-summary-grid,
     .chassis-transfer-steps {
         grid-template-columns: 1fr;
     }
