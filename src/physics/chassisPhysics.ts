@@ -10,6 +10,7 @@ import type {
   DrivetrainMaterial,
   DrivetrainType,
   EnginePosition,
+  IceConfig,
   SuspensionMaterial,
   SuspensionType,
 } from '../types/powertrain';
@@ -875,5 +876,114 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
       diff: diffMass,
       suspension: suspensionMass,
     },
+  };
+}
+
+export interface ChassisEngineDims {
+  fmt: string;
+  cylCount: number;
+  banks: number;
+  perBank: number;
+  scaleToBay: number;
+  cylRadius: number;
+  cylPitchX: number;
+  blockLenX: number;
+  blockWidthZ: number;
+  crankH: number;
+  deckH: number;
+  gearboxLenX: number;
+  gearboxRadius: number;
+  flywheelRadius: number;
+  pulleyRadius: number;
+  totalLenX: number;
+}
+
+/**
+ * Computes physical chassis-scaled 3D dimensions for an engine + gearbox from bore, stroke, layout, and speed count.
+ * Chassis wheelbase 2700 mm maps to 3.10 scene units; powertrain CAD uses 0.00124 units/mm so cylinder banks,
+ * valvetrain height, and longitudinal gearboxes match real automotive engine-bay proportions.
+ */
+export function computeChassisEngineDims(
+  ic: Partial<IceConfig> | null | undefined,
+  maxBayLen = 1.65
+): ChassisEngineDims {
+  const CHASSIS_UNITS_PER_MM = 0.00124;
+  const fmt = ic?.formato || 'I';
+  const rawCyl = Math.round(Number(ic?.cilindros) || 4);
+  const cylCount = Math.max(1, Math.min(16, rawCyl));
+  const rawBore = Math.max(25, Math.min(1000, Number(ic?.bore) || 82));
+  const rawStroke = Math.max(25, Math.min(1000, Number(ic?.stroke) || 84));
+  // 1:1 true automotive scale up to 145 mm; smooth sublinear growth for oversized industrial/marine bores
+  const effBore = rawBore <= 145 ? rawBore : 145 + (rawBore - 145) * 0.24;
+  const effStroke = rawStroke <= 145 ? rawStroke : 145 + (rawStroke - 145) * 0.24;
+
+  const boreUnit = effBore * CHASSIS_UNITS_PER_MM;
+  const strokeUnit = effStroke * CHASSIS_UNITS_PER_MM;
+
+  const banks = fmt === 'W' ? 4 : fmt === 'V' || fmt === 'VR' || fmt === 'B' ? 2 : 1;
+  const perBank = fmt === 'WANKEL' ? cylCount : Math.max(1, Math.ceil(cylCount / banks));
+
+  const rawPitch = Math.max(0.105, boreUnit * 1.28);
+  const rawCylR = Math.max(0.050, Math.min(0.155, boreUnit * 0.56));
+  const rawDeckH = Math.max(0.175, Math.min(0.42, strokeUnit * 1.95));
+  const rawCrankH = Math.max(0.19, Math.min(0.39, strokeUnit * 1.85 + boreUnit * 0.48));
+
+  let rawBlockLen =
+    fmt === 'WANKEL'
+      ? Math.max(0.34, cylCount * Math.max(0.12, boreUnit * 1.22) + 0.16)
+      : Math.max(0.44, perBank * rawPitch + boreUnit * 0.72 + 0.08);
+  if (fmt === 'V' || fmt === 'W') {
+    rawBlockLen += 0.06;
+  }
+
+  const gbType = ic?.gearbox_type || 'Manual';
+  const gbSpeeds = Math.max(4, Math.min(9, Math.round(Number(ic?.gearbox_speeds) || 6)));
+  const rawGbLen =
+    gbType === 'E-CVT'
+      ? 0.48
+      : 0.52 + (gbSpeeds - 4) * 0.036 + (gbType === 'Automática' || gbType === 'DCT' ? 0.05 : 0);
+
+  const rawCombined = rawBlockLen + rawGbLen + 0.16;
+  const scaleToBay = Math.max(0.68, Math.min(1.0, maxBayLen / Math.max(0.55, rawCombined)));
+
+  const cylPitchX = rawPitch * scaleToBay;
+  const cylRadius = rawCylR * scaleToBay;
+  const deckH = rawDeckH * scaleToBay;
+  const crankH = rawCrankH * scaleToBay;
+  const blockLenX = rawBlockLen * scaleToBay;
+  const gearboxLenX = rawGbLen * Math.max(0.8, scaleToBay);
+
+  const deg = fmt === 'VR' ? 15 : fmt === 'W' ? 72 : parseFloat(ic?.v_angle || '90') || 90;
+  const halfRad = (Math.min(110, Math.max(12, deg)) * 0.5 * Math.PI) / 180;
+  const blockWidthZ =
+    fmt === 'B'
+      ? Math.max(0.52, cylRadius * 2.2 + deckH * 2.0)
+      : fmt === 'V' || fmt === 'VR' || fmt === 'W'
+        ? Math.max(0.28, (Math.sin(halfRad) * deckH * 1.45 + cylRadius * 2.1) * (fmt === 'W' ? 1.24 : 1.0))
+        : fmt === 'WANKEL'
+          ? Math.max(0.22, cylRadius * 3.1)
+          : Math.max(0.22, cylRadius * 2.6 + 0.04);
+
+  const flywheelRadius = Math.max(0.14, Math.min(0.25, crankH * 0.88));
+  const gearboxRadius = Math.max(0.145, Math.min(0.23, flywheelRadius * 0.94));
+  const pulleyRadius = Math.max(0.068, Math.min(0.135, crankH * 0.44));
+
+  return {
+    fmt,
+    cylCount,
+    banks,
+    perBank,
+    scaleToBay,
+    cylRadius,
+    cylPitchX,
+    blockLenX,
+    blockWidthZ,
+    crankH,
+    deckH,
+    gearboxLenX,
+    gearboxRadius,
+    flywheelRadius,
+    pulleyRadius,
+    totalLenX: blockLenX + gearboxLenX + 0.14,
   };
 }

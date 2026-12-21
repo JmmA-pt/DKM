@@ -3,6 +3,7 @@ import {
   BRAKE_MATERIAL_SPECS,
   BRAKE_PISTON_OPTIONS,
   BRAKE_TYPE_SPECS,
+  computeChassisEngineDims,
   computeChassisMetrics,
   DEFAULT_CHASSIS_CONFIG,
   DIFF_MATERIAL_SPECS,
@@ -218,5 +219,47 @@ describe('Chassis Garage Physics', () => {
     });
     expect(aiWeak.score).toBeLessThan(85);
     expect(aiWeak.recommendedSummary).toMatch(/Travões|Tração|Diferencial|Susp\./i);
+  });
+
+  it('scales chassis 3D engine & gearbox proportions realistically by bore, stroke, layout, and speed count', () => {
+    const smallI4 = computeChassisEngineDims({
+      formato: 'I',
+      cilindros: 4,
+      bore: 75,
+      stroke: 79,
+      gearbox_type: 'Manual',
+      gearbox_speeds: 5,
+    });
+    const bigV12 = computeChassisEngineDims(
+      {
+        formato: 'V',
+        cilindros: 12,
+        bore: 98,
+        stroke: 92,
+        v_angle: '65',
+        gearbox_type: 'DCT',
+        gearbox_speeds: 8,
+      },
+      2.0
+    );
+    const w16 = computeChassisEngineDims(
+      {
+        formato: 'W',
+        cilindros: 16,
+        bore: 86,
+        stroke: 86,
+        gearbox_type: 'DCT',
+        gearbox_speeds: 7,
+      },
+      2.0
+    );
+
+    expect(bigV12.cylRadius).toBeGreaterThan(smallI4.cylRadius);
+    expect(bigV12.blockLenX).toBeGreaterThan(smallI4.blockLenX);
+    expect(bigV12.blockWidthZ).toBeGreaterThan(smallI4.blockWidthZ);
+    expect(bigV12.gearboxLenX).toBeGreaterThan(smallI4.gearboxLenX);
+    expect(w16.cylCount).toBe(16);
+    expect(w16.banks).toBe(4);
+    expect(w16.perBank).toBe(4);
   });
 });

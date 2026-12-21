@@ -57,6 +57,20 @@ describe('garageStorage', () => {
       max_rpm: 8000,
       config: { cilindros: 6, formato: 'I' },
     });
+
+    const withChassis = sanitizeSavedEngineInput({
+      name: 'GT3 Pack',
+      mode: 'ice',
+      config: { cilindros: 6, formato: 'B' },
+      chassis_config: {
+        engine_position: 'rear',
+        drivetrain_type: 'RWD',
+        track_width_mm: 1680,
+      },
+    });
+    expect(withChassis?.chassis_config?.engine_position).toBe('rear');
+    expect(withChassis?.chassis_config?.drivetrain_type).toBe('RWD');
+    expect(withChassis?.chassis_config?.track_width_mm).toBe(1680);
   });
 
   it('performs create, list, update, delete, and bulk import in LocalGarageRepository', async () => {

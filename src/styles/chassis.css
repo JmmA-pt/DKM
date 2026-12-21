@@ -350,6 +350,28 @@
     color: #bae6fd;
 }
 
+#chassis-engine-dock .engine-dock-buttons {
+    flex-wrap: wrap;
+}
+
+.btn-chassis-save-combo {
+    border-color: rgba(56, 189, 248, 0.52);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.18) 0%, rgba(20, 184, 166, 0.16) 100%);
+    color: #bae6fd;
+    white-space: nowrap;
+}
+
+.btn-chassis-save-combo:hover {
+    border-color: rgba(56, 189, 248, 0.90);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.30) 0%, rgba(20, 184, 166, 0.24) 100%);
+    color: #ffffff;
+}
+
+#chassis-telemetry-rpm-pill {
+    min-width: 102px;
+    transition: border-color 0.08s linear, box-shadow 0.08s linear;
+}
+
 .widget-chassis-telemetry {
     min-height: 210px;
 }

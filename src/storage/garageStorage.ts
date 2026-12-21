@@ -1,4 +1,5 @@
-import type { EngineMode, SavedEngine } from '../types/powertrain';
+import { sanitizeChassisConfig } from '../physics/chassisPhysics';
+import type { ChassisConfig, EngineMode, SavedEngine } from '../types/powertrain';
 
 export const GARAGE_STORAGE_KEY = 'dkm_engines_db_v1';
 
@@ -23,6 +24,11 @@ export function sanitizeSavedEngineInput(raw: unknown): NewEnginePayload | null 
   if (!name || !VALID_MODES.has(mode)) return null;
   if (!obj.config || typeof obj.config !== 'object' || Array.isArray(obj.config)) return null;
 
+  const hasChassis =
+    obj.chassis_config &&
+    typeof obj.chassis_config === 'object' &&
+    !Array.isArray(obj.chassis_config);
+
   return {
     name,
     mode,
@@ -32,6 +38,9 @@ export function sanitizeSavedEngineInput(raw: unknown): NewEnginePayload | null 
     peak_torque_nm: Number(obj.peak_torque_nm) || 0,
     max_rpm: Math.round(Number(obj.max_rpm) || 0),
     config: obj.config as Record<string, unknown>,
+    ...(hasChassis
+      ? { chassis_config: sanitizeChassisConfig(obj.chassis_config as Partial<ChassisConfig>) }
+      : {}),
   };
 }
 

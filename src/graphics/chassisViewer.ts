@@ -2,6 +2,7 @@
 import {
   BRAKE_MATERIAL_SPECS,
   BRAKE_TYPE_SPECS,
+  computeChassisEngineDims,
   DEFAULT_CHASSIS_CONFIG,
   DIFF_MATERIAL_SPECS,
   DIFF_TYPE_SPECS,
@@ -10,6 +11,7 @@ import {
   ENGINE_POSITION_SPECS,
   SUSPENSION_MATERIAL_SPECS,
   SUSPENSION_TYPE_SPECS,
+  type ChassisEngineDims,
 } from '../physics/chassisPhysics';
 import { appState } from '../state/appState';
 import type { ChassisConfig, EngineSnapshot, EvConfig, IceConfig } from '../types/powertrain';
@@ -28,6 +30,8 @@ export interface ChassisViewerHooks {
   isActiveMode: () => boolean;
   isRollRunning: () => boolean;
   isBraking: () => boolean;
+  isEngineOn?: () => boolean;
+  getEngineRpm?: () => number;
   getWheelSpeedKmh: () => number;
   getBrakeHeat: () => number;
   onTick: (dt: number, now: number) => void;
@@ -65,6 +69,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
   public focusView: ChassisFocusView = 'all';
   private readonly hooks: ChassisViewerHooks;
   private wheelAngle = 0;
+  private engineAngle = 0;
 
   constructor(canvas: HTMLCanvasElement, hooks: ChassisViewerHooks) {
     super(
@@ -148,6 +153,11 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       this.wheelAngle = (this.wheelAngle + omega * dt) % (Math.PI * 2);
       this.crankAngle = this.wheelAngle;
     }
+    const engRpm = this.hooks.getEngineRpm ? this.hooks.getEngineRpm() : speedKmh * 38;
+    if (engRpm > 5) {
+      const engOmega = Math.min(48, 2.2 + Math.pow(engRpm / 100, 0.56) * 2.8);
+      this.engineAngle = (this.engineAngle + engOmega * dt) % (Math.PI * 2);
+    }
 
     const camMoving = this.stepCamera(dt);
     const exploding = this.stepExplode(dt);
@@ -156,6 +166,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       camMoving ||
       exploding ||
       speedKmh > 0.2 ||
+      engRpm > 5 ||
+      Boolean(this.hooks.isEngineOn && this.hooks.isEngineOn()) ||
       this.hooks.isRollRunning() ||
       this.hooks.isBraking() ||
       this.hooks.getBrakeHeat() > 0.01 ||
@@ -186,22 +198,48 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     return { frontX: -halfWb, rearX: halfWb, trackHalfZ };
   }
 
-  private getEngineX(pos: ChassisConfig['engine_position']): { engX: number; boxX: number } {
+  private getEngineBayDims(): ChassisEngineDims {
     const { frontX, rearX } = this.getAxleCoords();
+    const bayAvail = Math.max(1.35, (rearX - frontX) * 0.68);
+    const ic =
+      this.engineSnapshot?.mode !== 'electric'
+        ? (this.engineSnapshot?.config as IceConfig | undefined)
+        : null;
+    return computeChassisEngineDims(ic, bayAvail);
+  }
+
+  private getEngineX(pos: ChassisConfig['engine_position']): {
+    engX: number;
+    boxX: number;
+    boxTailX: number;
+    dims: ChassisEngineDims;
+  } {
+    const { frontX, rearX } = this.getAxleCoords();
+    const dims = this.getEngineBayDims();
+    const isEv = this.engineSnapshot?.mode === 'electric';
+    const halfBlock = isEv ? 0.22 : dims.blockLenX * 0.5;
+    const bellGap = 0.08;
+    const halfGb = (isEv ? 0.32 : dims.gearboxLenX) * 0.5;
+
     if (pos === 'mid') {
-      const engX = -0.18;
-      return { engX, boxX: engX + 0.56 };
+      const maxEngX = rearX - (halfBlock + bellGap + halfGb * 2 + 0.22);
+      const engX = Math.min(-0.18, maxEngX);
+      const boxX = engX + halfBlock + bellGap + halfGb;
+      return { engX, boxX, boxTailX: boxX + halfGb + 0.08, dims };
     }
     if (pos === 'mid_rear') {
-      const engX = rearX - 0.94;
-      return { engX, boxX: engX + 0.54 };
+      const engX = rearX - (halfBlock + bellGap + halfGb * 2 + 0.22);
+      const boxX = engX + halfBlock + bellGap + halfGb;
+      return { engX, boxX, boxTailX: boxX + halfGb + 0.08, dims };
     }
     if (pos === 'rear') {
-      const engX = rearX + 0.42;
-      return { engX, boxX: rearX - 0.24 };
+      const engX = rearX + halfBlock + 0.18;
+      const boxX = engX - (halfBlock + bellGap + halfGb);
+      return { engX, boxX, boxTailX: boxX - halfGb - 0.06, dims };
     }
-    const engX = frontX + 0.24;
-    return { engX, boxX: engX + 0.56 };
+    const engX = frontX + halfBlock * 0.78 + 0.12;
+    const boxX = engX + halfBlock + bellGap + halfGb;
+    return { engX, boxX, boxTailX: boxX + halfGb + 0.08, dims };
   }
 
   private getMetaMap(): Record<string, PartInspectMeta> {
@@ -387,6 +425,79 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
   }
 
+  private pushTransmissionAssembly(
+    pushOp: (type: any, model: Float32Array, color: Color4, spec: Spec2, meta?: PartInspectMeta) => void,
+    engX: number,
+    boxX: number,
+    railY: number,
+    dims: ChassisEngineDims,
+    dtSpecColor: Color4,
+    gbType: string,
+    gbSpeeds: number,
+    isRearPos: boolean,
+    drivetrainMeta: PartInspectMeta
+  ): void {
+    const dir = isRearPos ? -1 : 1;
+    const len = dims.gearboxLenX;
+    const r = dims.gearboxRadius;
+    const engBackX = engX + dir * (dims.blockLenX * 0.5);
+
+    // Tapered bellhousing connecting engine block rear face to transmission case
+    pushOp(
+      'cyl',
+      this.matTRS(engBackX + dir * 0.075, railY + 0.02, 0, 0, 0, Math.PI * 0.5, dims.flywheelRadius * 1.04, 0.13, dims.flywheelRadius * 1.04),
+      dtSpecColor,
+      S_CAST,
+      drivetrainMeta
+    );
+    // Main stepped transmission housing
+    pushOp(
+      'bevelBox',
+      this.matTRS(boxX - dir * len * 0.08, railY + 0.01, 0, 0, 0, 0, len * 0.68, r * 1.55, r * 1.48),
+      dtSpecColor,
+      S_CNC,
+      drivetrainMeta
+    );
+    // Structural strengthening ribs along gearbox casing
+    const ribCount = Math.max(3, Math.min(6, Math.round(gbSpeeds * 0.65)));
+    for (let ri = 0; ri < ribCount; ri++) {
+      const rx = boxX - dir * len * 0.30 + dir * (ri * len * 0.44) / Math.max(1, ribCount - 1);
+      pushOp(
+        'bevelBox',
+        this.matTRS(rx, railY + 0.015, 0, 0, 0, 0, 0.024, r * 1.72, r * 1.64),
+        C_FRAME_ALUM,
+        S_CNC,
+        drivetrainMeta
+      );
+    }
+    // Deep-sump transmission oil pan
+    pushOp(
+      'bevelBox',
+      this.matTRS(boxX - dir * len * 0.08, railY - r * 0.85, 0, 0, 0, 0, len * 0.56, 0.06, r * 1.25),
+      C_FRAME_DARK,
+      S_MATTE,
+      drivetrainMeta
+    );
+    // Top shifter linkage turret / selector tower (unless E-CVT)
+    if (gbType !== 'E-CVT') {
+      pushOp(
+        'bevelBox',
+        this.matTRS(boxX - dir * len * 0.04, railY + r * 0.92, 0, 0, 0, 0, 0.11, 0.075, 0.09),
+        C_GOLD_BOBBIN,
+        S_CNC,
+        drivetrainMeta
+      );
+    }
+    // Rear tailshaft extension housing + output flange
+    pushOp(
+      'cyl',
+      this.matTRS(boxX + dir * len * 0.36, railY + 0.0, 0, 0, 0, Math.PI * 0.5, r * 0.54, len * 0.34, r * 0.54),
+      dtSpecColor,
+      S_CNC,
+      drivetrainMeta
+    );
+  }
+
   private pushEnginePlumbing(
     pushOp: (type: any, model: Float32Array, color: Color4, spec: Spec2, meta?: PartInspectMeta) => void,
     engX: number,
@@ -397,9 +508,12 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     dualBank: boolean,
     hasTurbo: boolean,
     hasSc: boolean,
+    dims: ChassisEngineDims,
     engineMeta: PartInspectMeta
   ): void {
     const pos = this.config.engine_position;
+    const halfLen = dims.blockLenX * 0.5;
+    const topY = railY + dims.crankH * 0.32 + dims.deckH;
     const addTube = (
       p1: Vec3,
       p2: Vec3,
@@ -424,73 +538,70 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     };
 
     // ================= 1. MANDREL INTAKE SYSTEM (THROTTLE BODY + COLD-AIR PIPE + CONE FILTER) =================
-    const plenumFrontX = engX - 0.24;
-    const plenumZ = dualBank ? 0.0 : 0.21;
-    const plenumY = dualBank ? railY + 0.31 : railY + 0.23;
+    const plenumFrontX = engX - halfLen * 0.92;
+    const plenumZ = dualBank ? 0.0 : dims.blockWidthZ * 0.72;
+    const plenumY = dualBank ? topY + 0.09 : topY + 0.02;
 
-    // Throttle body housing + brass butterfly boss + blue silicone coupler
+    // Throttle body housing + blue silicone coupler
     pushOp(
       'cyl',
-      this.matTRS(plenumFrontX - 0.04, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.056, 0.11, 0.056),
+      this.matTRS(plenumFrontX - 0.05, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.054, 0.10, 0.054),
       C_TURBO_HOUSING,
       S_CNC,
       engineMeta
     );
     pushOp(
       'cyl',
-      this.matTRS(plenumFrontX - 0.11, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.050, 0.06, 0.050),
+      this.matTRS(plenumFrontX - 0.12, plenumY, plenumZ, 0, 0, Math.PI * 0.5, 0.048, 0.055, 0.048),
       C_PIPE_SILICONE,
       S_PAINT,
       engineMeta
     );
 
-    // Route intake pipe forward or laterally into fresh air intake + conical air filter
     const elbowP: Vec3 = [
       plenumFrontX - 0.24,
-      railY + 0.20,
+      railY + dims.deckH * 0.88,
       pos === 'front' ? 0.26 : Math.min(railHalfZ - 0.04, 0.34),
     ];
     const filterX =
       pos === 'front'
-        ? frontX - 0.28
+        ? Math.min(frontX - 0.28, plenumFrontX - 0.30)
         : pos === 'rear'
-          ? engX - 0.38
-          : engX - 0.44;
+          ? plenumFrontX - 0.18
+          : plenumFrontX - 0.24;
     const filterZ = pos === 'front' ? 0.24 : Math.max(railHalfZ + 0.05, 0.36);
     const filterPos: Vec3 = [filterX, railY + 0.15, filterZ];
 
-    addTube([plenumFrontX - 0.13, plenumY, plenumZ], elbowP, 0.036, C_CHROME_PIPE, S_CHROME);
-    addTube(elbowP, [filterPos[0] + 0.10, filterPos[1] + 0.02, filterPos[2]], 0.036, C_CHROME_PIPE, S_CHROME);
-    // Airbox heatshield tray & pleated conical air filter + chrome endcap
+    addTube([plenumFrontX - 0.14, plenumY, plenumZ], elbowP, 0.035, C_CHROME_PIPE, S_CHROME);
+    addTube(elbowP, [filterPos[0] + 0.10, filterPos[1] + 0.02, filterPos[2]], 0.035, C_CHROME_PIPE, S_CHROME);
     pushOp(
       'bevelBox',
-      this.matTRS(filterPos[0] - 0.02, filterPos[1] - 0.03, filterPos[2] - 0.04, 0, 0, 0, 0.24, 0.14, 0.03),
+      this.matTRS(filterPos[0] - 0.02, filterPos[1] - 0.03, filterPos[2] - 0.04, 0, 0, 0, 0.22, 0.13, 0.03),
       C_FRAME_DARK,
       S_MATTE,
       engineMeta
     );
     pushOp(
       'cyl',
-      this.matTRS(filterPos[0], filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.072, 0.16, 0.072),
+      this.matTRS(filterPos[0], filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.068, 0.15, 0.068),
       C_FILTER_CONE,
       S_MATTE,
       engineMeta
     );
     pushOp(
       'cyl',
-      this.matTRS(filterPos[0] - 0.08, filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.058, 0.03, 0.058),
+      this.matTRS(filterPos[0] - 0.075, filterPos[1], filterPos[2], 0, 0, Math.PI * 0.5, 0.056, 0.028, 0.056),
       C_CHROME_PIPE,
       S_CHROME,
       engineMeta
     );
 
-    // ================= 2. INTERCOOLER & BOOST CHARGE PIPING (WHEN TURBO / TWINCHARGE) =================
+    // ================= 2. INTERCOOLER & BOOST CHARGE PIPING (WHEN TURBO / SUPERCOMPRESSOR / TWINCHARGE) =================
     if (hasTurbo || hasSc) {
-      const icX = pos === 'front' ? frontX - 0.38 : engX - 0.42;
+      const icX = pos === 'front' ? frontX - 0.38 : engX - halfLen - 0.22;
       const icZ = pos === 'front' ? 0 : -(railHalfZ + 0.08);
       const icY = pos === 'front' ? railY - 0.04 : railY + 0.04;
       const icRotY = pos === 'front' ? 0 : Math.PI * 0.5;
-      // Aluminum fin core + dark end tanks
       pushOp(
         'bevelBox',
         this.matTRS(icX, icY, icZ, 0, icRotY, 0, 0.10, 0.22, 0.58),
@@ -506,8 +617,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         engineMeta
       );
       if (hasTurbo) {
-        // Hot-side pipe (turbo compressor -> intercooler) & cold-side pipe (intercooler -> plenum)
-        const turboPt: Vec3 = [engX + 0.06, railY + 0.18, -0.26];
+        const turboPt: Vec3 = [engX + halfLen * 0.2, railY + dims.deckH * 0.9, -(dims.blockWidthZ * 0.68)];
         const icIn: Vec3 = pos === 'front' ? [icX + 0.05, icY, -0.25] : [icX + 0.22, icY, icZ];
         const icOut: Vec3 = pos === 'front' ? [icX + 0.05, icY + 0.04, 0.25] : [icX - 0.22, icY + 0.06, icZ];
         addTube(turboPt, icIn, 0.028, C_CHROME_PIPE, S_CHROME);
@@ -524,16 +634,17 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // ================= 3. EXHAUST HEADERS, CATALYTIC CONVERTER, MIDPIPE & REAR MUFFLERS =================
     const bankSides = dualBank ? [-1, 1] : [-1];
+    const bankPorts = Math.max(2, Math.min(6, dims.perBank));
     for (const sideSgn of bankSides) {
-      const zPort = sideSgn * 0.14;
-      const zColl = sideSgn * 0.28;
-      const yPort = railY + 0.19;
+      const zPort = sideSgn * Math.max(0.13, dims.blockWidthZ * 0.44);
+      const zColl = sideSgn * Math.max(0.26, dims.blockWidthZ * 0.68);
+      const yPort = railY + dims.deckH * 0.85;
 
       if (pos === 'rear') {
-        // Rear-mounted engine: compact loop headers -> rear muffler box -> tailpipes
-        const collPt: Vec3 = [engX + 0.20, railY + 0.02, zColl];
-        for (let hi = -1; hi <= 1; hi++) {
-          addTube([engX + hi * 0.11, yPort, zPort], collPt, 0.022, C_EXHAUST_PIPE, S_CHROME);
+        const collPt: Vec3 = [engX + halfLen * 0.65, railY + 0.02, zColl];
+        for (let hi = 0; hi < bankPorts; hi++) {
+          const px = engX - halfLen * 0.72 + (hi * dims.blockLenX * 0.72) / Math.max(1, bankPorts - 1);
+          addTube([px, yPort, zPort], collPt, 0.021, C_EXHAUST_PIPE, S_CHROME);
         }
         const muffX = rearX + 0.62;
         const muffZ = sideSgn * 0.28;
@@ -545,7 +656,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           S_CHROME,
           engineMeta
         );
-        // Polished chrome dual exhaust tips
         for (const tipDz of [-0.045, 0.045]) {
           addTube(
             [muffX + 0.11, railY - 0.07, muffZ + tipDz],
@@ -556,11 +666,10 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           );
         }
       } else {
-        // Front / Mid / Mid-Rear: tubular header primaries -> collector -> cat -> midpipe -> rear muffler -> tips
-        const collX = engX + 0.26;
+        const collX = engX + halfLen + 0.08;
         const collPt: Vec3 = [collX, railY + 0.02, zColl];
-        const portXs = [engX - 0.16, engX - 0.05, engX + 0.06, engX + 0.16];
-        for (const px of portXs) {
+        for (let hi = 0; hi < bankPorts; hi++) {
+          const px = engX - halfLen * 0.76 + (hi * dims.blockLenX * 0.76) / Math.max(1, bankPorts - 1);
           addTube([px, yPort, zPort], collPt, 0.021, C_EXHAUST_PIPE, S_CHROME);
         }
         pushOp(
@@ -573,11 +682,10 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
         const underZ = sideSgn * 0.22;
         const underY = railY - 0.15;
-        const downPt: Vec3 = [engX + 0.46, underY, underZ];
+        const downPt: Vec3 = [collX + 0.20, underY, underZ];
         addTube(collPt, downPt, 0.032, C_EXHAUST_PIPE, S_CHROME);
 
-        // Catalytic converter / resonator canister
-        const catX = Math.min(rearX - 0.42, Math.max(engX + 0.68, (engX + rearX) * 0.52));
+        const catX = Math.min(rearX - 0.42, Math.max(collX + 0.42, (collX + rearX) * 0.52));
         addTube(downPt, [catX - 0.14, underY, underZ], 0.030, C_EXHAUST_PIPE, S_CHROME);
         pushOp(
           'cyl',
@@ -587,7 +695,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           engineMeta
         );
 
-        // Midpipe routing cleanly around rear diff into rear muffler
         const bendPt: Vec3 = [rearX - 0.26, underY + 0.03, sideSgn * 0.34];
         const muffX = rearX + 0.34;
         const muffZ = sideSgn * 0.30;
@@ -595,7 +702,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         addTube([catX + 0.14, underY, underZ], bendPt, 0.030, C_CHROME_PIPE, S_CHROME);
         addTube(bendPt, [muffX - 0.14, muffY, muffZ], 0.030, C_CHROME_PIPE, S_CHROME);
 
-        // Rear silencer canister & dual stainless exhaust tips
         pushOp(
           'cyl',
           this.matTRS(muffX, muffY, muffZ, 0, 0, Math.PI * 0.5, 0.082, 0.30, 0.082),
@@ -624,107 +730,36 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     rearX: number,
     railY: number,
     railHalfZ: number,
+    dims: ChassisEngineDims,
     dtSpecColor: Color4,
     M: Record<string, PartInspectMeta>
   ): void {
     const cadRealism = appState.isCadRealismEnabled();
     const snap = this.engineSnapshot;
-    if (!cadRealism) {
-      // Standard schematic engine block + valve cover + intake plenum/runners + full exhaust & intake pipes
-      pushOp(
-        'bevelBox',
-        this.matTRS(engX, railY + 0.09, 0, 0, 0, 0, 0.56, 0.34, 0.32),
-        C_ENGINE_BLOCK,
-        S_CAST,
-        M.engineUnit
-      );
-      pushOp(
-        'bevelBox',
-        this.matTRS(engX, railY + 0.29, 0, 0, 0, 0, 0.52, 0.09, 0.26),
-        C_ENGINE_VALVE,
-        S_PAINT,
-        M.engineUnit
-      );
-      pushOp(
-        'bevelBox',
-        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, 0.48, 0.10, 0.28),
-        C_FRAME_DARK,
-        S_MATTE,
-        M.engineUnit
-      );
-      // Visible intake plenum log + 4 aluminum intake runners
-      pushOp(
-        'cyl',
-        this.matTRS(engX, railY + 0.23, 0.21, 0, 0, Math.PI * 0.5, 0.055, 0.48, 0.055),
-        C_INTAKE_PLENUM,
-        S_MATTE,
-        M.engineUnit
-      );
-      for (let i = 0; i < 4; i++) {
-        const rx = engX - 0.18 + i * 0.12;
-        pushOp(
-          'cyl',
-          this.matTRS(rx, railY + 0.23, 0.13, Math.PI * 0.38, 0, 0, 0.025, 0.14, 0.025),
-          C_CHROME_PIPE,
-          S_CNC,
-          M.engineUnit
-        );
-      }
-      pushOp(
-        'cyl',
-        this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.19, 0.44, 0.19),
-        dtSpecColor,
-        S_CNC,
-        M.drivetrain
-      );
-      const icSnap = snap?.mode !== 'electric' ? (snap?.config as IceConfig | undefined) : undefined;
-      const adm = icSnap?.admissao || '';
-      const turboOn = adm.includes('Turbo') || adm === 'Twincharge';
-      const scOn = adm.includes('Supercharger') || adm === 'Twincharge';
-      const dualOut =
-        icSnap?.formato === 'V' ||
-        icSnap?.formato === 'VR' ||
-        icSnap?.formato === 'W' ||
-        icSnap?.formato === 'B' ||
-        adm.includes('Biturbo');
-      this.pushEnginePlumbing(
-        pushOp,
-        engX,
-        frontX,
-        rearX,
-        railY,
-        railHalfZ,
-        Boolean(dualOut),
-        turboOn,
-        scOn,
-        M.engineUnit
-      );
-      return;
-    }
+    const isRearPos = this.config.engine_position === 'rear';
 
-    // ================= REALISM CAD: FULL ENGINE GEOMETRY IN ITS CONFIGURED FORMAT =================
     if (snap?.mode === 'electric') {
       const ec = snap.config as EvConfig;
-      // Skateboard battery pack between rails
+      const dScale = Math.max(0.75, Math.min(1.45, (ec.stator_diam || 250) / 250));
+      const lScale = Math.max(0.75, Math.min(1.5, (ec.stack_len || 165) / 165));
       pushOp(
         'bevelBox',
-        this.matTRS(0, railY - 0.11, 0, 0, 0, 0, 1.85, 0.12, 0.72),
+        this.matTRS(0, railY - 0.11, 0, 0, 0, 0, Math.min(2.2, (rearX - frontX) * 0.62), 0.12, 0.74),
         [0.14, 0.18, 0.24, 1.0],
         S_CAST,
         M.engineUnit
       );
-      // Orange HV inverter & stator barrel at engX
       pushOp(
         'cyl',
-        this.matTRS(engX, railY + 0.06, 0, Math.PI * 0.5, 0, 0, 0.23, 0.44, 0.23),
+        this.matTRS(engX, railY + 0.04, 0, Math.PI * 0.5, 0, 0, 0.19 * dScale, 0.39 * lScale, 0.19 * dScale),
         C_EV_STATOR,
         S_CNC,
         M.engineUnit
       );
-      for (const side of [-0.24, 0.24]) {
+      for (const side of [-0.215 * lScale, 0.215 * lScale]) {
         pushOp(
           'cyl',
-          this.matTRS(engX, railY + 0.06, side, Math.PI * 0.5, 0, 0, 0.24, 0.04, 0.24),
+          this.matTRS(engX, railY + 0.04, side, Math.PI * 0.5, 0, 0, 0.205 * dScale, 0.04, 0.205 * dScale),
           C_FRAME_ALUM,
           S_CNC,
           M.engineUnit
@@ -732,7 +767,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       }
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.30, 0, 0, 0, 0, 0.34, 0.09, 0.28),
+        this.matTRS(engX, railY + 0.04 + 0.205 * dScale, 0, 0, 0, 0, 0.28, 0.078, 0.24),
         C_HV_ORANGE,
         S_PAINT,
         M.engineUnit
@@ -740,11 +775,11 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       if (ec.topology === 'Dual' || ec.topology === 'Tri' || ec.topology === 'Quad') {
         const oppX =
           this.config.engine_position === 'rear' || this.config.engine_position === 'mid_rear'
-            ? frontX + 0.20
-            : rearX - 0.20;
+            ? frontX + 0.14
+            : rearX - 0.14;
         pushOp(
           'cyl',
-          this.matTRS(oppX, railY + 0.02, 0, Math.PI * 0.5, 0, 0, 0.19, 0.36, 0.19),
+          this.matTRS(oppX, railY + 0.02, 0, Math.PI * 0.5, 0, 0, 0.175 * dScale, 0.34 * lScale, 0.175 * dScale),
           C_EV_STATOR,
           S_CNC,
           M.engineUnit
@@ -761,49 +796,126 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
 
     const ic = (snap?.config as IceConfig | undefined) || null;
-    const fmt = ic?.formato || 'I';
-    const cylCount = Math.max(1, Math.min(12, Math.round(ic?.cilindros || 4)));
-    const admissao = ic?.admissao || 'Aspirado';
+    const fmt = dims.fmt;
+    const cylCount = dims.cylCount;
+    const lenX = dims.blockLenX;
+    const cylR = dims.cylRadius;
+    const deckH = dims.deckH;
+    const crankH = dims.crankH;
+    const admissao = ic?.admissao || 'Atmosférico';
     const hasTurbo = admissao.includes('Turbo') || admissao === 'Twincharge';
-    const hasSc = admissao.includes('Supercharger') || admissao === 'Twincharge';
+    const hasTwinOrQuad = admissao === 'Biturbo' || admissao === 'Quad Turbo';
+    const hasSc = admissao.includes('Supercompressor') || admissao === 'Twincharge';
+    const gbType = ic?.gearbox_type || 'Manual';
+    const gbSpeeds = Math.max(4, Math.min(9, Math.round(Number(ic?.gearbox_speeds) || 6)));
 
+    if (!cadRealism) {
+      // Realistic sized multi-part schematic block matching configured layout & cylinder displacement
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY + crankH * 0.22, 0, 0, 0, 0, lenX, crankH * 1.15, dims.blockWidthZ),
+        C_ENGINE_BLOCK,
+        S_CAST,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, railY - crankH * 0.45, 0, 0, 0, 0, lenX * 0.90, crankH * 0.42, dims.blockWidthZ * 0.84),
+        C_FRAME_DARK,
+        S_MATTE,
+        M.engineUnit
+      );
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX - lenX * 0.49, railY + crankH * 0.26, 0, 0, 0, 0, 0.045, crankH * 1.05, dims.blockWidthZ * 0.78),
+        C_FRAME_ALUM,
+        S_CNC,
+        M.engineUnit
+      );
+      if (fmt === 'V' || fmt === 'VR' || fmt === 'W' || fmt === 'B') {
+        const sgnArr = [-1, 1];
+        const bankTilt = fmt === 'B' ? Math.PI * 0.46 : fmt === 'VR' ? 0.14 : 0.48;
+        for (const sgn of sgnArr) {
+          pushOp(
+            'bevelBox',
+            this.matTRS(engX, railY + crankH * 0.48 + deckH * 0.55, sgn * dims.blockWidthZ * 0.34, sgn * bankTilt, 0, 0, lenX * 0.94, 0.09, cylR * 2.2),
+            C_ENGINE_VALVE,
+            S_PAINT,
+            M.engineUnit
+          );
+        }
+      } else {
+        pushOp(
+          'bevelBox',
+          this.matTRS(engX, railY + crankH * 0.32 + deckH + 0.04, 0, 0, 0, 0, lenX * 0.92, 0.085, cylR * 2.1),
+          C_ENGINE_VALVE,
+          S_PAINT,
+          M.engineUnit
+        );
+      }
+      pushOp(
+        'cyl',
+        this.matTRS(engX, railY + crankH * 0.32 + deckH - 0.02, dims.blockWidthZ * 0.62, 0, 0, Math.PI * 0.5, 0.052, lenX * 0.86, 0.052),
+        C_INTAKE_PLENUM,
+        S_MATTE,
+        M.engineUnit
+      );
+      this.pushTransmissionAssembly(pushOp, engX, boxX, railY, dims, dtSpecColor, gbType, gbSpeeds, isRearPos, M.drivetrain);
+      const dualOut =
+        fmt === 'V' || fmt === 'VR' || fmt === 'W' || fmt === 'B' || admissao.includes('Biturbo');
+      this.pushEnginePlumbing(
+        pushOp,
+        engX,
+        frontX,
+        rearX,
+        railY,
+        railHalfZ,
+        dualOut,
+        hasTurbo,
+        hasSc,
+        dims,
+        M.engineUnit
+      );
+      return;
+    }
+
+    // ================= REALISM CAD: FULL SIZE-SCALED ENGINE GEOMETRY =================
     if (fmt === 'WANKEL') {
       const rotors = Math.max(1, Math.min(4, cylCount));
-      const span = Math.min(0.56, rotors * 0.14);
+      const span = Math.max(0.18, lenX * 0.72);
       for (let i = 0; i < rotors; i++) {
         const rx = rotors === 1 ? engX : engX - span * 0.5 + (i * span) / (rotors - 1);
         pushOp(
           'wankelHousing',
-          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, 0.23, 0.23, 0.11),
+          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, cylR * 3.4, cylR * 3.4, 0.10),
           C_ENGINE_HEAD,
           S_CNC,
           M.engineUnit
         );
         pushOp(
           'wankelRotor',
-          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, 0.14, 0.14, 0.12),
+          this.matTRS(rx, railY + 0.10, 0, 0, Math.PI * 0.5, 0, cylR * 2.1, cylR * 2.1, 0.11),
           C_ENGINE_VALVE,
           S_PAINT,
           M.engineUnit
         );
       }
     } else if (fmt === 'B') {
-      // Horizontally opposed Boxer banks sticking sideways (+Z / -Z)
-      const perBank = Math.max(2, Math.ceil(cylCount / 2));
-      const lenX = Math.min(0.68, perBank * 0.17);
+      const perBank = dims.perBank;
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.04, 0, 0, 0, 0, lenX, 0.24, 0.26),
+        this.matTRS(engX, railY + 0.04, 0, 0, 0, 0, lenX, crankH * 1.05, cylR * 3.8),
         C_ENGINE_BLOCK,
         S_CAST,
         M.engineUnit
       );
       for (const sgn of [-1, 1]) {
         for (let i = 0; i < perBank; i++) {
-          const cx = engX - lenX * 0.38 + (i * lenX * 0.76) / Math.max(1, perBank - 1);
+          const cx =
+            perBank === 1 ? engX : engX - lenX * 0.38 + (i * lenX * 0.76) / (perBank - 1);
           pushOp(
             'cyl',
-            this.matTRS(cx, railY + 0.05, sgn * 0.21, Math.PI * 0.5, 0, 0, 0.068, 0.19, 0.068),
+            this.matTRS(cx, railY + 0.05, sgn * (cylR * 1.9 + deckH * 0.45), Math.PI * 0.5, 0, 0, cylR, deckH * 0.92, cylR),
             C_ENGINE_HEAD,
             S_CNC,
             M.engineUnit
@@ -811,7 +923,14 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         }
         pushOp(
           'bevelBox',
-          this.matTRS(engX, railY + 0.05, sgn * 0.34, 0, 0, 0, lenX * 0.94, 0.18, 0.07),
+          this.matTRS(engX, railY + 0.05, sgn * (cylR * 1.9 + deckH * 0.78), 0, 0, 0, lenX * 0.96, cylR * 2.5, 0.065),
+          C_ENGINE_HEAD,
+          S_CNC,
+          M.engineUnit
+        );
+        pushOp(
+          'bevelBox',
+          this.matTRS(engX, railY + 0.05, sgn * (cylR * 1.9 + deckH * 0.94), 0, 0, 0, lenX * 0.92, cylR * 2.3, 0.075),
           C_ENGINE_VALVE,
           S_PAINT,
           M.engineUnit
@@ -819,29 +938,27 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       }
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.22, 0, 0, 0, 0, lenX * 0.72, 0.10, 0.22),
+        this.matTRS(engX, railY + crankH * 0.75 + 0.06, 0, 0, 0, 0, lenX * 0.74, 0.095, cylR * 3.4),
         C_INTAKE_PLENUM,
         S_MATTE,
         M.engineUnit
       );
     } else if (fmt === 'V' || fmt === 'VR' || fmt === 'W') {
-      const banks = fmt === 'W' ? 4 : 2;
-      const perBank = Math.max(2, Math.round(cylCount / banks));
-      const lenX = Math.min(0.76, perBank * 0.16);
+      const perBank = dims.perBank;
       const deg = fmt === 'VR' ? 15 : fmt === 'W' ? 72 : parseFloat(ic?.v_angle || '90') || 90;
       const halfRad = (Math.min(110, Math.max(12, deg)) * 0.5 * Math.PI) / 180;
 
-      // Central V crankcase + sump
+      // Deep-skirt V crankcase + finned oil sump
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.01, 0, 0, 0, 0, lenX, 0.22, 0.26),
+        this.matTRS(engX, railY + 0.01, 0, 0, 0, 0, lenX, crankH * 0.95, cylR * 3.8),
         C_ENGINE_BLOCK,
         S_CAST,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY - 0.12, 0, 0, 0, 0, lenX * 0.92, 0.08, 0.24),
+        this.matTRS(engX, railY - crankH * 0.52, 0, 0, 0, 0, lenX * 0.92, crankH * 0.36, cylR * 3.4),
         C_FRAME_DARK,
         S_MATTE,
         M.engineUnit
@@ -854,66 +971,92 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
       for (const angBank of bankAngles) {
         const sgn = Math.sign(angBank) || 1;
-        const offZ = Math.sin(angBank) * 0.18;
-        const offY = Math.cos(angBank) * 0.20 + 0.04;
+        const offZ = Math.sin(angBank) * (deckH * 0.76);
+        const offY = Math.cos(angBank) * (deckH * 0.82) + 0.04;
         for (let i = 0; i < perBank; i++) {
           const cx =
             perBank === 1 ? engX : engX - lenX * 0.38 + (i * lenX * 0.76) / (perBank - 1);
           pushOp(
             'cyl',
-            this.matTRS(cx, railY + offY, offZ, angBank, 0, 0, 0.062, 0.22, 0.062),
+            this.matTRS(cx, railY + offY, offZ, angBank, 0, 0, cylR, deckH, cylR),
             C_ENGINE_HEAD,
             S_CAST,
             M.engineUnit
           );
         }
+        // Aluminum cylinder head deck + red/anodized valve cover + coil-on-plug rail
         pushOp(
           'bevelBox',
           this.matTRS(
             engX,
-            railY + offY + Math.cos(angBank) * 0.12,
-            offZ + Math.sin(angBank) * 0.12,
+            railY + offY + Math.cos(angBank) * (deckH * 0.42),
+            offZ + Math.sin(angBank) * (deckH * 0.42),
             angBank,
             0,
             0,
-            lenX * 0.96,
-            0.075,
-            0.13
+            lenX * 0.95,
+            0.065,
+            cylR * 2.2
+          ),
+          C_ENGINE_HEAD,
+          S_CNC,
+          M.engineUnit
+        );
+        pushOp(
+          'bevelBox',
+          this.matTRS(
+            engX,
+            railY + offY + Math.cos(angBank) * (deckH * 0.62),
+            offZ + Math.sin(angBank) * (deckH * 0.62),
+            angBank,
+            0,
+            0,
+            lenX * 0.93,
+            0.068,
+            cylR * 1.95
           ),
           C_ENGINE_VALVE,
           S_PAINT,
           M.engineUnit
         );
-        // Lateral exhaust header
         pushOp(
           'cyl',
-          this.matTRS(engX, railY + offY - 0.02, offZ + sgn * 0.14, 0, 0, Math.PI * 0.5, 0.032, lenX * 0.85, 0.032),
+          this.matTRS(
+            engX,
+            railY + offY - 0.02,
+            offZ + sgn * (cylR * 1.9),
+            0,
+            0,
+            Math.PI * 0.5,
+            0.032,
+            lenX * 0.85,
+            0.032
+          ),
           C_EXHAUST_PIPE,
           S_CHROME,
           M.engineUnit
         );
       }
-      // Central valley intake plenum
+      // Valley intake plenum
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.31, 0, 0, 0, 0, lenX * 0.84, 0.10, 0.18),
+        this.matTRS(engX, railY + crankH * 0.35 + deckH * 0.92, 0, 0, 0, 0, lenX * 0.84, 0.095, cylR * 2.6),
         C_INTAKE_PLENUM,
         S_MATTE,
         M.engineUnit
       );
     } else {
-      // Inline (I3 / I4 / I5 / I6)
-      const lenX = Math.min(0.84, Math.max(0.42, cylCount * 0.145));
+      // Inline (I3 / I4 / I5 / I6) scaled accurately by bore, stroke, and cylinders
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.02, 0, 0, 0, 0, lenX, 0.22, 0.24),
+        this.matTRS(engX, railY + 0.02, 0, 0, 0, 0, lenX, crankH * 0.95, cylR * 3.5),
         C_ENGINE_BLOCK,
         S_CAST,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY - 0.11, 0, 0, 0, 0, lenX * 0.92, 0.08, 0.22),
+        this.matTRS(engX, railY - crankH * 0.50, 0, 0, 0, 0, lenX * 0.92, crankH * 0.36, cylR * 3.2),
         C_FRAME_DARK,
         S_MATTE,
         M.engineUnit
@@ -923,76 +1066,116 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           cylCount === 1 ? engX : engX - lenX * 0.39 + (i * lenX * 0.78) / (cylCount - 1);
         pushOp(
           'cyl',
-          this.matTRS(cx, railY + 0.18, 0, 0, 0, 0, 0.062, 0.18, 0.062),
+          this.matTRS(cx, railY + crankH * 0.35 + deckH * 0.38, 0, 0, 0, 0, cylR, deckH * 0.92, cylR),
           C_ENGINE_HEAD,
           S_CAST,
           M.engineUnit
         );
-        // Intake runner on +Z side
         pushOp(
           'cyl',
-          this.matTRS(cx, railY + 0.22, 0.13, Math.PI * 0.38, 0, 0, 0.026, 0.14, 0.026),
+          this.matTRS(cx, railY + crankH * 0.35 + deckH * 0.55, cylR * 1.9, Math.PI * 0.38, 0, 0, 0.025, cylR * 2.1, 0.025),
           C_INTAKE_PLENUM,
           S_MATTE,
           M.engineUnit
         );
-        // Exhaust header runner on -Z side
         pushOp(
           'cyl',
-          this.matTRS(cx, railY + 0.19, -0.14, -Math.PI * 0.36, 0, 0, 0.026, 0.16, 0.026),
+          this.matTRS(cx, railY + crankH * 0.35 + deckH * 0.45, -cylR * 2.0, -Math.PI * 0.36, 0, 0, 0.025, cylR * 2.2, 0.025),
           C_EXHAUST_PIPE,
           S_CHROME,
           M.engineUnit
         );
       }
-      // DOHC Cylinder head & Valve Cover
+      const headY = railY + crankH * 0.35 + deckH * 0.82;
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.27, 0, 0, 0, 0, lenX * 0.96, 0.08, 0.22),
+        this.matTRS(engX, headY, 0, 0, 0, 0, lenX * 0.96, 0.08, cylR * 3.2),
         C_ENGINE_HEAD,
         S_CNC,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX, railY + 0.34, 0, 0, 0, 0, lenX * 0.92, 0.06, 0.18),
+        this.matTRS(engX, headY + 0.068, 0, 0, 0, 0, lenX * 0.92, 0.06, cylR * 2.6),
         C_ENGINE_VALVE,
         S_PAINT,
+        M.engineUnit
+      );
+      // Ignition coil-on-plug rail & brass oil filler cap
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX, headY + 0.102, 0, 0, 0, 0, lenX * 0.78, 0.026, 0.055),
+        C_FRAME_DARK,
+        S_MATTE,
+        M.engineUnit
+      );
+      pushOp(
+        'cyl',
+        this.matTRS(engX - lenX * 0.34, headY + 0.108, cylR * 0.6, 0, 0, 0, 0.032, 0.025, 0.032),
+        C_GOLD_BOBBIN,
+        S_CNC,
         M.engineUnit
       );
       // Intake Plenum log on +Z
       pushOp(
         'cyl',
-        this.matTRS(engX, railY + 0.23, 0.21, 0, 0, Math.PI * 0.5, 0.055, lenX * 0.88, 0.055),
+        this.matTRS(engX, headY - 0.03, cylR * 3.0, 0, 0, Math.PI * 0.5, 0.054, lenX * 0.88, 0.054),
         C_INTAKE_PLENUM,
         S_MATTE,
         M.engineUnit
       );
     }
 
-    // Turbo snail or Supercharger blower if configured
+    // Front timing chain/belt housing cover
+    pushOp(
+      'bevelBox',
+      this.matTRS(engX - lenX * 0.49, railY + crankH * 0.25, 0, 0, 0, 0, 0.045, crankH * 0.92 + deckH * 0.65, dims.blockWidthZ * 0.72),
+      C_FRAME_ALUM,
+      S_CNC,
+      M.engineUnit
+    );
+
+    // Single, Twin (Biturbo), or Quad Turbochargers / Supercompressor blower
     if (hasTurbo) {
+      const turboPositions: Vec3[] = hasTwinOrQuad
+        ? admissao === 'Quad Turbo'
+          ? [
+              [engX - lenX * 0.18, railY + deckH * 0.9, -dims.blockWidthZ * 0.74],
+              [engX + lenX * 0.18, railY + deckH * 0.9, -dims.blockWidthZ * 0.74],
+              [engX - lenX * 0.18, railY + deckH * 0.9, dims.blockWidthZ * 0.74],
+              [engX + lenX * 0.18, railY + deckH * 0.9, dims.blockWidthZ * 0.74],
+            ]
+          : [
+              [engX + lenX * 0.06, railY + deckH * 0.9, -dims.blockWidthZ * 0.74],
+              [engX + lenX * 0.06, railY + deckH * 0.9, dims.blockWidthZ * 0.74],
+            ]
+        : [[engX + lenX * 0.12, railY + deckH * 0.9, -dims.blockWidthZ * 0.74]];
+
+      for (const [tx, ty, tz] of turboPositions) {
+        pushOp('torus', this.matTRS(tx, ty, tz, 0, 0, 0, 0.078, 0.078, 0.052), C_TURBO_HOUSING, S_CHROME, M.engineUnit);
+        pushOp(
+          'cyl',
+          this.matTRS(tx, ty, tz - Math.sign(tz) * 0.05, Math.PI * 0.5, 0, 0, 0.052, 0.09, 0.052),
+          C_EXHAUST_PIPE,
+          S_CAST,
+          M.engineUnit
+        );
+      }
+    }
+    if (hasSc) {
+      const blowerY = railY + crankH * 0.35 + deckH + 0.12;
       pushOp(
-        'torus',
-        this.matTRS(engX + 0.08, railY + 0.22, -0.26, 0, 0, 0, 0.082, 0.082, 0.055),
+        'bevelBox',
+        this.matTRS(engX, blowerY, 0, 0, 0, 0, lenX * 0.68, 0.12, cylR * 2.5),
         C_TURBO_HOUSING,
-        S_CHROME,
+        S_CNC,
         M.engineUnit
       );
       pushOp(
         'cyl',
-        this.matTRS(engX + 0.08, railY + 0.22, -0.21, Math.PI * 0.5, 0, 0, 0.055, 0.10, 0.055),
-        C_EXHAUST_PIPE,
-        S_CAST,
-        M.engineUnit
-      );
-    }
-    if (hasSc) {
-      pushOp(
-        'bevelBox',
-        this.matTRS(engX, railY + 0.42, 0, 0, 0, 0, 0.36, 0.11, 0.18),
-        C_TURBO_HOUSING,
-        S_CNC,
+        this.matTRS(engX - lenX * 0.42, blowerY, 0, 0, 0, Math.PI * 0.5, 0.042, 0.16, 0.042),
+        C_FRAME_ALUM,
+        S_CHROME,
         M.engineUnit
       );
     }
@@ -1001,28 +1184,21 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     if (snap?.mode === 'hybrid' || ic?.hybrid_enabled) {
       pushOp(
         'cyl',
-        this.matTRS((engX + boxX) * 0.5, railY + 0.04, 0, 0, 0, Math.PI * 0.5, 0.21, 0.10, 0.21),
+        this.matTRS(engX + (isRearPos ? -1 : 1) * (lenX * 0.5 + 0.05), railY + 0.03, 0, 0, 0, Math.PI * 0.5, dims.flywheelRadius * 1.05, 0.095, dims.flywheelRadius * 1.05),
         C_TEAL_EDIF,
         S_CNC,
         M.engineUnit
       );
       pushOp(
         'bevelBox',
-        this.matTRS(engX - 0.18, railY + 0.16, 0.24, 0, 0, 0, 0.18, 0.12, 0.10),
+        this.matTRS(engX - lenX * 0.22, railY + crankH * 0.55, dims.blockWidthZ * 0.68, 0, 0, 0, 0.18, 0.12, 0.10),
         C_HV_ORANGE,
         S_PAINT,
         M.engineUnit
       );
     }
 
-    // Gearbox housing coupled to engine
-    pushOp(
-      'cyl',
-      this.matTRS(boxX, railY + 0.02, 0, 0, 0, Math.PI * 0.5, 0.19, 0.44, 0.19),
-      dtSpecColor,
-      S_CNC,
-      M.drivetrain
-    );
+    this.pushTransmissionAssembly(pushOp, engX, boxX, railY, dims, dtSpecColor, gbType, gbSpeeds, isRearPos, M.drivetrain);
 
     const dualBank =
       fmt === 'V' ||
@@ -1041,6 +1217,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       dualBank,
       hasTurbo,
       hasSc,
+      dims,
       M.engineUnit
     );
   }
@@ -1066,7 +1243,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     const wheelY = -0.78;
     const rideOffsetY = c.ride_height_mm * 0.0036;
     const railY = -0.26 + rideOffsetY;
-    const { engX, boxX } = this.getEngineX(c.engine_position);
+    const { engX, boxX, dims } = this.getEngineX(c.engine_position);
 
     const railHalfZ = Math.max(0.38, trackHalfZ * 0.43);
     const railTotalLen = rearX - frontX + 1.08;
@@ -1152,8 +1329,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       );
     }
 
-    // ================= 1B. ENGINE & GEARBOX AT CHOSEN POSITION (Full Format in CAD Realism) =================
-    this.pushEngineAssembly(pushOp, engX, boxX, frontX, rearX, railY, railHalfZ, dtSpec.color, M);
+    // ================= 1B. ENGINE & GEARBOX AT CHOSEN POSITION =================
+    this.pushEngineAssembly(pushOp, engX, boxX, frontX, rearX, railY, railHalfZ, dims, dtSpec.color, M);
 
     // ================= 1C. CENTER OF GRAVITY / WEIGHT BALANCE INDICATOR =================
     const cgFrac = (50 - c.weight_balance_front_pct) / 20;
@@ -1471,8 +1648,70 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     const wheelY = -0.78;
     const rideOffsetY = c.ride_height_mm * 0.0036;
     const railY = -0.26 + rideOffsetY;
-    const { boxX } = this.getEngineX(c.engine_position);
+    const { engX, boxTailX, dims } = this.getEngineX(c.engine_position);
     const brakeHeat = Math.max(0, Math.min(1, this.hooks.getBrakeHeat()));
+
+    // ================= SPINNING ENGINE PULLEYS, FAN & FLYWHEEL =================
+    const engAng = this.engineAngle;
+    const isEv = this.engineSnapshot?.mode === 'electric';
+    if (!isEv) {
+      const frontPulleyX = engX - dims.blockLenX * 0.5 - 0.045;
+      const crankY = railY + 0.01;
+      // Crankshaft harmonic damper pulley
+      const crankPulleyM = this.matTRS(
+        frontPulleyX,
+        crankY,
+        0,
+        0,
+        0,
+        Math.PI * 0.5,
+        dims.pulleyRadius,
+        0.036,
+        dims.pulleyRadius
+      );
+      this.drawDynamicItem(this.meshes.cyl, 'cyl', crankPulleyM, C_FRAME_DARK, S_CNC, M.engineUnit);
+      this.drawDynamicItem(
+        this.meshes.hex,
+        'hex',
+        this.matAxisAngle(frontPulleyX - 0.022, crankY, 0, 1, 0, 0, engAng, dims.pulleyRadius * 0.45, 0.022, dims.pulleyRadius * 0.45),
+        C_GOLD_BOBBIN,
+        S_CHROME,
+        M.engineUnit
+      );
+
+      // Upper accessory pulleys (alternator + water pump)
+      const accY = railY + dims.crankH * 0.55 + dims.deckH * 0.42;
+      for (const accZ of [-dims.pulleyRadius * 1.15, dims.pulleyRadius * 1.15]) {
+        const pM = this.matAxisAngle(frontPulleyX, accY, accZ, 1, 0, 0, engAng * 1.45, 0.044, 0.028, 0.044);
+        this.drawDynamicItem(this.meshes.gear, 'gear', pM, C_FRAME_ALUM, S_CNC, M.engineUnit);
+      }
+
+      // Multi-blade cooling fan ahead of timing cover (when front/mid mounted)
+      if (c.engine_position !== 'rear') {
+        for (let fi = 0; fi < 5; fi++) {
+          const fa = engAng * 1.2 + (fi * Math.PI * 2) / 5;
+          const bY = crankY + Math.cos(fa) * dims.pulleyRadius * 1.05;
+          const bZ = Math.sin(fa) * dims.pulleyRadius * 1.05;
+          const bladeM = this.matTRS(frontPulleyX - 0.048, bY, bZ, fa, 0, 0, 0.014, dims.pulleyRadius * 1.05, 0.036);
+          this.drawDynamicItem(this.meshes.box, 'box', bladeM, C_FRAME_DARK, S_MATTE, M.engineUnit);
+        }
+      }
+
+      // Rear toothed flywheel spinning inside bellhousing cutaway
+      const dir = c.engine_position === 'rear' ? -1 : 1;
+      const fwX = engX + dir * (dims.blockLenX * 0.5 + 0.025);
+      this.drawDynamicItem(
+        this.meshes.gear,
+        'gear',
+        this.matMul(
+          this.matAxisAngle(fwX, railY + 0.02, 0, 1, 0, 0, engAng, 1, 1, 1),
+          this.matTRS(0, 0, 0, 0, 0, Math.PI * 0.5, dims.flywheelRadius, 0.034, dims.flywheelRadius)
+        ),
+        C_HUB_STEEL,
+        S_CHROME,
+        M.engineUnit
+      );
+    }
 
     const hasFrontDiff =
       c.drivetrain_type === 'FWD' ||
@@ -1487,8 +1726,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     if (hasRearDiff && c.engine_position !== 'rear') {
       const startX =
         c.drivetrain_type === 'RWD'
-          ? boxX + (c.engine_position === 'mid_rear' ? 0.10 : 0.16)
-          : -0.05;
+          ? Math.min(rearX - 0.30, boxTailX)
+          : Math.max(-0.05, boxTailX * 0.6);
       const startY = c.drivetrain_type === 'RWD' ? railY + 0.0 : railY - 0.16;
       const endX = rearX - (c.engine_position === 'mid_rear' ? 0.12 : 0.24);
       const endY = wheelY;

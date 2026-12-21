@@ -2,17 +2,18 @@ import { DB_I18N } from '../i18n/common';
 import { getRotatingClue } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
-import type { EngineMode, EngineSnapshot, SavedEngine } from '../types/powertrain';
+import type { ChassisConfig, EngineMode, EngineSnapshot, SavedEngine } from '../types/powertrain';
 
 export interface GarageModalHooks {
   captureSnapshot: () => EngineSnapshot | null;
+  captureChassisConfig?: () => ChassisConfig;
   onLoadEngine: (eng: SavedEngine) => void;
   closeSettings: () => void;
   onListChanged?: () => void;
 }
 
 export interface GarageModalController {
-  open(tabMode?: 'browse' | 'save'): void;
+  open(tabMode?: 'browse' | 'save', includeChassis?: boolean): void;
   close(): void;
   refresh(): Promise<void>;
   syncLang(): void;
@@ -53,6 +54,9 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
   const inputNotes = document.getElementById('db-input-notes') as HTMLInputElement | null;
   const btnSaveNew = document.getElementById('db-btn-save-new');
   const btnUpdate = document.getElementById('db-btn-update') as HTMLButtonElement | null;
+  const checkIncludeChassis = document.getElementById('db-check-include-chassis') as HTMLInputElement | null;
+  const lblIncludeChassis = document.getElementById('db-lbl-include-chassis');
+  const saveTitleEl = document.getElementById('db-save-title');
   const inputSearch = document.getElementById('db-input-search') as HTMLInputElement | null;
   const listEl = document.getElementById('db-engine-list');
   const btnExport = document.getElementById('db-btn-export');
@@ -84,7 +88,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
 
   function updateCountBadges() {
     const n = String(engines.length);
-    ['launcher-garage-count', 'ice-garage-count', 'ev-garage-count'].forEach((id) => {
+    ['launcher-garage-count', 'ice-garage-count', 'ev-garage-count', 'chassis-garage-count'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.textContent = n;
     });
@@ -111,10 +115,21 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
       return;
     }
     saveCard.hidden = false;
+    const includeChassis = Boolean(checkIncludeChassis?.checked && hooks.captureChassisConfig);
+    const chCfg = includeChassis ? hooks.captureChassisConfig?.() : undefined;
+    if (saveTitleEl) {
+      saveTitleEl.textContent = includeChassis ? t.saveSectionWithChassisTitle : t.saveSectionTitle;
+    }
+    if (lblIncludeChassis) {
+      lblIncludeChassis.textContent = t.includeChassisLabel;
+    }
     if (savePreview) {
       const kw = Math.round(snap.peak_power_kw || 0);
       const nm = Math.round(snap.peak_torque_nm || 0);
-      savePreview.textContent = `${snap.summary} · ${kw} kW · ${nm} Nm`;
+      const chassisTxt = chCfg
+        ? ` · ${t.chassisBadgePrefix} (${chCfg.drivetrain_type} · ${chCfg.wheelbase_mm}mm)`
+        : '';
+      savePreview.textContent = `${snap.summary} · ${kw} kW · ${nm} Nm${chassisTxt}`;
     }
     if (inputName && !inputName.value.trim()) {
       inputName.placeholder = snap.summary || t.namePlaceholder;
@@ -203,13 +218,17 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
           `
           : '';
 
+        const chBadge = eng.chassis_config
+          ? `<span class="db-chassis-pill">${escHtml(t.chassisBadgePrefix)} · ${escHtml(eng.chassis_config.drivetrain_type)} ${Math.round(eng.chassis_config.wheelbase_mm)}mm</span>`
+          : '';
+
         return `
           <article class="db-card${isLoaded ? ' is-loaded' : ''}" data-engine-id="${eng.id}">
             <div class="db-card-head">
               <div class="db-card-title">${escHtml(eng.name)}</div>
               <span class="db-mode-badge ${modeCls}">${escHtml(modeTxt)}</span>
             </div>
-            <div class="db-card-summary">${escHtml(eng.summary || '')}</div>
+            <div class="db-card-summary">${escHtml(eng.summary || '')} ${chBadge}</div>
             <div class="db-card-metrics">
               <div class="db-metric-box"><span>${escHtml(t.powerLbl)}</span><strong>${kwVal} kW</strong></div>
               <div class="db-metric-box"><span>${escHtml(t.torqueLbl)}</span><strong>${nmVal} Nm</strong></div>
@@ -237,16 +256,19 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
     hooks.onListChanged?.();
   }
 
-  function setOpen(isOpen: boolean, focusSave = false) {
+  function setOpen(isOpen: boolean, focusSave = false, includeChassis?: boolean) {
     if (!backdrop) return;
     backdrop.hidden = !isOpen;
-    ['btn-launcher-garage', 'btn-ice-garage', 'ev-btn-garage'].forEach((id) => {
+    ['btn-launcher-garage', 'btn-ice-garage', 'ev-btn-garage', 'chassis-btn-garage'].forEach((id) => {
       const btn = document.getElementById(id);
       if (!btn) return;
       btn.classList.toggle('ativo', Boolean(isOpen));
       btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     });
     if (isOpen) {
+      if (checkIncludeChassis && includeChassis !== undefined) {
+        checkIncludeChassis.checked = Boolean(includeChassis);
+      }
       pendingDeleteId = null;
       editingId = null;
       hooks.closeSettings();
@@ -275,6 +297,10 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
       return;
     }
     const notes = inputNotes ? inputNotes.value.trim() : '';
+    const chCfg =
+      checkIncludeChassis?.checked && hooks.captureChassisConfig
+        ? hooks.captureChassisConfig()
+        : undefined;
     try {
       const created = await garageRepository.create({
         name: rawName,
@@ -285,6 +311,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
         peak_torque_nm: snap.peak_torque_nm,
         max_rpm: snap.max_rpm,
         config: snap.config as unknown as Record<string, unknown>,
+        ...(chCfg ? { chassis_config: chCfg } : {}),
       });
       activeLoaded = { id: created.id, name: created.name, mode: created.mode };
       if (inputName) inputName.value = '';
@@ -310,6 +337,10 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
         : existing
           ? existing.notes
           : '';
+    const chCfg =
+      checkIncludeChassis?.checked && hooks.captureChassisConfig
+        ? hooks.captureChassisConfig()
+        : undefined;
     try {
       const updated = await garageRepository.update(activeLoaded.id, {
         name: nextName,
@@ -320,6 +351,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
         peak_torque_nm: snap.peak_torque_nm,
         max_rpm: snap.max_rpm,
         config: snap.config as unknown as Record<string, unknown>,
+        ...(chCfg ? { chassis_config: chCfg } : {}),
       });
       if (updated) {
         activeLoaded = { id: updated.id, name: updated.name, mode: updated.mode };
@@ -360,6 +392,8 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
     setTitle('btn-ice-garage', t.garageBtnTitle);
     setTxt('ev-garage-lbl', t.garageBtn);
     setTitle('ev-btn-garage', t.garageBtnTitle);
+    setTxt('chassis-garage-lbl', t.garageBtn);
+    setTitle('chassis-btn-garage', t.garageBtnTitle);
     setTxt('db-btn-export', t.exportBtn);
     setTxt('db-btn-import', t.importBtn);
     setTitle('btn-db-close', t.closeTitle);
@@ -381,7 +415,10 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
   });
 
   document.getElementById('btn-launcher-garage')?.addEventListener('click', () => setOpen(true, false));
-  document.getElementById('btn-ice-garage')?.addEventListener('click', () => setOpen(true, false));
+  document.getElementById('btn-ice-garage')?.addEventListener('click', () => setOpen(true, false, false));
+  document.getElementById('ev-btn-garage')?.addEventListener('click', () => setOpen(true, false, false));
+  document.getElementById('chassis-btn-garage')?.addEventListener('click', () => setOpen(true, false, false));
+  checkIncludeChassis?.addEventListener('change', () => syncSaveCard());
 
   btnSaveNew?.addEventListener('click', () => void saveCurrentAsNew());
   btnUpdate?.addEventListener('click', () => void updateLoadedEngine());
@@ -522,8 +559,8 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
   void refresh();
 
   return {
-    open(tabMode = 'browse') {
-      setOpen(true, tabMode === 'save');
+    open(tabMode = 'browse', includeChassis?: boolean) {
+      setOpen(true, tabMode === 'save', includeChassis);
     },
     close() {
       setOpen(false);

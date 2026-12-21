@@ -8,7 +8,7 @@ import './styles/jet.css';
 import './styles/chassis.css';
 
 import { appState } from './state/appState';
-import type { EngineSnapshot, SavedEngine } from './types/powertrain';
+import type { EngineSnapshot, EvConfig, IceConfig, SavedEngine } from './types/powertrain';
 import type { EvController } from './ui/evController';
 import type { FineTunerController } from './ui/fineTunerPanel';
 import type { GarageModalController } from './ui/garageModal';
@@ -169,6 +169,13 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
   return fineTunerPromise;
 }
 
+function getOriginEngineSnapshot(): EngineSnapshot | null {
+  const origin = appState.lastEngineOriginMode;
+  if (origin === 'electric' && evCtrl) return evCtrl.getSnapshot();
+  if ((origin === 'ice' || origin === 'hybrid') && iceCtrl) return iceCtrl.getSnapshot();
+  return iceCtrl?.getSnapshot() || evCtrl?.getSnapshot() || null;
+}
+
 function ensureGarageCtrl(): Promise<GarageModalController> {
   if (garageCtrl) return Promise.resolve(garageCtrl);
   if (!garagePromise) {
@@ -178,9 +185,15 @@ function ensureGarageCtrl(): Promise<GarageModalController> {
           const mode = appState.activePowertrainMode;
           if (mode === 'electric') return evCtrl ? evCtrl.getSnapshot() : null;
           if (mode === 'ice' || mode === 'hybrid') return iceCtrl ? iceCtrl.getSnapshot() : null;
+          if (mode === 'chassis') return getOriginEngineSnapshot();
           return null;
         },
+        captureChassisConfig: () => appState.getChassisConfig(),
         onLoadEngine: (eng: SavedEngine) => {
+          if (eng.chassis_config) {
+            appState.setChassisConfig(eng.chassis_config);
+            chassisCtrl?.refreshPerfMode();
+          }
           const loader = eng.mode === 'electric' ? ensureEvCtrl() : ensureIceCtrl();
           void loader.then(() => {
             launcherCtrl.enterPowertrainMode(eng.mode);
@@ -308,11 +321,17 @@ function ensureChassisCtrl(): Promise<ChassisController> {
             fineTunerCtrl?.onModeVisibilityChange();
           });
         },
-        getActiveEngineSnapshot: () => {
-          const origin = appState.lastEngineOriginMode;
-          if (origin === 'electric' && evCtrl) return evCtrl.getSnapshot();
-          if ((origin === 'ice' || origin === 'hybrid') && iceCtrl) return iceCtrl.getSnapshot();
-          return iceCtrl?.getSnapshot() || evCtrl?.getSnapshot() || null;
+        getActiveEngineSnapshot: getOriginEngineSnapshot,
+        onOpenSaveWithChassis: () => {
+          void ensureGarageCtrl().then((g) => g.open('save', true));
+        },
+        onUpdateEngineConfig: (mode, patch) => {
+          if (mode === 'electric') {
+            evCtrl?.applyPartialConfig(patch as Partial<EvConfig>);
+          } else {
+            iceCtrl?.applyPartialConfig(patch as Partial<IceConfig>);
+          }
+          fineTunerCtrl?.refresh();
         },
         onStateUpdated: () => {
           fineTunerCtrl?.refresh();
@@ -464,6 +483,8 @@ const bindEarlyGarageButton = (id: string) => {
 };
 bindEarlyGarageButton('btn-launcher-garage');
 bindEarlyGarageButton('btn-ice-garage');
+bindEarlyGarageButton('ev-btn-garage');
+bindEarlyGarageButton('chassis-btn-garage');
 
 appState.onStudioBgChange(() => {
   iceCtrl?.refreshStudioBg();

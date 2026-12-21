@@ -500,6 +500,39 @@
     flex-wrap: wrap;
 }
 
+.db-include-chassis-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: #bae6fd;
+    cursor: pointer;
+    user-select: none;
+}
+
+.db-include-chassis-row input[type="checkbox"] {
+    accent-color: #38bdf8;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+.db-chassis-pill {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.40);
+    color: #7dd3fc;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+}
+
 .db-toolbar {
     display: flex;
     align-items: center;

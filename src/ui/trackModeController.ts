@@ -30,6 +30,7 @@ import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
 import type {
   AppLang,
+  ChassisConfig,
   DynoPoint,
   EngineMode,
   EvConfig,
@@ -517,6 +518,7 @@ export function createTrackModeController(hooks: {
     mode: EngineMode;
     name: string;
     config: Record<string, unknown>;
+    chassis_config?: ChassisConfig;
   }) {
     hasSavedEngine = true;
     activeMode = entry.mode;
@@ -553,6 +555,7 @@ export function createTrackModeController(hooks: {
         evConfig: activeEvConfig,
         evEffPct: evDyno.effPct,
         customGearRatios: activeEvConfig.gear_ratios,
+        ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
       };
       evViewer?.setConfig({
         topology: activeEvConfig.topology,
@@ -604,6 +607,7 @@ export function createTrackModeController(hooks: {
         dynoPoints: iceDyno.points,
         iceConfig: activeIceConfig,
         customGearRatios: activeIceConfig.gear_ratios,
+        ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
       };
       iceViewer?.setConfig({
         cilindros: activeIceConfig.cilindros,
@@ -673,6 +677,7 @@ export function createTrackModeController(hooks: {
     mode: EngineMode;
     name: string;
     config: Record<string, unknown>;
+    chassis_config?: ChassisConfig;
   } | null {
     const preset = getTrackPresetByKey(key);
     if (preset) {
@@ -686,7 +691,12 @@ export function createTrackModeController(hooks: {
     const id = Number(key.slice(6));
     const saved = savedList.find((e) => Number(e.id) === id);
     return saved
-      ? { mode: saved.mode, name: saved.name, config: saved.config }
+      ? {
+          mode: saved.mode,
+          name: saved.name,
+          config: saved.config,
+          ...(saved.chassis_config ? { chassis_config: saved.chassis_config } : {}),
+        }
       : null;
   }
 
@@ -707,7 +717,7 @@ export function createTrackModeController(hooks: {
 
     const savedOpts = savedList.map((e) => ({
       key: `saved:${e.id}`,
-      label: `[${t.modeLabels[e.mode]}] ${e.name} (${Math.round(e.peak_power_kw)} kW · ${Math.round(e.peak_torque_nm)} Nm)`,
+      label: `[${t.modeLabels[e.mode]}] ${e.name} (${Math.round(e.peak_power_kw)} kW · ${Math.round(e.peak_torque_nm)} Nm${e.chassis_config ? ` · +Chassis` : ''})`,
     }));
 
     const presetOpts = TRACK_PRESET_ENGINES.map((p) => {

@@ -294,6 +294,7 @@ export interface EngineSnapshot {
   peak_torque_nm: number;
   max_rpm: number;
   summary: string;
+  chassis_config?: ChassisConfig;
 }
 
 export interface SavedEngine {
@@ -306,6 +307,7 @@ export interface SavedEngine {
   peak_torque_nm: number;
   max_rpm: number;
   config: Record<string, unknown>;
+  chassis_config?: ChassisConfig;
   created_at: string;
   updated_at: string;
 }

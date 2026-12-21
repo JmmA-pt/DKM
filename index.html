@@ -2528,6 +2528,7 @@
                     <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-exploded" aria-pressed="false">Vista Explosiva</button>
                     <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>
                     <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-reset">Repor Vista</button>
+                    <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="chassis-btn-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir motores guardados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="chassis-garage-lbl">Motores Guardados</span><span class="db-count-badge" id="chassis-garage-count">0</span></button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="chassis-btn-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="chassis-settings-lbl">Definições</span></button>
                 </div>
             </div>
@@ -2535,11 +2536,27 @@
             <main class="dashboard-container" id="chassis-dashboard-main">
                 <div class="motor-spacer">
                     <div class="engine-action-dock" id="chassis-engine-dock">
-                        <div class="engine-dock-controls">
-                            <button type="button" class="btn-3d-ctrl ativo" id="chassis-btn-run" aria-pressed="true">▶ Ligar Rolos</button>
+                        <div class="engine-dock-buttons">
+                            <button type="button" class="btn-engine-ctrl" id="chassis-btn-engine-power" aria-pressed="false">
+                                <span class="dot-ind" aria-hidden="true"></span>
+                                <span id="chassis-btn-engine-power-label">Ligar Motor</span>
+                            </button>
                             <button type="button" class="btn-3d-ctrl" id="chassis-btn-brake" aria-pressed="false">🛑 Testar Travão</button>
+                            <button type="button" class="btn-3d-ctrl btn-chassis-save-combo" id="chassis-btn-save-combo" title="Guardar o chassis atual junto com o motor nos Motores Guardados">💾 Guardar Chassis + Motor</button>
                         </div>
                         <div class="engine-dock-telemetry">
+                            <div class="telemetry-pill" id="chassis-telemetry-rpm-pill">
+                                <span id="chassis-lbl-tel-rpm">ROTAÇÃO</span>
+                                <strong id="chassis-live-rpm-value">0 RPM</strong>
+                            </div>
+                            <div class="telemetry-pill telemetry-gear-pill" id="chassis-telemetry-gear-pill" title="Mudanças: prima Q (reduzir) ou E (subir)">
+                                <span id="chassis-lbl-tel-gear">MUDANÇA</span>
+                                <div class="gear-ctrl-row">
+                                    <button type="button" class="btn-gear-step" id="chassis-btn-gear-down" aria-label="Reduzir mudança (Q)" title="Reduzir mudança (Q)">Q</button>
+                                    <strong class="gear-badge" id="chassis-live-gear-value">1 / 6</strong>
+                                    <button type="button" class="btn-gear-step" id="chassis-btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
+                                </div>
+                            </div>
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-speed">ROLOS</span>
                                 <strong id="chassis-tel-speed">80 km/h</strong>
@@ -3423,6 +3440,10 @@
                         <button type="button" class="btn-3d-ctrl btn-db-save-quick" id="db-btn-update" hidden>Atualizar</button>
                     </div>
                 </div>
+                <label class="db-include-chassis-row" id="db-include-chassis-wrap">
+                    <input type="checkbox" id="db-check-include-chassis">
+                    <span id="db-lbl-include-chassis">Incluir configuração do Chassis atual</span>
+                </label>
             </div>
 
             <div class="db-toolbar">

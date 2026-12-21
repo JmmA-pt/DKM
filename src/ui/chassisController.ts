@@ -1,3 +1,4 @@
+import { engineAudio } from '../audio/engineAudio';
 import { Chassis3DViewer } from '../graphics/chassisViewer';
 import {
   BRAKE_MATERIAL_SPECS,
@@ -14,6 +15,20 @@ import {
   SUSPENSION_TYPE_SPECS,
   type ChassisOptionSpec,
 } from '../physics/chassisPhysics';
+import { computeEvDyno } from '../physics/evPhysics';
+import {
+  computeGearShiftRpm,
+  formatGearLabel,
+  getEvGearboxBehavior,
+  getEvMaxGears,
+  getIceGearboxBehavior,
+  getIceMaxGears,
+  resolveGearRatios,
+} from '../physics/gearboxSim';
+import { computeIceDyno } from '../physics/icePhysics';
+import { evaluateIceStartupStep } from '../physics/engineStartup';
+import { DEFAULT_EV_SAMPLE, DEFAULT_ICE_SAMPLE } from '../physics/trackPresets';
+import { sampleDynoAtRpm } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
   AppLang,
@@ -25,12 +40,19 @@ import type {
   DifferentialType,
   DrivetrainMaterial,
   DrivetrainType,
+  DynoPoint,
+  EngineMode,
   EnginePosition,
   EngineSnapshot,
+  EvConfig,
+  EvEngineSim,
+  IceConfig,
+  IceEngineSim,
   SuspensionMaterial,
   SuspensionType,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
+import { updateRpmRedlineVisual } from './redlineVisual';
 
 export interface ChassisController {
   activate(lang: AppLang): void;
@@ -54,10 +76,17 @@ const CHASSIS_I18N = {
     explodedTitle: 'Separar componentes de tração, travões, diferencial e suspensão',
     autoRotate: 'Auto-Rodar',
     resetView: 'Repor Vista',
-    runOn: '⏸ Pausar Rolos',
-    runOff: '▶ Ligar Rolos',
     brakeActive: '🔥 A Travar...',
     brakeIdle: '🛑 Testar Travão',
+    engineOn: 'Motor Ligado',
+    engineOff: 'Ligar Motor',
+    saveComboBtn: '💾 Guardar Chassis + Motor',
+    saveComboTitle: 'Guardar o chassis atual junto com o motor nos Motores Guardados',
+    telRpmLbl: 'ROTAÇÃO',
+    telGearLbl: 'MUDANÇA',
+    gearTitle: 'Mudanças: prima Q (reduzir) ou E (subir)',
+    gearDownTitle: 'Reduzir mudança (Q)',
+    gearUpTitle: 'Subir mudança (E)',
     telSpeedLbl: 'ROLOS',
     telLaunchLbl: 'TRAÇÃO ARRANQUE',
     telBrakeLbl: '100–0 KM/H',
@@ -115,10 +144,17 @@ const CHASSIS_I18N = {
     explodedTitle: 'Separate drivetrain, differential, brake, and suspension assemblies',
     autoRotate: 'Auto-Rotate',
     resetView: 'Reset View',
-    runOn: '⏸ Pause Rollers',
-    runOff: '▶ Spin Rollers',
     brakeActive: '🔥 Braking...',
-    brakeIdle: '🛑 Test Brakes',
+    brakeIdle: '🛑 Testar Travão',
+    engineOn: 'Engine Running',
+    engineOff: 'Start Engine',
+    saveComboBtn: '💾 Save Chassis + Engine',
+    saveComboTitle: 'Save current chassis together with the active engine to Saved Engines',
+    telRpmLbl: 'ENGINE RPM',
+    telGearLbl: 'GEAR',
+    gearTitle: 'Shifting: press Q (downshift) or E (upshift)',
+    gearDownTitle: 'Downshift (Q)',
+    gearUpTitle: 'Upshift (E)',
     telSpeedLbl: 'ROLLERS',
     telLaunchLbl: 'LAUNCH GRIP',
     telBrakeLbl: '100–0 KM/H',
@@ -172,6 +208,8 @@ export function createChassisController(hooks: {
   onShowLauncher: () => void;
   onBackToEngine: () => void;
   getActiveEngineSnapshot?: () => EngineSnapshot | null;
+  onUpdateEngineConfig?: (mode: EngineMode, patch: Partial<IceConfig> | Partial<EvConfig>) => void;
+  onOpenSaveWithChassis?: () => void;
   onStateUpdated?: () => void;
   onPageChanged?: () => void;
 }): ChassisController {
@@ -188,8 +226,18 @@ export function createChassisController(hooks: {
   const btnExploded = byId<HTMLButtonElement>('chassis-btn-3d-exploded');
   const btnAutoRotate = byId<HTMLButtonElement>('chassis-btn-3d-autorotate');
   const btnResetView = byId<HTMLButtonElement>('chassis-btn-3d-reset');
-  const btnRun = byId<HTMLButtonElement>('chassis-btn-run');
+  const btnEnginePower = byId<HTMLButtonElement>('chassis-btn-engine-power');
+  const btnEnginePowerLabel = byId<HTMLElement>('chassis-btn-engine-power-label');
   const btnBrake = byId<HTMLButtonElement>('chassis-btn-brake');
+  const btnSaveCombo = byId<HTMLButtonElement>('chassis-btn-save-combo');
+
+  const telRpmPill = byId<HTMLElement>('chassis-telemetry-rpm-pill');
+  const lblTelRpm = byId<HTMLElement>('chassis-lbl-tel-rpm');
+  const liveRpmVal = byId<HTMLElement>('chassis-live-rpm-value');
+  const telGearPill = byId<HTMLElement>('chassis-telemetry-gear-pill');
+  const btnGearDown = byId<HTMLButtonElement>('chassis-btn-gear-down');
+  const liveGearVal = byId<HTMLElement>('chassis-live-gear-value');
+  const btnGearUp = byId<HTMLButtonElement>('chassis-btn-gear-up');
 
   const btnPagePrev = byId<HTMLButtonElement>('chassis-btn-page-prev');
   const btnPageNext = byId<HTMLButtonElement>('chassis-btn-page-next');
@@ -220,39 +268,451 @@ export function createChassisController(hooks: {
 
   let currentLang: AppLang = appState.appLang || 'pt';
   let currentPage = 0;
-  let rollersRunning = true;
   let brakingActive = false;
-  let wheelSpeedKmh = 80;
+  let wheelSpeedKmh = 0;
   let brakeHeat = 0;
+
+  let engineOn = false;
+  let spaceHeld = false;
+  let starterStartAt = 0;
+  let currentRpm = 0;
+  let currentGear = 1;
+  let maxGears = 6;
+  let shiftCutUntil = 0;
+  let shiftFlashUntil = 0;
+  let lastManualShiftAt = -1e9;
+  let lastAutoShiftAt = -1e9;
+
+  interface CachedPowertrain {
+    mode: EngineMode;
+    iceCfg: IceConfig;
+    evCfg: EvConfig;
+    dynoPoints: DynoPoint[];
+    peakPowerKw: number;
+    peakTorqueNm: number;
+    idleRpm: number;
+    maxRpm: number;
+    gearboxType: string;
+    gearboxSpeeds: number | string;
+    finalDrive: number;
+    gearRatios: number[];
+    summary: string;
+  }
+
+  let ptCache: CachedPowertrain = {
+    mode: 'ice',
+    iceCfg: { ...DEFAULT_ICE_SAMPLE },
+    evCfg: { ...DEFAULT_EV_SAMPLE },
+    dynoPoints: [],
+    peakPowerKw: 300,
+    peakTorqueNm: 450,
+    idleRpm: 880,
+    maxRpm: 8200,
+    gearboxType: DEFAULT_ICE_SAMPLE.gearbox_type,
+    gearboxSpeeds: DEFAULT_ICE_SAMPLE.gearbox_speeds,
+    finalDrive: DEFAULT_ICE_SAMPLE.final_drive,
+    gearRatios: resolveGearRatios(6, undefined, false),
+    summary: 'I6 · 3.00 L · Turbo',
+  };
+
+  function rebuildPowertrainCache(snap: EngineSnapshot | null) {
+    const mode: EngineMode = snap?.mode || 'ice';
+    if (mode === 'electric') {
+      const evCfg: EvConfig = {
+        ...DEFAULT_EV_SAMPLE,
+        ...((snap?.config as Partial<EvConfig>) || {}),
+      };
+      const dyno = computeEvDyno(evCfg);
+      maxGears = getEvMaxGears(evCfg.gearbox_type, evCfg.gearbox_speeds);
+      const gearRatios = resolveGearRatios(maxGears, evCfg.gear_ratios, true);
+      if (maxGears <= 1) currentGear = 1;
+      else if (currentGear > maxGears) currentGear = maxGears;
+      ptCache = {
+        mode: 'electric',
+        iceCfg: { ...DEFAULT_ICE_SAMPLE },
+        evCfg,
+        dynoPoints: dyno.points,
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm: 0,
+        maxRpm: evCfg.max_rpm || 16000,
+        gearboxType: evCfg.gearbox_type,
+        gearboxSpeeds: evCfg.gearbox_speeds,
+        finalDrive: evCfg.final_drive || 9.73,
+        gearRatios,
+        summary: snap?.summary || `${evCfg.topology} · ${evCfg.motor_type}`,
+      };
+    } else {
+      const hybridEnabled = mode === 'hybrid';
+      const iceCfg: IceConfig = {
+        ...DEFAULT_ICE_SAMPLE,
+        ...((snap?.config as Partial<IceConfig>) || {}),
+        hybrid_enabled: hybridEnabled,
+      };
+      const dyno = computeIceDyno(iceCfg, hybridEnabled);
+      maxGears = getIceMaxGears(iceCfg.gearbox_type, iceCfg.gearbox_speeds);
+      const gearRatios = resolveGearRatios(maxGears, iceCfg.gear_ratios, false);
+      if (currentGear > maxGears) currentGear = maxGears;
+      const idleRpm = iceCfg.combustivel?.includes('Diesel') ? 700 : 880;
+      ptCache = {
+        mode,
+        iceCfg,
+        evCfg: { ...DEFAULT_EV_SAMPLE },
+        dynoPoints: dyno.points,
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm,
+        maxRpm: iceCfg.max_rpm || 7500,
+        gearboxType: iceCfg.gearbox_type,
+        gearboxSpeeds: iceCfg.gearbox_speeds,
+        finalDrive: iceCfg.final_drive || 3.73,
+        gearRatios,
+        summary: snap?.summary || `${iceCfg.formato}${iceCfg.cilindros} · ${iceCfg.admissao}`,
+      };
+    }
+  }
 
   function isChassisActive(): boolean {
     return appState.activePowertrainMode === 'chassis';
   }
 
+  function releaseSpaceThrottle() {
+    if (!spaceHeld) return;
+    spaceHeld = false;
+  }
+
+  function syncEngineAndGearControlsUI(now = performance.now()) {
+    const t = CHASSIS_I18N[currentLang];
+    if (btnEnginePower) {
+      btnEnginePower.classList.toggle('ligado', engineOn);
+      btnEnginePower.setAttribute('aria-pressed', engineOn ? 'true' : 'false');
+    }
+    if (btnEnginePowerLabel) {
+      btnEnginePowerLabel.textContent = engineOn ? t.engineOn : t.engineOff;
+    }
+    if (btnSaveCombo) {
+      btnSaveCombo.textContent = t.saveComboBtn;
+      btnSaveCombo.title = t.saveComboTitle;
+    }
+    const isSingleEv = ptCache.mode === 'electric' && maxGears <= 1;
+    const isCont =
+      ptCache.gearboxType === 'E-CVT' ||
+      ptCache.gearboxType === 'E-CVT Planetária' ||
+      String(ptCache.gearboxSpeeds) === 'Contínua';
+    if (isSingleEv && currentGear !== 1) currentGear = 1;
+    if (liveGearVal) {
+      liveGearVal.textContent = formatGearLabel(currentGear, maxGears, isCont);
+      liveGearVal.classList.toggle('is-neutral', currentGear === 0);
+      liveGearVal.classList.toggle('gear-shifting', now < shiftFlashUntil);
+    }
+    if (btnGearDown) btnGearDown.disabled = isSingleEv || currentGear <= 0;
+    if (btnGearUp) btnGearUp.disabled = isSingleEv || currentGear >= maxGears;
+  }
+
+  function shiftGear(delta: number, isManual = true) {
+    const isEv = ptCache.mode === 'electric';
+    if (isEv && maxGears <= 1) {
+      currentGear = 1;
+      syncEngineAndGearControlsUI();
+      return;
+    }
+    const prevGear = currentGear;
+    const nextGear = Math.max(0, Math.min(maxGears, prevGear + delta));
+    if (nextGear === prevGear) return;
+
+    const nowMs = performance.now();
+    if (isManual) lastManualShiftAt = nowMs;
+    else lastAutoShiftAt = nowMs;
+
+    const behavior = isEv
+      ? getEvGearboxBehavior(ptCache.evCfg.gearbox_type, ptCache.evCfg.diff_type, ptCache.finalDrive)
+      : getIceGearboxBehavior(
+          ptCache.iceCfg.gearbox_type,
+          ptCache.iceCfg.clutch_type,
+          ptCache.finalDrive,
+          ptCache.iceCfg.clutch_count
+        );
+
+    if (engineOn || currentRpm > 20) {
+      currentRpm = computeGearShiftRpm({
+        currentRpm,
+        idleRpm: ptCache.idleRpm,
+        maxRpm: ptCache.maxRpm,
+        prevGear,
+        nextGear,
+        maxGears,
+        isEv,
+        revMatchStrength: behavior.revMatchStrength,
+        customRatios: ptCache.gearRatios,
+      });
+      if (engineOn && behavior.shiftCutMs > 0) {
+        shiftCutUntil = nowMs + behavior.shiftCutMs;
+      }
+      if (!engineAudio.getState().muted) {
+        engineAudio.unlock();
+        engineAudio.playGearShift(nextGear > prevGear, behavior.shiftStyle);
+      }
+    }
+    currentGear = nextGear;
+    shiftFlashUntil = nowMs + 180;
+    syncEngineAndGearControlsUI(nowMs);
+  }
+
+  function buildAudioIceSim(): IceEngineSim {
+    return {
+      on: engineOn,
+      throttlePct: spaceHeld ? 100 : 0,
+      spaceHeld,
+      preSpaceThrottlePct: 0,
+      currentRpm,
+      idleRpm: ptCache.idleRpm,
+      maxRpm: ptCache.maxRpm,
+      inertiaFactor: 1,
+      rotInertia: 1,
+      slowMo: 1,
+      currentGear,
+      maxGears,
+      shiftFlashUntil,
+      unitMode: 'metric',
+      dynoPoints: ptCache.dynoPoints,
+      peakPowerKw: ptCache.peakPowerKw,
+      peakPowerRpm: ptCache.maxRpm,
+      peakTorqueNm: ptCache.peakTorqueNm,
+      peakTorqueRpm: Math.round(ptCache.maxRpm * 0.65),
+      icePeakPowerKw: ptCache.peakPowerKw,
+      icePeakTorqueNm: ptCache.peakTorqueNm,
+      evPeakPowerKw: ptCache.mode === 'hybrid' ? ptCache.iceCfg.emotor_kw || 0 : 0,
+      hoverRpm: null,
+    };
+  }
+
+  function buildAudioEvSim(): EvEngineSim {
+    return {
+      on: engineOn,
+      throttlePct: spaceHeld ? 100 : 0,
+      spaceHeld,
+      preSpaceThrottlePct: 0,
+      currentRpm,
+      idleRpm: 0,
+      maxRpm: ptCache.maxRpm,
+      inertiaFactor: 1,
+      rotInertia: 1,
+      slowMo: 1,
+      currentGear,
+      maxGears,
+      shiftFlashUntil,
+      unitMode: 'metric',
+      dynoPoints: ptCache.dynoPoints,
+      peakPowerKw: ptCache.peakPowerKw,
+      peakPowerRpm: Math.round(ptCache.maxRpm * 0.65),
+      peakTorqueNm: ptCache.peakTorqueNm,
+      peakTorqueRpm: 0,
+      baseRpm: Math.round(ptCache.maxRpm * 0.4),
+      effPct: 94,
+      regenKw: 180,
+      rotorIdealKg: 14.5,
+      isRegening: brakingActive,
+      hoverRpm: null,
+    };
+  }
+
   const viewer = canvas
     ? new Chassis3DViewer(canvas, {
         isActiveMode: isChassisActive,
-        isRollRunning: () => rollersRunning,
+        isRollRunning: () => wheelSpeedKmh > 0.2,
         isBraking: () => brakingActive,
+        isEngineOn: () => engineOn,
+        getEngineRpm: () => (engineOn ? currentRpm : 0),
         getWheelSpeedKmh: () => wheelSpeedKmh,
         getBrakeHeat: () => brakeHeat,
-        onTick: (dt) => {
+        onTick: (dt, now) => {
           const metrics = computeChassisMetrics(appState.getChassisConfig());
-          if (brakingActive) {
-            wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
-            brakeHeat = Math.min(
-              1,
-              brakeHeat +
-                dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
-            );
+          const isEv = ptCache.mode === 'electric';
+          const effectiveThr = engineOn ? (spaceHeld ? 1.0 : 0.0) : 0;
+          const inShiftCut = now < shiftCutUntil;
+          const thr = inShiftCut ? 0.05 : effectiveThr;
+          const coolRate = (metrics.thermalFadeResistancePct / 100) * 0.55;
+
+          if (engineOn) {
+            const ratioIdx = Math.max(0, Math.min(ptCache.gearRatios.length - 1, currentGear - 1));
+            const activeRatio = currentGear >= 1 ? (ptCache.gearRatios[ratioIdx] ?? 1.0) : 0;
+            const totalDriveRatio =
+              currentGear >= 1
+                ? Math.max(0.4, activeRatio * (ptCache.finalDrive || (isEv ? 9.73 : 3.73)))
+                : 0;
+            const wheelCircM = 2 * Math.PI * 0.33;
+
+            const startingUp =
+              !isEv &&
+              starterStartAt > 0 &&
+              !spaceHeld &&
+              (() => {
+                const startStep = evaluateIceStartupStep(Math.max(0, now - starterStartAt), {
+                  idleRpm: ptCache.idleRpm,
+                  maxRpm: ptCache.maxRpm,
+                  cylinders: ptCache.iceCfg.cilindros,
+                  isDiesel:
+                    ptCache.iceCfg.combustivel === 'Diesel' ||
+                    ptCache.iceCfg.combustivel === 'Biodiesel',
+                  isWankel: ptCache.iceCfg.formato === 'WANKEL',
+                });
+                if (!startStep.active) {
+                  starterStartAt = 0;
+                  return false;
+                }
+                const blend = Math.min(1, dt * (startStep.phase === 'crank' ? 28 : 16));
+                currentRpm += (startStep.rpm - currentRpm) * blend;
+                if (brakingActive) {
+                  wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
+                  brakeHeat = Math.min(
+                    1,
+                    brakeHeat +
+                      dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
+                  );
+                } else {
+                  wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
+                  brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+                }
+                return true;
+              })();
+
+            if (!startingUp) {
+              if (spaceHeld || isEv) starterStartAt = 0;
+
+              if (brakingActive) {
+                wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
+                brakeHeat = Math.min(
+                  1,
+                  brakeHeat +
+                    dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
+                );
+                if (currentGear === 0) {
+                  // In Neutral the engine is disconnected from the wheels/brakes and revs freely
+                  const targetFreeRpm =
+                    ptCache.idleRpm + thr * Math.max(500, ptCache.maxRpm - ptCache.idleRpm);
+                  const rate = thr > 0.05 ? (isEv ? 14 : 9.5) : isEv ? 6 : 4.2;
+                  currentRpm += (targetFreeRpm - currentRpm) * Math.min(1, dt * rate);
+                } else if (wheelSpeedKmh > 2) {
+                  const wheelRpm = (wheelSpeedKmh / 3.6 / wheelCircM) * 60;
+                  const coupledRpm = wheelRpm * totalDriveRatio;
+                  // Clutch disengaged or engine-braking down only: braking must never accelerate RPM upward
+                  const targetBrakeRpm =
+                    coupledRpm < currentRpm
+                      ? Math.max(ptCache.idleRpm, coupledRpm)
+                      : ptCache.idleRpm;
+                  currentRpm = Math.min(
+                    currentRpm,
+                    currentRpm + (targetBrakeRpm - currentRpm) * Math.min(1, dt * 6.5)
+                  );
+                  if (!isEv && currentGear > 1 && coupledRpm < ptCache.idleRpm * 1.35 && now - lastAutoShiftAt > 350) {
+                    currentGear = Math.max(1, currentGear - 1);
+                    lastAutoShiftAt = now;
+                  }
+                } else {
+                  currentRpm += (ptCache.idleRpm - currentRpm) * Math.min(1, dt * 6);
+                }
+              } else if (currentGear === 0) {
+                wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 28);
+                brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+                const targetFreeRpm =
+                  ptCache.idleRpm + thr * Math.max(500, ptCache.maxRpm - ptCache.idleRpm);
+                const rate = thr > 0.05 ? (isEv ? 14 : 9.5) : isEv ? 6 : 4.2;
+                currentRpm += (targetFreeRpm - currentRpm) * Math.min(1, dt * rate);
+              } else {
+                brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+                const sample = ptCache.dynoPoints.length
+                  ? sampleDynoAtRpm(ptCache.dynoPoints, Math.max(ptCache.idleRpm, currentRpm), !isEv)
+                  : { torqueNm: ptCache.peakTorqueNm, powerKw: ptCache.peakPowerKw };
+
+                if (thr > 0.02) {
+                  const speedMs = wheelSpeedKmh / 3.6;
+                  const rawWheelForceN =
+                    (sample.torqueNm * totalDriveRatio * metrics.drivetrainEfficiency * thr) / 0.33;
+                  // Launch grip limits peak low-speed traction without penalizing aero top speed
+                  const maxLaunchForceN = 1400 * 9.81 * Math.min(2.15, 1.35 * metrics.launchGripMult);
+                  const wheelForceN = speedMs < 24 ? Math.min(rawWheelForceN, maxLaunchForceN) : rawWheelForceN;
+                  // Match Track Sim aero & rolling model (cdA=0.68, mass=1400kg, aero cap 160 m/s * 1.01 = 582 km/h)
+                  const dragN = 165 + 0.5 * 1.225 * 0.68 * speedMs * speedMs;
+                  const accelMs2 = Math.max(-2.5, Math.min(22, (wheelForceN - dragN) / 1400));
+                  const vCurGearTopKmh = (((ptCache.maxRpm * 1.01) / totalDriveRatio) * wheelCircM * 60) / 1000;
+                  const vCapKmh = Math.min(582, Math.max(30, vCurGearTopKmh));
+                  wheelSpeedKmh = Math.max(0, Math.min(vCapKmh, wheelSpeedKmh + accelMs2 * 3.6 * dt));
+                } else {
+                  const idleCreepKmh = isEv
+                    ? 0
+                    : Math.min(45, ((ptCache.idleRpm / Math.max(1, totalDriveRatio)) * wheelCircM * 60) / 1000);
+                  wheelSpeedKmh += (idleCreepKmh - wheelSpeedKmh) * Math.min(1, dt * 0.65);
+                }
+
+                const wheelRpm = (wheelSpeedKmh / 3.6 / wheelCircM) * 60;
+                const coupledRpm = wheelRpm * totalDriveRatio;
+                const slipTarget =
+                  thr > 0.05
+                    ? Math.max(
+                        coupledRpm,
+                        ptCache.idleRpm + thr * Math.min(1800, ptCache.maxRpm * 0.25)
+                      )
+                    : Math.max(ptCache.idleRpm, coupledRpm);
+                const clampedTarget = Math.min(ptCache.maxRpm * 0.995, slipTarget);
+                currentRpm += (clampedTarget - currentRpm) * Math.min(1, dt * 11);
+
+                const behavior = isEv
+                  ? getEvGearboxBehavior(ptCache.evCfg.gearbox_type, ptCache.evCfg.diff_type, ptCache.finalDrive)
+                  : getIceGearboxBehavior(
+                      ptCache.iceCfg.gearbox_type,
+                      ptCache.iceCfg.clutch_type,
+                      ptCache.finalDrive,
+                      ptCache.iceCfg.clutch_count
+                    );
+                if (
+                  !inShiftCut &&
+                  behavior.autoShiftMode !== 'none' &&
+                  behavior.autoShiftMode !== 'cvt' &&
+                  now - lastManualShiftAt > 1400 &&
+                  now - lastAutoShiftAt > 420
+                ) {
+                  const upThresh = behavior.autoShiftMode === 'full' && thr < 0.72 ? ptCache.maxRpm * 0.62 : ptCache.maxRpm * 0.93;
+                  const downThresh = ptCache.maxRpm * 0.30;
+                  if (thr > 0.20 && currentGear < maxGears && currentRpm >= upThresh) {
+                    shiftGear(1, false);
+                  } else if (currentGear > 1 && currentRpm <= downThresh && thr < 0.25) {
+                    shiftGear(-1, false);
+                  }
+                }
+              }
+            }
+
+            if (!engineAudio.getState().muted) {
+              if (isEv) {
+                engineAudio.updateEv(ptCache.evCfg, buildAudioEvSim());
+              } else {
+                engineAudio.updateIce(ptCache.iceCfg, buildAudioIceSim(), ptCache.mode === 'hybrid');
+              }
+            } else {
+              engineAudio.silence();
+            }
           } else {
-            const targetKmh = rollersRunning ? 85 : 0;
-            wheelSpeedKmh += (targetKmh - wheelSpeedKmh) * Math.min(1, dt * 3.5);
-            const coolRate = (metrics.thermalFadeResistancePct / 100) * 0.55;
-            brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+            starterStartAt = 0;
+            currentRpm = Math.max(0, currentRpm - dt * 2600);
+            engineAudio.silence();
+            if (brakingActive) {
+              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
+              brakeHeat = Math.min(
+                1,
+                brakeHeat +
+                  dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
+              );
+            } else {
+              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
+              brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+            }
           }
+
           const speedEl = byId<HTMLElement>('chassis-tel-speed');
           if (speedEl) speedEl.textContent = `${Math.round(wheelSpeedKmh)} km/h`;
+          if (liveRpmVal) liveRpmVal.textContent = `${Math.round(currentRpm)} RPM`;
+          updateRpmRedlineVisual(telRpmPill, liveRpmVal, lblTelRpm, engineOn, currentRpm, ptCache.maxRpm);
+          syncEngineAndGearControlsUI(now);
         },
       })
     : null;
@@ -390,7 +850,9 @@ export function createChassisController(hooks: {
 
     setTxt(
       'chassis-note-dt',
-      isEn ? DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].noteEn : DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].notePt
+      `${ptCache.summary} · ${ptCache.gearboxType} (${ptCache.finalDrive.toFixed(2)}:1) — ${
+        isEn ? DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].noteEn : DRIVETRAIN_TYPE_SPECS[cfg.drivetrain_type].notePt
+      }`
     );
     setTxt(
       'chassis-note-diff',
@@ -442,16 +904,12 @@ export function createChassisController(hooks: {
       `${t.unsprungWord} ${signKg(m.unsprungWeightDeltaKg)} · ${cfg.wheelbase_mm}×${cfg.track_width_mm}`
     );
 
-    if (btnRun) {
-      btnRun.classList.toggle('ativo', rollersRunning);
-      btnRun.setAttribute('aria-pressed', rollersRunning ? 'true' : 'false');
-      btnRun.textContent = rollersRunning ? t.runOn : t.runOff;
-    }
     if (btnBrake) {
       btnBrake.classList.toggle('ativo', brakingActive);
       btnBrake.setAttribute('aria-pressed', brakingActive ? 'true' : 'false');
       btnBrake.textContent = brakingActive ? t.brakeActive : t.brakeIdle;
     }
+    syncEngineAndGearControlsUI();
   }
 
   function applyLanguage() {
@@ -471,6 +929,17 @@ export function createChassisController(hooks: {
     setTxt('chassis-bar-lbl-brake', t.barBrake);
     setTxt('chassis-bar-lbl-corner', t.barCorner);
     setTxt('chassis-bar-lbl-fade', t.barFade);
+    setTxt('chassis-lbl-tel-rpm', t.telRpmLbl);
+    setTxt('chassis-lbl-tel-gear', t.telGearLbl);
+    if (telGearPill) telGearPill.title = t.gearTitle;
+    if (btnGearDown) {
+      btnGearDown.title = t.gearDownTitle;
+      btnGearDown.setAttribute('aria-label', t.gearDownTitle);
+    }
+    if (btnGearUp) {
+      btnGearUp.title = t.gearUpTitle;
+      btnGearUp.setAttribute('aria-label', t.gearUpTitle);
+    }
     setTxt('chassis-lbl-tel-speed', t.telSpeedLbl);
     setTxt('chassis-lbl-tel-launch', t.telLaunchLbl);
     setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
@@ -616,25 +1085,88 @@ export function createChassisController(hooks: {
 
   btnResetView?.addEventListener('click', () => viewer?.resetView());
 
-  btnRun?.addEventListener('click', () => {
-    rollersRunning = !rollersRunning;
-    if (!rollersRunning) brakingActive = false;
-    syncTelemetryAndCards();
-  });
+  btnSaveCombo?.addEventListener('click', () => hooks.onOpenSaveWithChassis?.());
 
   btnBrake?.addEventListener('click', () => {
     brakingActive = !brakingActive;
     if (brakingActive) {
-      rollersRunning = true;
       wheelSpeedKmh = Math.max(wheelSpeedKmh, 130);
     }
     syncTelemetryAndCards();
+  });
+
+  btnEnginePower?.addEventListener('click', () => {
+    engineOn = !engineOn;
+    if (engineOn) {
+      if (!engineAudio.getState().muted) engineAudio.unlock();
+      if (ptCache.mode === 'electric') {
+        starterStartAt = 0;
+        currentRpm = 0;
+      } else {
+        starterStartAt = performance.now();
+        currentRpm = 0;
+      }
+    } else {
+      starterStartAt = 0;
+      releaseSpaceThrottle();
+      engineAudio.silence();
+    }
+    syncEngineAndGearControlsUI();
+  });
+
+  btnGearDown?.addEventListener('click', () => shiftGear(-1));
+  btnGearUp?.addEventListener('click', () => shiftGear(1));
+
+  window.addEventListener('blur', releaseSpaceThrottle);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseSpaceThrottle();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!isChassisActive()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement as HTMLElement | null;
+    const isTypingField =
+      active &&
+      (active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.tagName === 'SELECT');
+    if (isTypingField) return;
+
+    if ((e.code === 'KeyQ' || e.key.toLowerCase() === 'q') && !e.repeat) {
+      if (ptCache.mode === 'electric' && maxGears <= 1) return;
+      e.preventDefault();
+      shiftGear(-1);
+      return;
+    }
+    if ((e.code === 'KeyE' || e.key.toLowerCase() === 'e') && !e.repeat) {
+      if (ptCache.mode === 'electric' && maxGears <= 1) return;
+      e.preventDefault();
+      shiftGear(1);
+      return;
+    }
+    if (e.code === 'Space' && engineOn) {
+      if (
+        active &&
+        active !== document.body &&
+        active !== canvas &&
+        active.id !== 'chassis-motor-bg-stage'
+      ) {
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      if (!engineAudio.getState().muted) engineAudio.unlock();
+      spaceHeld = true;
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') releaseSpaceThrottle();
   });
 
   window.addEventListener('resize', () => {
     if (isChassisActive()) viewer?.resize();
   });
 
+  rebuildPowertrainCache(hooks.getActiveEngineSnapshot?.() || null);
   applyLanguage();
   setPage(0);
 
@@ -642,9 +1174,11 @@ export function createChassisController(hooks: {
     activate(lang: AppLang) {
       currentLang = lang === 'en' ? 'en' : 'pt';
       const cfg = appState.getChassisConfig();
+      const snap = hooks.getActiveEngineSnapshot?.() || null;
+      rebuildPowertrainCache(snap);
       if (viewer) {
         viewer.config = { ...cfg };
-        viewer.engineSnapshot = hooks.getActiveEngineSnapshot?.() || null;
+        viewer.engineSnapshot = snap;
         viewer.rebuildScene();
       }
       if (!appState.isFineTunerEnabled() && currentPage === 5) {
@@ -659,6 +1193,14 @@ export function createChassisController(hooks: {
     },
     deactivate() {
       brakingActive = false;
+      starterStartAt = 0;
+      releaseSpaceThrottle();
+      engineAudio.silence();
+      if (engineOn) {
+        engineOn = false;
+        currentRpm = 0;
+        syncEngineAndGearControlsUI();
+      }
       document.body.classList.remove('fine-tuner-page-open');
       explodedHandle?.clear();
     },
@@ -680,7 +1222,9 @@ export function createChassisController(hooks: {
     },
     refreshPerfMode() {
       if (!viewer) return;
-      viewer.engineSnapshot = hooks.getActiveEngineSnapshot?.() || viewer.engineSnapshot;
+      const snap = hooks.getActiveEngineSnapshot?.() || viewer.engineSnapshot || null;
+      rebuildPowertrainCache(snap);
+      viewer.engineSnapshot = snap;
       viewer.rebuildScene();
       viewer.resize();
       viewer._needsRender = true;
