@@ -505,6 +505,11 @@ export function getGearLoadMultiplier(
   return baseLoad * Math.pow(refRatio / curRatio, 0.92) * inertiaScale * fdLoad;
 }
 
+/** Load while the revs climb: in neutral the engine only has to speed itself up. */
+export function getRevUpLoad(gear: number, gearLoad: number): number {
+  return gear <= 0 ? gearLoad * 0.5 : gearLoad;
+}
+
 /**
  * Computes a relative angular-velocity multiplier for 3D gearbox output shafts & driveshafts.
  */

@@ -35,7 +35,7 @@ import {
 import { computeIceDyno } from '../physics/icePhysics';
 import { evaluateIceStartupStep } from '../physics/engineStartup';
 import { DEFAULT_EV_SAMPLE, DEFAULT_ICE_SAMPLE } from '../physics/trackPresets';
-import { sampleDynoAtRpm } from '../physics/units';
+import { powerUnitLabel, sampleDynoAtRpm, torqueUnitLabel } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
   AppLang,
@@ -61,8 +61,12 @@ import type {
   SuspensionMaterial,
   SuspensionType,
 } from '../types/powertrain';
+import { mountEnginePanel } from './enginePanel';
+import { CHASSIS_MENU } from './menus/chassisMenu';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { updateRpmRedlineVisual } from './redlineVisual';
+import { mountSideMenu } from './sideMenu';
+import { createTachometerGauge } from './tachometerGauge';
 
 export interface ChassisController {
   activate(lang: AppLang): void;
@@ -86,12 +90,11 @@ const CHASSIS_I18N = {
     explodedTitle: 'Separar componentes de tração, travões, diferencial e suspensão',
     autoRotate: 'Auto-Rodar',
     resetView: 'Repor Vista',
-    brakeActive: '🔥 A Travar...',
-    brakeIdle: '🛑 Testar Travão',
+    brakeActive: 'A Travar...',
+    brakeIdle: 'Testar Travão',
     engineOn: 'Motor Ligado',
     engineOff: 'Ligar Motor',
-    saveComboBtn: '💾 Guardar Chassis + Motor',
-    saveComboTitle: 'Guardar o chassis atual junto com o motor nos Motores Guardados',
+    saveComboBtn: 'Guardar Chassis + Motor',
     telRpmLbl: 'ROTAÇÃO',
     telGearLbl: 'MUDANÇA',
     gearTitle: 'Mudanças: prima Q (reduzir) ou E (subir)',
@@ -106,16 +109,6 @@ const CHASSIS_I18N = {
     barBrake: 'Desaceleração Travagem',
     barCorner: 'Aderência Lateral',
     barFade: 'Resistência Térmica Travões',
-    pageTitles: [
-      '1 · CHASSIS, ESTRUTURA & DIMENSÕES',
-      '2 · TRAÇÃO & VEIOS DE TRANSMISSÃO',
-      '3 · DIFERENCIAL & CARRETOS',
-      '4 · SISTEMA DE TRAVÕES',
-      '5 · SUSPENSÃO & ALTURA AO SOLO',
-      '6 · DETALHES, PESO COMBINADO & PESO-POTÊNCIA',
-      '7 · FINE TUNER · IA',
-    ],
-    liveBadge: 'MODELO 3D ATIVO',
     lblBodyType: 'TIPO DE CHASSIS',
     lblFrameType: 'ESTRUTURA / QUADRO',
     lblBodyMat: 'MATERIAL DO CHASSIS',
@@ -165,12 +158,11 @@ const CHASSIS_I18N = {
     explodedTitle: 'Separate drivetrain, differential, brake, and suspension assemblies',
     autoRotate: 'Auto-Rotate',
     resetView: 'Reset View',
-    brakeActive: '🔥 Braking...',
-    brakeIdle: '🛑 Testar Travão',
+    brakeActive: 'Braking...',
+    brakeIdle: 'Test Brake',
     engineOn: 'Engine Running',
     engineOff: 'Start Engine',
-    saveComboBtn: '💾 Save Chassis + Engine',
-    saveComboTitle: 'Save current chassis together with the active engine to Saved Engines',
+    saveComboBtn: 'Save Chassis + Engine',
     telRpmLbl: 'ENGINE RPM',
     telGearLbl: 'GEAR',
     gearTitle: 'Shifting: press Q (downshift) or E (upshift)',
@@ -185,16 +177,6 @@ const CHASSIS_I18N = {
     barBrake: 'Braking Decel',
     barCorner: 'Lateral Cornering',
     barFade: 'Brake Fade Resistance',
-    pageTitles: [
-      '1 · CHASSIS, FRAME & DIMENSIONS',
-      '2 · DRIVETRAIN & SHAFTS',
-      '3 · DIFFERENTIAL & INTERNALS',
-      '4 · BRAKE SYSTEM',
-      '5 · SUSPENSION & RIDE HEIGHT',
-      '6 · SUMMARY, COMBINED WEIGHT & POWER-TO-WEIGHT',
-      '7 · FINE TUNER · AI',
-    ],
-    liveBadge: '3D MODEL LIVE',
     lblBodyType: 'CHASSIS / BODY TYPE',
     lblFrameType: 'FRAME ARCHITECTURE',
     lblBodyMat: 'CHASSIS MATERIAL',
@@ -248,10 +230,7 @@ export function createChassisController(hooks: {
   const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
   const canvas = byId<HTMLCanvasElement>('chassis-3d-canvas');
-  const configBar = byId<HTMLElement>('chassis-widget-3');
-  const telWidget = byId<HTMLElement>('widget-chassis-tel');
   const btnBackMotorTop = byId<HTMLButtonElement>('chassis-btn-back-motor');
-  const btnBackMotorBottom = byId<HTMLButtonElement>('chassis-btn-bottom-back-motor');
   const btnBackLauncher = byId<HTMLButtonElement>('chassis-btn-back-launcher');
   const btnCutaway = byId<HTMLButtonElement>('chassis-btn-3d-cutaway');
   const btnExploded = byId<HTMLButtonElement>('chassis-btn-3d-exploded');
@@ -269,15 +248,6 @@ export function createChassisController(hooks: {
   const btnGearDown = byId<HTMLButtonElement>('chassis-btn-gear-down');
   const liveGearVal = byId<HTMLElement>('chassis-live-gear-value');
   const btnGearUp = byId<HTMLButtonElement>('chassis-btn-gear-up');
-
-  const btnPagePrev = byId<HTMLButtonElement>('chassis-btn-page-prev');
-  const btnPageNext = byId<HTMLButtonElement>('chassis-btn-page-next');
-  const pageDotBtns = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-chassis-page]')
-  );
-  const pagePanes = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-chassis-pane]')
-  );
 
   const selectBodyType = byId<HTMLSelectElement>('chassis-select-body-type');
   const selectFrameType = byId<HTMLSelectElement>('chassis-select-frame-type');
@@ -436,7 +406,6 @@ export function createChassisController(hooks: {
     }
     if (btnSaveCombo) {
       btnSaveCombo.textContent = t.saveComboBtn;
-      btnSaveCombo.title = t.saveComboTitle;
     }
     const isSingleEv = ptCache.mode === 'electric' && maxGears <= 1;
     const isCont =
@@ -451,6 +420,24 @@ export function createChassisController(hooks: {
     }
     if (btnGearDown) btnGearDown.disabled = isSingleEv || currentGear <= 0;
     if (btnGearUp) btnGearUp.disabled = isSingleEv || currentGear >= maxGears;
+    syncEnginePanel();
+  }
+
+  // The chassis garage has no unit switch: always metric.
+  function syncEnginePanel() {
+    const sample = ptCache.dynoPoints.length
+      ? sampleDynoAtRpm(ptCache.dynoPoints, currentRpm, ptCache.mode !== 'electric')
+      : { powerKw: ptCache.peakPowerKw, torqueNm: ptCache.peakTorqueNm };
+    enginePanel.update({
+      on: engineOn,
+      power: sample.powerKw,
+      torque: sample.torqueNm,
+      maxPower: ptCache.peakPowerKw,
+      maxTorque: ptCache.peakTorqueNm,
+      powerUnit: powerUnitLabel('metric'),
+      torqueUnit: torqueUnitLabel('metric'),
+    });
+    tachGauge.update(currentRpm, ptCache.maxRpm, engineOn);
   }
 
   function shiftGear(delta: number, isManual = true) {
@@ -559,6 +546,20 @@ export function createChassisController(hooks: {
       hoverRpm: null,
     };
   }
+
+  const shell = byId<HTMLElement>('app-chassis')!;
+  const enginePanel = mountEnginePanel(
+    shell,
+    {
+      power: 'chassis-btn-engine-power',
+      powerLabel: 'chassis-btn-engine-power-label',
+      rpmPill: 'chassis-telemetry-rpm-pill',
+      gearPill: 'chassis-telemetry-gear-pill',
+      extra: ['chassis-btn-brake', 'chassis-btn-save-combo'],
+    },
+    () => menu.open('results')
+  );
+  const tachGauge = createTachometerGauge(telRpmPill, { analogOnly: true });
 
   const viewer = canvas
     ? new Chassis3DViewer(canvas, {
@@ -774,35 +775,21 @@ export function createChassisController(hooks: {
         off: CHASSIS_I18N[currentLang].explodedOff,
         title: CHASSIS_I18N[currentLang].explodedTitle,
       }),
-      alwaysAllowExploded: true,
     });
   }
 
-  function setPage(pageIdx: number) {
-    const next = Math.max(0, Math.min(6, pageIdx));
-    const dir = next < currentPage ? 'prev' : 'next';
-    currentPage = next;
-    if (configBar) configBar.dataset.pageDir = dir;
+  // The right-hand column is gone: keeps resetView from panning the camera around it.
+  byId<HTMLElement>('chassis-dashboard-main')?.classList.add('dyno-hidden');
 
-    const t = CHASSIS_I18N[currentLang];
-    const titleEl = byId<HTMLElement>('chassis-cfg-page-title');
-    if (titleEl) titleEl.textContent = t.pageTitles[currentPage];
+  const menu = mountSideMenu(shell, CHASSIS_MENU, {
+    onSelect: (categoryId) =>
+      applyPage(categoryId === 'results' ? 5 : categoryId === 'tuner' ? 6 : 0),
+    onInset: (inset) => viewer?.setViewInset(inset),
+  });
 
-    pagePanes.forEach((pane) => {
-      const pIdx = Number(pane.getAttribute('data-chassis-pane'));
-      pane.classList.toggle('ativo', pIdx === currentPage);
-    });
-    pageDotBtns.forEach((dot) => {
-      const pIdx = Number(dot.getAttribute('data-chassis-page'));
-      const active = pIdx === currentPage;
-      dot.classList.toggle('ativo', active);
-      dot.setAttribute('aria-current', active ? 'page' : 'false');
-    });
-    if (btnPagePrev) btnPagePrev.disabled = currentPage <= 0;
-    if (btnPageNext) btnPageNext.disabled = currentPage >= 6;
-
+  function applyPage(page: number) {
+    currentPage = page;
     const isFineTunerPage = currentPage === 6;
-    if (telWidget) telWidget.hidden = isFineTunerPage;
     if (isChassisActive()) {
       document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
       if (isFineTunerPage && !appState.isFineTunerEnabled()) {
@@ -810,6 +797,14 @@ export function createChassisController(hooks: {
       }
     }
     hooks.onPageChanged?.();
+  }
+
+  /** 5 is Results and 6 is Fine Tuner; any other number closes those two. */
+  function setPage(pageIdx: number) {
+    const page = pageIdx === 5 || pageIdx === 6 ? pageIdx : 0;
+    if (page) menu.open(page === 5 ? 'results' : 'tuner', true);
+    else if (currentPage) menu.open(null, true);
+    applyPage(page);
   }
 
   function populateSelect<T extends string>(
@@ -1032,11 +1027,9 @@ export function createChassisController(hooks: {
       if (el) el.textContent = val;
     };
     setTxt('chassis-btn-back-motor', t.backMotor);
-    setTxt('chassis-btn-bottom-back-motor', t.backMotor);
     setTxt('chassis-btn-back-launcher', t.backLauncher);
     setTxt('chassis-btn-3d-autorotate', t.autoRotate);
     setTxt('chassis-btn-3d-reset', t.resetView);
-    setTxt('chassis-cfg-live-badge', t.liveBadge);
     setTxt('chassis-tel-title', t.panelTitle);
     setTxt('chassis-bar-lbl-launch', t.barLaunch);
     setTxt('chassis-bar-lbl-brake', t.barBrake);
@@ -1057,7 +1050,6 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-tel-launch', t.telLaunchLbl);
     setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
     setTxt('chassis-lbl-tel-lat', t.telLatLbl);
-    setTxt('chassis-cfg-page-title', t.pageTitles[currentPage]);
     setTxt('chassis-lbl-body-type', t.lblBodyType);
     setTxt('chassis-lbl-frame-type', t.lblFrameType);
     setTxt('chassis-lbl-body-mat', t.lblBodyMat);
@@ -1095,6 +1087,9 @@ export function createChassisController(hooks: {
     explodedHandle?.syncUI();
     populateAllSelects(appState.getChassisConfig());
     syncTelemetryAndCards();
+    // After the selects are filled: the bar measures their options.
+    menu.setLang(currentLang);
+    enginePanel.setLang(currentLang);
   }
 
   function applyConfigUpdate(patch: Partial<ChassisConfig>) {
@@ -1203,17 +1198,7 @@ export function createChassisController(hooks: {
     rangeRideHeight.addEventListener('change', onHeight);
   }
 
-  btnPagePrev?.addEventListener('click', () => setPage(currentPage - 1));
-  btnPageNext?.addEventListener('click', () => setPage(currentPage + 1));
-  pageDotBtns.forEach((dot) => {
-    dot.addEventListener('click', () => {
-      const idx = Number(dot.getAttribute('data-chassis-page'));
-      if (Number.isFinite(idx)) setPage(idx);
-    });
-  });
-
   btnBackMotorTop?.addEventListener('click', () => hooks.onBackToEngine());
-  btnBackMotorBottom?.addEventListener('click', () => hooks.onBackToEngine());
   btnBackLauncher?.addEventListener('click', () => hooks.onShowLauncher());
 
   btnCutaway?.addEventListener('click', () => {

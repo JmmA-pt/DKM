@@ -353,7 +353,8 @@ class AppStateStore {
     const btns = document.querySelectorAll<HTMLButtonElement>('[data-settings-tach]');
     btns.forEach((btn) => {
       const m = btn.getAttribute('data-settings-tach');
-      const active = m === this.tachMode;
+      // "With number" stores 'digital': a dial with the number here, the digital readout in steam and jet.
+      const active = m === (this.tachMode === 'mix' ? 'digital' : this.tachMode);
       btn.classList.toggle('ativo', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });

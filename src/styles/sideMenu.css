@@ -1,0 +1,439 @@
+/* Icons drawn by setIcon() */
+[data-icon]::before {
+    content: '';
+    display: block;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+}
+
+/* Old containers stay in the document because code still reads elements in them */
+.has-side-menu .topbar-row,
+.has-side-menu .config-bar-inferior,
+.has-side-menu .engine-action-dock,
+.has-side-menu .cyl-phase-hud,
+.has-side-menu .panels-right-col {
+    display: none !important;
+}
+
+/* ---------- bar ---------- */
+
+.side-menu {
+    position: fixed;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--side-menu-width, 56px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-elevated);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-card);
+    pointer-events: auto;
+    overflow: hidden;
+    transition: width 0.18s ease;
+}
+
+.side-scroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+}
+
+.side-cat,
+.side-close,
+.side-footer > button.side-moved,
+.view-tools > button.side-moved,
+.ui-layer > button.side-back {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* no gap: the hidden text of some buttons would count as an item */
+    gap: 0;
+    flex: 0 0 auto;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 0;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.side-cat:hover,
+.side-close:hover,
+.side-footer > button.side-moved:hover {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+}
+
+.side-cat.ativo {
+    border-color: var(--accent-primary-border);
+    background: var(--accent-primary-soft);
+    color: var(--text-primary);
+}
+
+.side-cat:focus-visible,
+.side-close:focus-visible,
+.side-moved:focus-visible {
+    outline: 2px solid #94a3b8;
+    outline-offset: -2px;
+}
+
+.side-cat-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.side-menu.is-open .side-cat,
+.side-menu.is-open .side-footer > button.side-moved {
+    justify-content: flex-start;
+    padding: 0 11px;
+}
+
+.side-menu.is-open .side-cat-label {
+    position: static;
+    margin-left: 10px;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    clip-path: none;
+    text-overflow: ellipsis;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.side-menu .side-close {
+    display: none;
+}
+
+.side-menu.is-open .side-close {
+    display: flex;
+    align-self: flex-end;
+    margin: 6px 6px 0 0;
+}
+
+.side-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.side-footer:empty {
+    display: none;
+}
+
+.side-footer > button.side-moved {
+    position: relative;
+}
+
+.side-menu.is-open .side-footer > button.side-moved::after {
+    content: attr(data-label);
+    margin-left: 10px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Moved buttons show only their icon; the count stays as a small badge */
+.side-moved > svg,
+.side-moved > span:not(.db-count-badge) {
+    display: none;
+}
+
+.side-moved > .db-count-badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    margin: 0;
+    transform: scale(0.8);
+    transform-origin: top right;
+}
+
+.side-menu.is-open .side-moved > .db-count-badge {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+}
+
+/* ---------- view tools and back ---------- */
+
+.view-tools {
+    position: fixed;
+    z-index: 29;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    max-width: calc(100vw - 130px);
+    pointer-events: auto;
+}
+
+.view-tools > button.side-moved {
+    position: relative;
+    width: 40px;
+    border-color: var(--border-subtle);
+    background: var(--bg-elevated);
+}
+
+.view-tools > button.side-moved:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+}
+
+.view-tools > button.side-moved.ativo {
+    border-color: rgba(245, 158, 11, 0.72);
+    background: rgba(245, 158, 11, 0.16);
+    color: #fde68a;
+}
+
+.ui-layer > button.side-back {
+    position: fixed;
+    z-index: 29;
+    top: 10px;
+    left: calc(var(--side-menu-width, 56px) + 10px);
+    padding: 0 12px 0 9px;
+    border-color: var(--border-subtle);
+    background: var(--bg-elevated);
+    pointer-events: auto;
+    transition: left 0.18s ease;
+}
+
+.ui-layer > button.side-back::after {
+    content: attr(data-label);
+    margin-left: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.side-menu [hidden],
+.view-tools [hidden],
+.side-menu .side-na {
+    display: none !important;
+}
+
+/* ---------- open category ---------- */
+
+.side-panel {
+    /* fixed width, so that nothing reflows while the bar widens */
+    width: calc(var(--side-menu-width, 56px) - 20px);
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 2px 12px;
+}
+
+.side-group-label {
+    margin: 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.side-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+}
+
+.side-grid > *,
+.side-grid > .campo-grupo:is(.campo-span-2, .side-long, .gear-ratios-section, :has(input[type="range"])) {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.side-grid > .campo-grupo {
+    grid-column: auto;
+    gap: 3px;
+}
+
+.side-menu .campo-grupo label {
+    font-size: 0.62rem;
+    letter-spacing: normal;
+}
+
+.side-menu .input-cyber {
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+}
+
+.side-menu select.input-cyber {
+    padding-right: 24px;
+    background-position: right 6px center;
+    text-overflow: ellipsis;
+}
+
+.side-menu .gear-ratios-list {
+    max-height: none;
+}
+
+.side-menu .electric-subview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.side-menu :is(.config-page-grid, .summary-stats-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-menu .track-controls-row {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.side-menu .summary-pill :is(span, strong, small) {
+    white-space: normal;
+}
+
+.side-menu .widget-dyno {
+    min-width: 0;
+    padding: 8px;
+    gap: 6px;
+}
+
+.side-menu .widget-dyno .widget-header {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.side-menu .dyno-canvas-wrap {
+    height: 170px;
+}
+
+/* exploded view: values are read only, but stay visible */
+body.exploded-view-locked .side-menu :is(.campo-grupo, .ft-bottom-content) {
+    opacity: 0.56;
+    pointer-events: none;
+}
+
+body.exploded-view-locked .side-menu :is(select, input) {
+    cursor: not-allowed;
+}
+
+/* ---------- Clear View: only its toggle stays ---------- */
+
+body.clear-view-active .has-side-menu :is(.side-menu, .side-back, .engine-panel),
+body.clear-view-active .has-side-menu .view-tools > :not(.btn-clear-view-bottom) {
+    display: none !important;
+}
+
+/* ---------- mobile: strip at the bottom, category in a sheet above it ---------- */
+
+@media (max-width: 680px) {
+    /* no transform or filter here: the sheet is position: fixed inside the strip */
+    .side-menu {
+        top: auto;
+        right: 0;
+        width: auto;
+        height: 56px;
+        flex-direction: row;
+        align-items: center;
+        border-right: 0;
+        border-top: 1px solid var(--border-subtle);
+        overflow: auto hidden;
+        scrollbar-width: none;
+        transition: none;
+    }
+
+    .side-scroll,
+    .side-footer {
+        display: contents;
+    }
+
+    .side-footer > button.side-moved:first-child {
+        margin-left: 8px;
+    }
+
+    .side-cat,
+    .side-footer > button.side-moved {
+        min-width: 44px;
+        height: 44px;
+    }
+
+    .side-menu.is-open .side-cat,
+    .side-menu.is-open .side-footer > button.side-moved {
+        justify-content: center;
+    }
+
+    .side-menu.is-open .side-cat {
+        padding: 0 10px;
+    }
+
+    .side-menu.is-open .side-cat:not(.ativo) .side-cat-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+
+    .side-menu.is-open .side-footer > button.side-moved {
+        padding: 0;
+    }
+
+    .side-menu.is-open .side-footer > button.side-moved::after {
+        content: none;
+    }
+
+    .side-menu.is-open .side-close {
+        align-self: center;
+        margin: 0 0 0 6px;
+    }
+
+    .side-menu.is-open .side-moved > .db-count-badge {
+        top: 1px;
+        right: 1px;
+        transform: scale(0.8);
+    }
+
+    .side-panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 56px;
+        width: auto;
+        max-height: 45vh;
+        overflow: hidden auto;
+        padding: 10px 12px;
+        background: #0d0f14;
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    .ui-layer > button.side-back {
+        left: 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .side-menu,
+    .ui-layer > button.side-back {
+        transition: none;
+    }
+}

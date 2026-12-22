@@ -15,6 +15,17 @@
     cursor: not-allowed;
 }
 
+/* In the engine panel the slider keeps the panel's touch height (the id rule above would win) */
+.engine-panel #ev-range-throttle {
+    height: 30px;
+}
+
+@media (max-width: 680px) {
+    .engine-panel #ev-range-throttle {
+        height: 40px;
+    }
+}
+
 #ev-range-throttle::-webkit-slider-runnable-track {
     height: 8px;
     background: transparent;
@@ -60,15 +71,6 @@
 #ev-range-throttle:focus-visible {
     outline: 2px solid #ef4444;
     outline-offset: 3px;
-}
-
-#ev-telemetry-rpm-pill {
-    padding: 5px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.02);
-    min-width: 112px;
-    transition: border-color 0.08s linear, box-shadow 0.08s linear;
 }
 
 .rotor-mass-row {
@@ -124,4 +126,9 @@
 .btn-rotor-ideal:focus-visible {
     outline: 2px solid #2dd4bf;
     outline-offset: 2px;
+}
+
+/* In the side bar the rotor weight and its suggestion need the whole width */
+.side-menu .campo-grupo:has(#ev-input-rotor-mass) {
+    grid-column: 1 / -1;
 }

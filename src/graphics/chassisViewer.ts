@@ -82,9 +82,10 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     );
     this.hooks = hooks;
     this.baseDist = 6.9;
+    this.sceneCenterY = -0.8;
     this.defaultCam.yaw = -0.68;
     this.defaultCam.pitch = 0.36;
-    this.setRightPanelVisible(true, true);
+    this.setRightPanelVisible(false, true);
     this.cam = { ...this.defaultCam };
     this.targetCam = { ...this.defaultCam };
     this.initBase();

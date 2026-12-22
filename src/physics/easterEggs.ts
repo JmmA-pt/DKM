@@ -35,6 +35,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 104,
       stroke: 91,

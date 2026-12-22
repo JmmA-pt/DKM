@@ -1005,7 +1005,7 @@
     transition: width 0.08s linear;
 }
 
-/* Fine Tuner Page 5: Barra Inferior Completa + Extensão IA à Direita */
+/* Fine Tuner: controlos, métricas e painel IA */
 .ft-bottom-mount {
     width: 100%;
 }
@@ -1047,7 +1047,7 @@
     width: 100%;
 }
 
-/* Fine Tuner Studio Right Extension (Assistente IA ancorado à direita sobre a barra inferior) */
+/* Painel do Assistente IA */
 .fine-tuner-panel {
     width: 100%;
     max-height: min(460px, calc(100vh - 230px));
@@ -1383,6 +1383,54 @@
     }
 }
 
+/* Fine Tuner dentro do menu lateral (~336 px úteis); o menu é que faz scroll */
+.side-menu .ft-bottom-controls-row,
+.side-menu .ft-bottom-metrics-row {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.side-menu .ft-bottom-metrics-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-menu .ft-mode-group {
+    grid-column: auto;
+    flex-wrap: nowrap;
+}
+
+.side-menu .ft-weight-inputs input[type="range"] {
+    min-width: 0;
+}
+
+.side-menu .ft-metric-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.side-menu .fine-tuner-panel {
+    max-height: none;
+    margin-top: 10px;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.side-menu .ft-header {
+    padding: 8px 0 6px;
+    background: none;
+}
+
+.side-menu .ft-body {
+    flex: none;
+    padding: 7px 0 0;
+    overflow: visible;
+}
+
 /* Vista Explosiva: bloqueio de modificação apenas leitura */
 body.exploded-view-locked .config-bar-inferior .campo-grupo,
 body.exploded-view-locked .config-bar-inferior .ft-bottom-content,
@@ -1405,11 +1453,6 @@ body.exploded-view-locked .subsystem-popover input {
     background: rgba(245, 158, 11, 0.16);
     color: #fde68a;
     box-shadow: 0 0 14px rgba(245, 158, 11, 0.25);
-}
-
-body:not(.fine-tuner-page-open) #btn-3d-exploded,
-body:not(.fine-tuner-page-open) #ev-btn-3d-exploded {
-    display: none;
 }
 
 /* Tooltip compacto ao passar por cima de componentes 3D */

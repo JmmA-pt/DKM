@@ -526,7 +526,6 @@ export function createSteamController(onShowLauncher: () => void): SteamControll
       viewer,
       btnExploded,
       shellRootId: 'app-steam',
-      alwaysAllowExploded: true,
       getLang: () => currentLang,
       getLabels: () => {
         const t = STEAM_I18N[currentLang] || STEAM_I18N.pt;

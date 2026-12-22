@@ -1,3 +1,4 @@
+import { insetFraming, type ViewInset } from './viewInset';
 import { appState } from '../state/appState';
 
 export type MeshType =
@@ -56,6 +57,19 @@ export interface ScenePart {
   clipSide?: string | null;
   clipLim?: number;
   meta?: PartInspectMeta;
+  /** Generated mesh in world coordinates, drawn instead of `type`. */
+  mesh?: MeshBuffer;
+  /** Boxes that stand in for `mesh` when picking with the mouse. */
+  hoverBoxes?: Float32Array[];
+  cut?: SectionCut;
+  /** Colour of the exposed section; defaults to a lighter shade of `color`. */
+  section?: Color4;
+}
+
+/** Up to two planes that slice closed solids open; shared by every part they apply to. */
+export interface SectionCut {
+  /** [nx, ny, nz, w]: points with n · p > w are removed. All zeros removes nothing. */
+  planes: number[][];
 }
 
 export interface CamState {
@@ -85,6 +99,53 @@ export interface UniformLocations {
   uLowPerf: WebGLUniformLocation | null;
   uCinematic: WebGLUniformLocation | null;
   uCadRealism: WebGLUniformLocation | null;
+  uClipA: WebGLUniformLocation | null;
+  uClipB: WebGLUniformLocation | null;
+  uSection: WebGLUniformLocation | null;
+}
+
+/** Rounds the inner corners of a pipe path. */
+export function filletPath(points: Vec3[], maxFil = 0.24): Vec3[] {
+  const curvePts = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const pPrev = points[i - 1];
+    const pCurr = points[i];
+    const pNext = points[i + 1];
+    const d1x = pCurr[0] - pPrev[0];
+    const d1y = pCurr[1] - pPrev[1];
+    const d1z = pCurr[2] - pPrev[2];
+    const d2x = pNext[0] - pCurr[0];
+    const d2y = pNext[1] - pCurr[1];
+    const d2z = pNext[2] - pCurr[2];
+    const l1 = Math.hypot(d1x, d1y, d1z);
+    const l2 = Math.hypot(d2x, d2y, d2z);
+    if (l1 > 0.04 && l2 > 0.04) {
+      const f = Math.min(maxFil, l1 * 0.32, l2 * 0.32);
+      const q0: Vec3 = [
+        pCurr[0] - (d1x / l1) * f,
+        pCurr[1] - (d1y / l1) * f,
+        pCurr[2] - (d1z / l1) * f,
+      ];
+      const q1: Vec3 = [
+        pCurr[0] + (d2x / l2) * f,
+        pCurr[1] + (d2y / l2) * f,
+        pCurr[2] + (d2z / l2) * f,
+      ];
+      for (let st = 0; st <= 3; st++) {
+        const t = st / 3;
+        const it = 1 - t;
+        curvePts.push([
+          it * it * q0[0] + 2 * it * t * pCurr[0] + t * t * q1[0],
+          it * it * q0[1] + 2 * it * t * pCurr[1] + t * t * q1[1],
+          it * it * q0[2] + 2 * it * t * pCurr[2] + t * t * q1[2],
+        ]);
+      }
+    } else {
+      curvePts.push(pCurr);
+    }
+  }
+  curvePts.push(points[points.length - 1]);
+  return curvePts;
 }
 
 export abstract class BaseMotor3DViewer {
@@ -120,6 +181,14 @@ export abstract class BaseMotor3DViewer {
   public _boundMesh: MeshBuffer | null = null;
   public _staticSorted = false;
   public _needsRender = true;
+  protected sceneCenterY = 0;
+  protected sceneAspect = 1.35;
+  /** Off until setViewInset is called: steam and jet keep their framing. */
+  private fitFreeArea = false;
+  private viewInset: ViewInset = { left: 0, right: 0, bottom: 0 };
+  private targetInset: ViewInset = { left: 0, right: 0, bottom: 0 };
+  private cssWidth = 0;
+  private cssHeight = 0;
   public _lastFrameMs = 0;
   public _lastRafMs = 0;
   public _rafStepMs = 16.7;
@@ -141,7 +210,14 @@ export abstract class BaseMotor3DViewer {
   public explodedView = false;
   public explodeProgress = 0.0;
   protected currentInspectMeta: PartInspectMeta | null = null;
-  private hoverPool: Array<{ type: MeshType; model: Float32Array; meta: PartInspectMeta }> = [];
+  protected currentCut: SectionCut | null = null;
+  private activeCut: number[][] | null = null;
+  private hoverPool: Array<{
+    type: MeshType;
+    model: Float32Array;
+    meta: PartInspectMeta;
+    cut: number[][] | null;
+  }> = [];
   private hoverCount = 0;
   private lastViewProj: Float32Array | null = null;
   private _savedViewProj = new Float32Array(16);
@@ -160,7 +236,7 @@ export abstract class BaseMotor3DViewer {
     this.canvas = canvas;
     this.stageId = stageId;
     this.dashboardMainId = dashboardMainId;
-    this.gl = (canvas.getContext('webgl', { antialias: true, alpha: true }) ||
+    this.gl = (canvas.getContext('webgl', { antialias: true, alpha: true, stencil: true }) ||
       canvas.getContext('experimental-webgl', {
         antialias: true,
         alpha: true,
@@ -224,7 +300,16 @@ export abstract class BaseMotor3DViewer {
       uniform float uLowPerf;
       uniform float uCinematic;
       uniform float uCadRealism;
+      uniform vec4 uClipA;
+      uniform vec4 uClipB;
+      uniform vec4 uSection;
       void main() {
+        if (dot(vWorldPos, uClipA.xyz) > uClipA.w || dot(vWorldPos, uClipB.xyz) > uClipB.w) discard;
+        if (uSection.a > 0.5 && !gl_FrontFacing) {
+          // Back faces of a sliced solid stand in for the cut surface
+          gl_FragColor = vec4(uSection.rgb, 1.0);
+          return;
+        }
         if (uSpec.y < 0.0) {
           gl_FragColor = vec4(uColor.rgb * uSpec.x, uColor.a);
           return;
@@ -429,6 +514,9 @@ export abstract class BaseMotor3DViewer {
       uLowPerf: gl.getUniformLocation(prog, 'uLowPerf'),
       uCinematic: gl.getUniformLocation(prog, 'uCinematic'),
       uCadRealism: gl.getUniformLocation(prog, 'uCadRealism'),
+      uClipA: gl.getUniformLocation(prog, 'uClipA'),
+      uClipB: gl.getUniformLocation(prog, 'uClipB'),
+      uSection: gl.getUniformLocation(prog, 'uSection'),
     };
 
     gl.enableVertexAttribArray(this.loc.aPos);
@@ -512,6 +600,13 @@ export abstract class BaseMotor3DViewer {
     );
 
     return { posBuf, normBuf, idxBuf, count: idxData.length };
+  }
+
+  protected releaseMesh(mesh: MeshBuffer): void {
+    if (this._boundMesh === mesh) this._boundMesh = null;
+    this.gl?.deleteBuffer(mesh.posBuf);
+    this.gl?.deleteBuffer(mesh.normBuf);
+    this.gl?.deleteBuffer(mesh.idxBuf);
   }
 
   public buildBoxData(): MeshData {
@@ -1424,18 +1519,103 @@ export abstract class BaseMotor3DViewer {
     if (!meta || !this.hoverCallback || this.assemblyAnimActive) return;
     let slot = this.hoverPool[this.hoverCount];
     if (!slot) {
-      slot = { type, model: new Float32Array(16), meta };
+      slot = { type, model: new Float32Array(16), meta, cut: null };
       this.hoverPool.push(slot);
     }
     slot.type = type;
     slot.model.set(model);
     slot.meta = meta;
+    slot.cut = this.activeCut;
     this.hoverCount++;
+  }
+
+  /** Slices what is drawn next with the part's planes, moved along with the part. */
+  private beginCut(item: ScenePart, dx: number, dy: number, dz: number): void {
+    if (!item.cut || !this.gl) return;
+    const gl = this.gl;
+    const planes = item.cut.planes.map(([x, y, z, w]) => [x, y, z, w + x * dx + y * dy + z * dz]);
+    this.activeCut = planes;
+    gl.uniform4fv(this.loc.uClipA, planes[0]);
+    gl.uniform4fv(this.loc.uClipB, planes[1]);
+    gl.uniform4fv(this.loc.uSection, this.sectionColor(item));
+    gl.disable(gl.CULL_FACE);
+  }
+
+  private endCut(): void {
+    if (!this.activeCut || !this.gl) return;
+    const gl = this.gl;
+    this.activeCut = null;
+    gl.uniform4f(this.loc.uClipA, 0, 0, 0, 0);
+    gl.uniform4f(this.loc.uClipB, 0, 0, 0, 0);
+    gl.uniform4f(this.loc.uSection, 0, 0, 0, 0);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  /**
+   * Paints the face that the plane z = `z` cuts through closed solids. Needed where parts overlap,
+   * because there something else can stand in front of the back faces that normally show the cut.
+   */
+  protected capSection(items: ScenePart[], side: 1 | -1, z: number): void {
+    const gl = this.gl;
+    if (!gl?.getContextAttributes()?.stencil) return;
+    const quad = this.matTRS(0, 0, z, 0, 0, 0, 40, 40, 0.0002);
+    gl.enable(gl.STENCIL_TEST);
+    gl.cullFace(gl.FRONT);
+    for (const item of items) {
+      // An odd number of surfaces behind the plane means the plane is inside the solid there
+      gl.stencilFunc(gl.ALWAYS, 0, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
+      gl.colorMask(false, false, false, false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.uniform4f(this.loc.uClipA, 0, 0, side, z * side);
+      this.drawItem(item.mesh!, item.model, item.color, item.spec);
+      gl.uniform4f(this.loc.uClipA, 0, 0, 0, 0);
+      gl.colorMask(true, true, true, true);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+
+      // Only the back of the quad is drawn, which the shader paints with the flat section colour
+      gl.stencilFunc(gl.NOTEQUAL, 0, 1);
+      gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
+      gl.uniform4fv(this.loc.uSection, this.sectionColor(item));
+      this.drawItem(this.meshes.box, quad, item.color, item.spec);
+      gl.uniform4f(this.loc.uSection, 0, 0, 0, 0);
+    }
+    gl.cullFace(gl.BACK);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  private sectionColor({ section, color: c }: ScenePart): Color4 {
+    return section ?? [c[0] * 0.8 + 0.12, c[1] * 0.8 + 0.12, c[2] * 0.8 + 0.12, 1];
+  }
+
+  private recordHoverItem(item: ScenePart, model: Float32Array): void {
+    if (!item.mesh) {
+      this.recordHoverPart(item.type, model, item.meta);
+      return;
+    }
+    for (const box of item.hoverBoxes ?? []) {
+      const m = new Float32Array(box);
+      for (const k of [12, 13, 14]) m[k] += model[k];
+      this.recordHoverPart('box', m, item.meta);
+    }
+  }
+
+  /** Registers a simple stand-in shape for hover picking, for meshes drawn with a null type. */
+  protected recordHoverProxy(type: MeshType, model: Float32Array, meta: PartInspectMeta): void {
+    const exp = this.getExplodeScale();
+    if (exp > 0.001 && meta.explode) {
+      model[12] += meta.explode[0] * exp;
+      model[13] += meta.explode[1] * exp;
+      model[14] += meta.explode[2] * exp;
+    }
+    this.recordHoverPart(type, model, meta);
   }
 
   public drawDynamicItem(
     mesh: MeshBuffer,
-    type: MeshType,
+    type: MeshType | null,
     model: Float32Array,
     color: Color4,
     spec: Spec2,
@@ -1449,11 +1629,11 @@ export abstract class BaseMotor3DViewer {
       this._explodeModelTmp[13] += meta.explode[1] * exp;
       this._explodeModelTmp[14] += meta.explode[2] * exp;
       const nMat = this.normalMat3(this._explodeModelTmp, this._explodeNormTmp);
-      this.recordHoverPart(type, this._explodeModelTmp, meta);
+      if (type) this.recordHoverPart(type, this._explodeModelTmp, meta);
       this.drawItem(mesh, this._explodeModelTmp, color, spec, nMat);
       return;
     }
-    this.recordHoverPart(type, model, meta);
+    if (type) this.recordHoverPart(type, model, meta);
     this.drawItem(mesh, model, color, spec, cachedNormMat);
   }
 
@@ -1583,6 +1763,15 @@ export abstract class BaseMotor3DViewer {
         }
       }
 
+      for (const [nx, ny, nz, w] of entry.cut ?? []) {
+        const toPlane = w - (nx * pNear[0] + ny * pNear[1] + nz * pNear[2]);
+        const speed = nx * rdx + ny * rdy + nz * rdz;
+        if (Math.abs(speed) < 1e-6) hit = hit && toPlane >= 0;
+        else if (speed > 0) tMax = Math.min(tMax, toPlane / speed);
+        else tMin = Math.max(tMin, toPlane / speed);
+      }
+      if (tMin > tMax) hit = false;
+
       if (hit && tMin < bestT) {
         bestT = tMin;
         bestMeta = entry.meta;
@@ -1600,7 +1789,14 @@ export abstract class BaseMotor3DViewer {
     spec: Spec2 = [0.48, 38],
     meta?: PartInspectMeta
   ): void {
-    targetList.push({ type, model, color, spec, meta: meta ?? this.currentInspectMeta ?? undefined });
+    targetList.push({
+      type,
+      model,
+      color,
+      spec,
+      meta: meta ?? this.currentInspectMeta ?? undefined,
+      cut: this.currentCut ?? undefined,
+    });
   }
 
   public addPipe(
@@ -1681,49 +1877,10 @@ export abstract class BaseMotor3DViewer {
       }
     }
 
-    let curvePts = points;
-    if (smooth && !lowPerf && points.length >= 3) {
-      const maxFil = couplerIndices.length > 0 ? 0.18 : 0.24;
-      curvePts = [points[0]];
-      for (let i = 1; i < points.length - 1; i++) {
-        const pPrev = points[i - 1];
-        const pCurr = points[i];
-        const pNext = points[i + 1];
-        const d1x = pCurr[0] - pPrev[0];
-        const d1y = pCurr[1] - pPrev[1];
-        const d1z = pCurr[2] - pPrev[2];
-        const d2x = pNext[0] - pCurr[0];
-        const d2y = pNext[1] - pCurr[1];
-        const d2z = pNext[2] - pCurr[2];
-        const l1 = Math.hypot(d1x, d1y, d1z);
-        const l2 = Math.hypot(d2x, d2y, d2z);
-        if (l1 > 0.04 && l2 > 0.04) {
-          const f = Math.min(maxFil, l1 * 0.32, l2 * 0.32);
-          const q0: Vec3 = [
-            pCurr[0] - (d1x / l1) * f,
-            pCurr[1] - (d1y / l1) * f,
-            pCurr[2] - (d1z / l1) * f,
-          ];
-          const q1: Vec3 = [
-            pCurr[0] + (d2x / l2) * f,
-            pCurr[1] + (d2y / l2) * f,
-            pCurr[2] + (d2z / l2) * f,
-          ];
-          for (let st = 0; st <= 3; st++) {
-            const t = st / 3;
-            const it = 1 - t;
-            curvePts.push([
-              it * it * q0[0] + 2 * it * t * pCurr[0] + t * t * q1[0],
-              it * it * q0[1] + 2 * it * t * pCurr[1] + t * t * q1[1],
-              it * it * q0[2] + 2 * it * t * pCurr[2] + t * t * q1[2],
-            ]);
-          }
-        } else {
-          curvePts.push(pCurr);
-        }
-      }
-      curvePts.push(points[points.length - 1]);
-    }
+    const curvePts =
+      smooth && !lowPerf && points.length >= 3
+        ? filletPath(points, couplerIndices.length > 0 ? 0.18 : 0.24)
+        : points;
 
     for (let i = 0; i < curvePts.length - 1; i++) {
       addSeg(curvePts[i], curvePts[i + 1], radius, color, spec);
@@ -1892,6 +2049,13 @@ export abstract class BaseMotor3DViewer {
     this._needsRender = true;
   }
 
+  /** Tells the camera how many CSS pixels menus cover at each side of the canvas. */
+  public setViewInset(inset: Partial<ViewInset>): void {
+    this.fitFreeArea = true;
+    this.targetInset = { left: 0, right: 0, bottom: 0, ...inset };
+    this._needsRender = true;
+  }
+
   public resetView(): void {
     const isDesktop = window.innerWidth > 1020;
     const dyEl = document.getElementById(this.dashboardMainId);
@@ -1907,6 +2071,8 @@ export abstract class BaseMotor3DViewer {
     const target = this.canvas.parentElement || this.canvas;
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    this.cssWidth = rect.width;
+    this.cssHeight = rect.height;
     const perfOn = appState.isPerfEnabled();
     const cadOn = appState.isCadRealismEnabled();
     const dpr = Math.min(window.devicePixelRatio || 1, cadOn ? 2 : perfOn ? 1 : 1.5);
@@ -2004,14 +2170,29 @@ export abstract class BaseMotor3DViewer {
       }
     }
 
-    return camMoving || framingMoving;
+    let insetMoving = false;
+    const insetDamp = 1 - Math.exp(-9.0 * dt);
+    for (const side of ['left', 'right', 'bottom'] as const) {
+      const diff = this.targetInset[side] - this.viewInset[side];
+      if (Math.abs(diff) > 0.5) {
+        this.viewInset[side] += diff * insetDamp;
+        insetMoving = true;
+      } else {
+        this.viewInset[side] = this.targetInset[side];
+      }
+    }
+
+    return camMoving || framingMoving || insetMoving;
   }
 
   protected computeCameraFraming(w: number, h: number): { eye: Vec3; viewProj: Float32Array } {
     const exp = this.getExplodeScale();
     const effBaseDist = this.framingInitialized ? this.currentBaseDist : this.baseDist;
     const effSceneCenterX = this.framingInitialized ? this.currentSceneCenterX : this.sceneCenterX;
-    const dist = (effBaseDist / this.cam.zoom) * (1.0 + 0.72 * exp);
+    const free = this.fitFreeArea
+      ? insetFraming(this.viewInset, this.cssWidth, this.cssHeight, this.sceneAspect)
+      : { x: 0, y: 0, distance: 1 };
+    const dist = (effBaseDist / this.cam.zoom) * (1.0 + 0.72 * exp) * free.distance;
     const cy = Math.cos(this.cam.pitch);
     const sy = Math.sin(this.cam.pitch);
     const cx = Math.cos(this.cam.yaw);
@@ -2020,11 +2201,13 @@ export abstract class BaseMotor3DViewer {
     const rightX = cx;
     const rightZ = -sx;
     const tx = (effSceneCenterX || 0) + this.cam.panX * rightX;
-    const ty = this.cam.panY + 0.72 * exp;
+    const ty = this.sceneCenterY + this.cam.panY + 0.72 * exp;
     const tz = this.cam.panX * rightZ;
 
     const eye: Vec3 = [tx + dist * cy * sx, ty + dist * sy, tz + dist * cy * cx];
     const proj = this.matPersp(0.68, w / h, 0.04, 80.0);
+    proj[8] = -free.x;
+    proj[9] = -free.y;
     const view = this.matLookAt(eye, [tx, ty, tz], [0, 1, 0]);
     const viewProj = this.matMul(proj, view);
     return { eye, viewProj };
@@ -2227,10 +2410,11 @@ export abstract class BaseMotor3DViewer {
     return 1 - Math.pow(1 - t, 3);
   }
 
-  protected drawPartListWithAssembly(parts: ScenePart[], overrideAlpha?: number): void {
+  protected drawPartListWithAssembly(parts: ScenePart[], overrideAlpha?: number, hover = true): void {
     const animating = this.assemblyAnimActive && this.assemblyProgress < 0.999;
     const exp = !animating ? this.getExplodeScale() : 0;
     for (const item of parts) {
+      const mesh = item.mesh ?? this.meshes[item.type];
       const color =
         overrideAlpha !== undefined
           ? [item.color[0], item.color[1], item.color[2], overrideAlpha]
@@ -2242,14 +2426,18 @@ export abstract class BaseMotor3DViewer {
           this._explodeModelTmp[13] += item.meta.explode[1] * exp;
           this._explodeModelTmp[14] += item.meta.explode[2] * exp;
           const nMat = this.normalMat3(this._explodeModelTmp, this._explodeNormTmp);
-          this.recordHoverPart(item.type, this._explodeModelTmp, item.meta);
-          this.drawItem(this.meshes[item.type], this._explodeModelTmp, color, item.spec, nMat);
+          const [dx, dy, dz] = item.meta.explode;
+          this.beginCut(item, dx * exp, dy * exp, dz * exp);
+          if (hover) this.recordHoverItem(item, this._explodeModelTmp);
+          this.drawItem(mesh, this._explodeModelTmp, color, item.spec, nMat);
         } else {
           const nMat =
             item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-          this.recordHoverPart(item.type, item.model, item.meta);
-          this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+          this.beginCut(item, 0, 0, 0);
+          if (hover) this.recordHoverItem(item, item.model);
+          this.drawItem(mesh, item.model, color, item.spec, nMat);
         }
+        this.endCut();
         continue;
       }
 
@@ -2343,7 +2531,9 @@ export abstract class BaseMotor3DViewer {
       if (localT >= 1.0) {
         const nMat =
           item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, color, item.spec, nMat);
+        this.beginCut(item, 0, 0, 0);
+        this.drawItem(mesh, item.model, color, item.spec, nMat);
+        this.endCut();
         continue;
       }
 
@@ -2358,7 +2548,9 @@ export abstract class BaseMotor3DViewer {
       this._animModelTmp[13] = py + oy * easeInv;
       this._animModelTmp[14] = pz + oz * easeInv;
       const nMat = this.normalMat3(this._animModelTmp, this._animNormTmp);
-      this.drawItem(this.meshes[item.type], this._animModelTmp, color, item.spec, nMat);
+      this.beginCut(item, ox * easeInv, oy * easeInv, oz * easeInv);
+      this.drawItem(mesh, this._animModelTmp, color, item.spec, nMat);
+      this.endCut();
     }
   }
 }

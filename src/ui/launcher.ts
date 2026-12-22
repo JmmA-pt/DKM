@@ -289,7 +289,6 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-sound-desc', t.settingsSoundDesc);
     setTxt('settings-tach-lbl', t.settingsTachLbl);
     setTxt('settings-tach-desc', t.settingsTachDesc);
-    setTxt('settings-tach-digital', t.settingsTachDigital);
     setTxt('settings-tach-analog', t.settingsTachAnalog);
     setTxt('settings-tach-mix', t.settingsTachMix);
     setTxt('settings-bg-lbl', t.settingsBgLbl);

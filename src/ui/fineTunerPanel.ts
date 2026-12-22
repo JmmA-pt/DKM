@@ -146,9 +146,6 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
   const bottomMountIce = byId<HTMLElement>('ft-bottom-mount-ice');
   const bottomMountEv = byId<HTMLElement>('ft-bottom-mount-ev');
   const bottomMountChassis = byId<HTMLElement>('ft-bottom-mount-chassis');
-  const rightMountIce = byId<HTMLElement>('panels-right-col');
-  const rightMountEv = byId<HTMLElement>('ev-panels-right-col');
-  const rightMountChassis = byId<HTMLElement>('chassis-panels-right-col');
   const introBanner = byId<HTMLElement>('ft-intro-banner');
   const introStage = byId<HTMLElement>('ft-intro-stage');
   const introFill = byId<HTMLElement>('ft-intro-fill');
@@ -222,24 +219,16 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
 
   function syncMountTarget(mode: 'launcher' | 'ice' | 'hybrid' | 'electric' | 'chassis') {
     if (mode === 'launcher') return;
-    const targetBottom =
+    const target =
       mode === 'chassis'
         ? bottomMountChassis
         : mode === 'electric'
           ? bottomMountEv
           : bottomMountIce;
-    if (bottomContent && targetBottom && bottomContent.parentElement !== targetBottom) {
-      targetBottom.appendChild(bottomContent);
-    }
-    const targetRight =
-      mode === 'chassis'
-        ? rightMountChassis
-        : mode === 'electric'
-          ? rightMountEv
-          : rightMountIce;
-    if (panel && targetRight && panel.parentElement !== targetRight) {
-      targetRight.appendChild(panel);
-    }
+    if (!target) return;
+    // AI panel goes after the controls, in the same mount.
+    if (bottomContent && bottomContent.parentElement !== target) target.appendChild(bottomContent);
+    if (panel && panel.parentElement !== target) target.appendChild(panel);
   }
 
   function render() {
@@ -257,13 +246,13 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     if (bottomContent) {
       bottomContent.hidden = !showBottomFt;
     }
-    const showRightAi =
+    const showAiPanel =
       appState.isFineTunerEnabled() &&
       ctx.mode !== 'launcher' &&
       Boolean(ctx.isFineTunerPage) &&
       !isIntroPlaying;
     if (panel) {
-      panel.hidden = !showRightAi;
+      panel.hidden = !showAiPanel;
     }
     if (ctx.mode === 'launcher') return;
 

@@ -10,6 +10,7 @@ import {
   formatGearLabel,
   getDefaultGearRatios,
   getGearLoadMultiplier,
+  getRevUpLoad,
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
@@ -33,6 +34,8 @@ import {
   WANKEL_PORT_COUNTS,
 } from '../physics/icePhysics';
 import {
+  convertPower,
+  convertTorque,
   formatPowerStr,
   formatTorqueStr,
   powerUnitLabel,
@@ -52,6 +55,9 @@ import type {
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
+import { mountEnginePanel } from './enginePanel';
+import { ICE_MENU } from './menus/iceMenu';
+import { mountSideMenu } from './sideMenu';
 import { evaluateIceStartupStep } from '../physics/engineStartup';
 
 export interface IceController extends ActiveModeController {
@@ -91,6 +97,16 @@ const HYBRID_PRESETS: Record<
   'Hypercar MGU-K+H': { kw: 260, kwh: 7.5, v: '800', chem: 'Supercondensador', bArch: 'Estrutural 800V', eArch: 'Axial Flux', inv: 'GaN Alta Freq.', cool: 'Imersão Dielétrica' },
 };
 
+const RESULTS_PAGE = 3;
+const FINE_TUNER_PAGE = 4;
+
+/** Categories with a 3D view of their own; the others show the engine. */
+const CATEGORY_VIEWS: Record<string, IceViewMode> = {
+  gearbox: 'gearbox',
+  exhaust: 'exhaust',
+  electric: 'electric',
+};
+
 export function createIceController(
   onShowLauncher: () => void,
   onStateUpdated?: () => void
@@ -101,8 +117,6 @@ export function createIceController(
   const selectFormato = byId<HTMLSelectElement>('select-formato');
   const selectCilindros = byId<HTMLSelectElement>('select-cilindros');
   const selectAdmissao = byId<HTMLSelectElement>('select-admissao');
-  const motorNumCilindros = byId<HTMLElement>('motor-num-cilindros');
-  const motor3dSpec = byId<HTMLElement>('motor-3d-spec');
 
   const inputBore = byId<HTMLInputElement>('input-bore');
   const inputStroke = byId<HTMLInputElement>('input-stroke');
@@ -110,6 +124,7 @@ export function createIceController(
   const inputRpm = byId<HTMLInputElement>('input-rpm');
   const selectCombustivel = byId<HTMLSelectElement>('select-combustivel');
   const selectVAngle = byId<HTMLSelectElement>('select-v-angle');
+  const selectV8Sound = byId<HTMLSelectElement>('select-v8-sound');
   const selectMaterial = byId<HTMLSelectElement>('select-material');
   const selectPistonMaterial = byId<HTMLSelectElement>('select-piston-material');
   const selectCamshaft = byId<HTMLSelectElement>('select-camshaft');
@@ -126,21 +141,7 @@ export function createIceController(
   const selectRadiatorType = byId<HTMLSelectElement>('select-radiator-type');
   const selectBoostControl = byId<HTMLSelectElement>('select-boost-control');
 
-  const iceSubsystemsNav = byId<HTMLElement>('ice-subsystems-nav');
-  const btnTopEngine = byId<HTMLButtonElement>('btn-top-engine');
-  const btnTopGearbox = byId<HTMLButtonElement>('btn-top-gearbox');
-  const btnTopExhaust = byId<HTMLButtonElement>('btn-top-exhaust');
-  const btnTopElectric = byId<HTMLButtonElement>('btn-top-electric');
   const btnTopAll = byId<HTMLButtonElement>('btn-top-all');
-  const popoverGearbox = byId<HTMLElement>('popover-gearbox');
-  const popoverExhaust = byId<HTMLElement>('popover-exhaust');
-  const popoverElectric = byId<HTMLElement>('popover-electric');
-  const btnCloseGearbox = byId<HTMLButtonElement>('btn-close-gearbox');
-  const btnCloseExhaust = byId<HTMLButtonElement>('btn-close-exhaust');
-  const btnCloseElectric = byId<HTMLButtonElement>('btn-close-electric');
-  const btnGbBackEngine = byId<HTMLButtonElement>('btn-gb-back-engine');
-  const btnExhBackEngine = byId<HTMLButtonElement>('btn-exh-back-engine');
-  const btnElBackEngine = byId<HTMLButtonElement>('btn-el-back-engine');
   const btnElViewBoth = byId<HTMLButtonElement>('btn-el-view-both');
   const btnElViewMotor = byId<HTMLButtonElement>('btn-el-view-motor');
   const btnElViewBattery = byId<HTMLButtonElement>('btn-el-view-battery');
@@ -153,7 +154,6 @@ export function createIceController(
   const selectInverterType = byId<HTMLSelectElement>('select-inverter-type');
   const selectHvVoltage = byId<HTMLSelectElement>('select-hv-voltage');
   const selectHybridMode = byId<HTMLSelectElement>('select-hybrid-mode');
-  const electricSummaryInfo = byId<HTMLElement>('electric-summary-info');
   const selectBatteryArch = byId<HTMLSelectElement>('select-battery-arch');
   const selectBatteryChem = byId<HTMLSelectElement>('select-battery-chem');
   const selectCellFormat = byId<HTMLSelectElement>('select-cell-format');
@@ -169,7 +169,6 @@ export function createIceController(
   const gearRatiosList = byId<HTMLElement>('gear-ratios-list');
   const gearRatiosWarning = byId<HTMLElement>('gear-ratios-warning');
   const btnGearRatiosReset = byId<HTMLButtonElement>('btn-gear-ratios-reset');
-  const gearboxSummaryInfo = byId<HTMLElement>('gearbox-summary-info');
   const selectExhaustType = byId<HTMLSelectElement>('select-exhaust-type');
   const selectExhaustTips = byId<HTMLSelectElement>('select-exhaust-tips');
   const selectExhaustJunction = byId<HTMLSelectElement>('select-exhaust-junction');
@@ -203,12 +202,21 @@ export function createIceController(
   const dynoPeakBadge = byId<HTMLElement>('dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('dyno-live-readout');
   const btnUnitToggle = byId<HTMLButtonElement>('btn-unit-toggle');
-  const tachGauge = createTachometerGauge(telemetryRpmPill);
-  const dashboardMain = byId<HTMLElement>('dashboard-main');
-  const widgetDyno = byId<HTMLElement>('widget-dyno');
-  const cfgPageTitle = byId<HTMLElement>('cfg-page-title');
-  const btnPagePrev = byId<HTMLButtonElement>('btn-page-prev');
-  const btnPageNext = byId<HTMLButtonElement>('btn-page-next');
+  const shell = byId<HTMLElement>('app-ice')!;
+  const panel = mountEnginePanel(
+    shell,
+    {
+      power: 'btn-engine-power',
+      powerLabel: 'btn-engine-power-label',
+      throttle: 'throttle-control-wrap',
+      slowMo: 'btn-slow-mo',
+      rpmPill: 'telemetry-rpm-pill',
+      gearPill: 'telemetry-gear-pill',
+      phases: 'cyl-phase-hud',
+    },
+    () => menu.open('results')
+  );
+  const tachGauge = createTachometerGauge(telemetryRpmPill, { analogOnly: true });
   const dynoEstPowerVal = byId<HTMLElement>('dyno-est-power-val');
   const dynoEstTorqueVal = byId<HTMLElement>('dyno-est-torque-val');
   const dynoEstPowerRpm = byId<HTMLElement>('dyno-est-power-rpm');
@@ -239,7 +247,6 @@ export function createIceController(
   let savedWankelPorts = '4';
   let savedGasFuelSystem = 'Injeção';
   let viewMode: IceViewMode = 'engine';
-  let activeTopPopover: 'gearbox' | 'exhaust' | 'electric' | null = null;
   let currentPageIdx = 0;
   let currentLang: AppLang = 'pt';
   let lastParams: IceConfig | null = null;
@@ -285,10 +292,26 @@ export function createIceController(
     sidePadding: 40,
   };
 
-  const redrawDyno = () => drawDynoChart(dynoCanvas, engineSim, dynoChartOpts);
+  const redrawDyno = () => {
+    if (currentPageIdx === RESULTS_PAGE) drawDynoChart(dynoCanvas, engineSim, dynoChartOpts);
+  };
 
   const fmtP = (kw: number) => formatPowerStr(kw, engineSim.unitMode);
   const fmtT = (nm: number) => formatTorqueStr(nm, engineSim.unitMode);
+
+  function updateEnginePanel() {
+    const now = sampleDynoAtRpm(engineSim.dynoPoints, engineSim.currentRpm, true);
+    const unit = engineSim.unitMode;
+    panel.update({
+      on: engineSim.on,
+      power: convertPower(now.powerKw, unit),
+      torque: convertTorque(now.torqueNm, unit),
+      maxPower: convertPower(engineSim.peakPowerKw, unit),
+      maxTorque: convertTorque(engineSim.peakTorqueNm, unit),
+      powerUnit: powerUnitLabel(unit),
+      torqueUnit: torqueUnitLabel(unit),
+    });
+  }
 
   function setThrottlePercent(rawPct: number | string) {
     const clamped = engineSim.on
@@ -378,6 +401,7 @@ export function createIceController(
         : 63,
       formato: fmtVal,
       v_angle: selectVAngle ? selectVAngle.value : '60',
+      v8_sound: selectV8Sound?.value === 'Americano' ? 'Americano' : 'Europeu',
       material: selectMaterial ? selectMaterial.value : 'Alumínio',
       piston_material: selectPistonMaterial ? selectPistonMaterial.value : 'Alumínio',
       camshaft: selectCamshaft ? selectCamshaft.value : 'DOHC',
@@ -563,7 +587,7 @@ export function createIceController(
             Math.max(engineSim.currentRpm, idle),
             true
           );
-          const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * gearLoad);
+          const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
           const rawDrive =
             ((inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ) * (1.0 + converterFlare * 0.85);
           const thrGain = 0.18 + 0.82 * thr;
@@ -621,8 +645,9 @@ export function createIceController(
       engineSim.maxRpm
     );
     tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
+    updateEnginePanel();
 
-    const dynoVisible = currentPageIdx === 2 || currentPageIdx === 3;
+    const dynoVisible = currentPageIdx === RESULTS_PAGE;
     if (dynoVisible && dynoLiveReadout) {
       const lt = ICE_I18N[currentLang];
       let nextReadout = '';
@@ -771,6 +796,7 @@ export function createIceController(
       }
     }
     tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
+    updateEnginePanel();
     redrawDyno();
   }
 
@@ -907,8 +933,6 @@ export function createIceController(
 
     const lblCyl = byId('lbl-cilindros');
     if (lblCyl) lblCyl.textContent = isWankel ? t.lblRotors : t.lblCilindros;
-    const lblTelCyl = byId('lbl-tel-cyl');
-    if (lblTelCyl) lblTelCyl.textContent = isWankel ? t.telRotors : t.telCyl;
     const lblPisMat = byId('lbl-piston-material');
     if (lblPisMat) lblPisMat.textContent = isWankel ? t.lblRotorMaterial : t.lblPistonMaterial;
 
@@ -1014,57 +1038,47 @@ export function createIceController(
 
   function setActivePage(pageIdx: number) {
     const prevPageIdx = currentPageIdx;
-    const clamped = Math.max(0, Math.min(4, pageIdx | 0));
-    currentPageIdx = clamped;
-    if (clamped !== prevPageIdx) {
-      cfgPageTitle?.closest('.config-bar-inferior')?.setAttribute(
-        'data-page-dir',
-        clamped > prevPageIdx ? 'next' : 'prev'
-      );
-    }
-    const t = ICE_I18N[currentLang];
-    const isLast = clamped === 4;
-    const isFineTunerPage = clamped === 4;
-    const showDyno = clamped === 2 || clamped === 3;
-    const showRightCol = showDyno || isFineTunerPage;
-    const isCompactRight = clamped === 2 || isFineTunerPage;
-    for (let i = 0; i < 5; i++) {
-      const pg = byId(`cfg-page-${i}`);
-      const dot = byId(`page-dot-${i}`);
-      if (pg) pg.classList.toggle('ativo', i === clamped);
-      if (dot) {
-        dot.classList.toggle('ativo', i === clamped);
-        dot.setAttribute('aria-current', i === clamped ? 'page' : 'false');
-      }
-    }
-    if (cfgPageTitle && t.pageTitles[clamped]) cfgPageTitle.textContent = t.pageTitles[clamped];
-    if (btnPagePrev) btnPagePrev.disabled = clamped === 0;
-    if (btnPageNext) btnPageNext.disabled = isLast;
-    if (dashboardMain) {
-      dashboardMain.classList.toggle('dyno-hidden', !showRightCol);
-      dashboardMain.classList.toggle('dyno-compact', isCompactRight);
-    }
-    if (widgetDyno) widgetDyno.hidden = !showDyno;
+    currentPageIdx = pageIdx;
+    const isFineTunerPage = pageIdx === FINE_TUNER_PAGE;
     const isActiveShell =
       appState.activePowertrainMode === 'ice' || appState.activePowertrainMode === 'hybrid';
     if (isActiveShell) {
-      document.body.classList.toggle('dyno-panel-visible', showDyno);
       document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
       if (isFineTunerPage && !appState.isFineTunerEnabled()) {
         appState.setFineTunerEnabled(true);
-      } else if (!isFineTunerPage) {
-        explodedHandle?.clear();
       }
     }
-    if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
-    if (showDyno) {
-      if (clamped === 3 && prevPageIdx !== 3) {
-        triggerDynoDrawIn(dynoCanvas);
-      }
+    if (motor3D) motor3D.setRightPanelVisible(false);
+    if (pageIdx === RESULTS_PAGE) {
+      if (prevPageIdx !== RESULTS_PAGE) triggerDynoDrawIn(dynoCanvas);
       redrawDyno();
       requestAnimationFrame(() => redrawDyno());
     }
     onStateUpdated?.();
+  }
+
+  const isElectricView = () =>
+    viewMode === 'electric' || viewMode === 'emotor' || viewMode === 'battery';
+
+  /** The 3D view that goes with a category; "see everything" stays unless the category has its own. */
+  function viewForCategory(categoryId: string): IceViewMode {
+    if (categoryId === 'electric' && isElectricView()) return viewMode;
+    return CATEGORY_VIEWS[categoryId] ?? (viewMode === 'all' ? 'all' : 'engine');
+  }
+
+  /** Follows the side bar: page and 3D view of the open category. Closing it leaves the view alone. */
+  function showCategory(categoryId: string | null) {
+    setActivePage(
+      categoryId === 'results' ? RESULTS_PAGE : categoryId === 'tuner' ? FINE_TUNER_PAGE : 0
+    );
+    if (categoryId === null) return;
+    const nextView = viewForCategory(categoryId);
+    if (nextView !== viewMode) setView(nextView);
+  }
+
+  function syncHybridUI() {
+    if (!hybridEnabled && isElectricView()) viewMode = 'engine';
+    menu.setVisible('electric', hybridEnabled);
   }
 
   function syncDamperSuggestionUI(params?: IceConfig) {
@@ -1176,17 +1190,6 @@ export function createIceController(
       (t.emotorArchShort as Record<string, string>)[p.emotor_arch] || p.emotor_arch;
     const batArchShort =
       (t.batteryArchShort as Record<string, string>)[p.battery_arch] || p.battery_arch;
-
-    if (motorNumCilindros) motorNumCilindros.textContent = String(p.cilindros);
-    if (motor3dSpec) {
-      if (hybridEnabled) {
-        motor3dSpec.textContent = isWankel
-          ? `WANKEL · ${litros} L · +${Math.round(p.emotor_kw)}kW ${emArchShort}`
-          : `${p.formato} · ${litros} L · +${Math.round(p.emotor_kw)}kW · ${p.battery_kwh.toFixed(1)} kWh`;
-      } else {
-        motor3dSpec.textContent = isWankel ? `WANKEL · ${litros} L` : `${p.formato} · ${litros} L`;
-      }
-    }
 
     const matLabel = (t.matOpts as Record<string, string>)[p.material] || p.material;
     const pMatLabel =
@@ -1302,6 +1305,7 @@ export function createIceController(
         ciclo: p.ciclo,
         combustivel: p.combustivel,
         vAngle: p.v_angle,
+        v8Sound: p.v8_sound,
         material: p.material,
         pistonMaterial: p.piston_material,
         camshaft: p.camshaft,
@@ -1339,7 +1343,14 @@ export function createIceController(
     aplicarAlertaLimits(lim);
   }
 
+  function syncV8Sound() {
+    if (!selectV8Sound) return;
+    const isV8 = selectFormato?.value === 'V' && selectCilindros?.value === '8';
+    if (selectV8Sound.disabled === isV8) selectV8Sound.disabled = !isV8;
+  }
+
   function atualizarDados() {
+    syncV8Sound();
     atualizarMotor3D();
     atualizarWidget3();
     onStateUpdated?.();
@@ -1411,24 +1422,6 @@ export function createIceController(
     const isMultiClutch =
       !isEcvt && (gb === 'Multi-Embraiagem' || cl === 'Multi-Embraiagem');
     if (wrapClutchCount) wrapClutchCount.hidden = !isMultiClutch;
-    const clCount = selectClutchCount
-      ? Math.max(3, Math.min(6, parseInt(selectClutchCount.value, 10) || 3))
-      : 3;
-    const clShort = isEcvt
-      ? (t.clutchShort as Record<string, string>)[cl] || cl
-      : gb === 'DCT'
-        ? (t.clutchShort as Record<string, string>)['Dupla Embraiagem'] || t.clutchCountShort(2)
-        : isMultiClutch
-          ? t.clutchCountShort(clCount)
-          : (t.clutchShort as Record<string, string>)[cl] || cl;
-    const fdVal = inputFinalDrive
-      ? Math.max(2.0, Math.min(5.0, parseFloat(inputFinalDrive.value) || 3.73))
-      : 3.73;
-    const gbSpdSummary = isEcvt ? t.gbSteplessLabel || 'Stepless' : `${spds}M`;
-    const gbSpdBtn = isEcvt ? t.gbSteplessShort || 'Stepless' : `${spds}M`;
-    if (gearboxSummaryInfo) {
-      gearboxSummaryInfo.textContent = `${gb} · ${gbSpdSummary} · ${clShort} · ${fdVal.toFixed(2)}:1`;
-    }
 
     const fmtCur = selectFormato?.value || 'I';
     const supportsJunc = EXHAUST_JUNCTION_FORMATS.includes(fmtCur);
@@ -1460,44 +1453,6 @@ export function createIceController(
     const noteTxt = (t.exhFlowNotes as Record<string, string>)[exType] || exType;
     if (exhaustSoundNote) exhaustSoundNote.textContent = `${noteTxt} · ${juncShort} · ${exDiam} mm`;
 
-    const hybType = selectHybridType ? selectHybridType.value : 'PHEV P2+P4';
-    const hybShort = (t.hybridTypeShort as Record<string, string>)[hybType] || hybType;
-    const emArch = selectEmotorArch ? selectEmotorArch.value : 'PMSM Radial';
-    const emArchShort = (t.emotorArchShort as Record<string, string>)[emArch] || emArch;
-    const emKw = inputEmotorKw
-      ? Math.max(5, Math.min(600, Math.round(parseFloat(inputEmotorKw.value) || 165)))
-      : 165;
-    const batArch = selectBatteryArch ? selectBatteryArch.value : 'Sub-Piso';
-    const batArchShort = (t.batteryArchShort as Record<string, string>)[batArch] || batArch;
-    const batKwhRaw = inputBatteryKwh
-      ? Math.max(0.5, Math.min(60, parseFloat(inputBatteryKwh.value) || 18.5))
-      : 18.5;
-    if (electricSummaryInfo) {
-      electricSummaryInfo.textContent = `${hybShort} · ${emArchShort} ${emKw} kW · ${batArchShort} ${batKwhRaw.toFixed(1)} kWh`;
-    }
-
-    const isElectricView = viewMode === 'electric' || viewMode === 'emotor' || viewMode === 'battery';
-    if (btnTopEngine) {
-      btnTopEngine.style.display = 'inline-flex';
-      btnTopEngine.classList.toggle('ativo', viewMode === 'engine');
-      btnTopEngine.setAttribute('aria-pressed', viewMode === 'engine' ? 'true' : 'false');
-    }
-    if (btnTopGearbox) {
-      btnTopGearbox.textContent = `${t.topGearbox} · ${gbSpdBtn}`;
-      btnTopGearbox.classList.toggle('ativo', viewMode === 'gearbox' || activeTopPopover === 'gearbox');
-      btnTopGearbox.setAttribute('aria-expanded', activeTopPopover === 'gearbox' ? 'true' : 'false');
-    }
-    if (btnTopExhaust) {
-      btnTopExhaust.textContent = `${t.topExhaust} · ${exDiam}mm`;
-      btnTopExhaust.classList.toggle('ativo', viewMode === 'exhaust' || activeTopPopover === 'exhaust');
-      btnTopExhaust.setAttribute('aria-expanded', activeTopPopover === 'exhaust' ? 'true' : 'false');
-    }
-    if (btnTopElectric) {
-      btnTopElectric.style.display = hybridEnabled ? 'inline-flex' : 'none';
-      btnTopElectric.textContent = `${t.topElectric} · ${emKw}kW`;
-      btnTopElectric.classList.toggle('ativo', isElectricView || activeTopPopover === 'electric');
-      btnTopElectric.setAttribute('aria-expanded', activeTopPopover === 'electric' ? 'true' : 'false');
-    }
     if (btnElViewBoth) btnElViewBoth.classList.toggle('ativo', viewMode === 'electric');
     if (btnElViewMotor) btnElViewMotor.classList.toggle('ativo', viewMode === 'emotor');
     if (btnElViewBattery) btnElViewBattery.classList.toggle('ativo', viewMode === 'battery');
@@ -1509,15 +1464,8 @@ export function createIceController(
     syncCylinderPhaseHud();
   }
 
-  function setViewAndPopover(
-    mode: IceViewMode | null,
-    popoverWhich: 'gearbox' | 'exhaust' | 'electric' | null
-  ) {
-    if (mode !== null) viewMode = mode;
-    activeTopPopover = popoverWhich;
-    if (popoverGearbox) popoverGearbox.classList.toggle('aberto', activeTopPopover === 'gearbox');
-    if (popoverExhaust) popoverExhaust.classList.toggle('aberto', activeTopPopover === 'exhaust');
-    if (popoverElectric) popoverElectric.classList.toggle('aberto', activeTopPopover === 'electric');
+  function setView(mode: IceViewMode) {
+    viewMode = mode;
     syncSubsystemUI();
     atualizarMotor3D();
   }
@@ -1534,8 +1482,6 @@ export function createIceController(
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
-    setTxt('btn-3d-autorotate', t.autoRotate);
-    setTxt('btn-3d-reset', t.resetView);
     setTxt('lbl-throttle-pos', t.throttleLabel);
     setTxt('lbl-tel-rpm', t.telRpm);
     setTxt('lbl-tel-gear', t.telGear);
@@ -1548,7 +1494,6 @@ export function createIceController(
       btnGearUp.title = t.gearUpTitle;
       btnGearUp.setAttribute('aria-label', t.gearUpTitle);
     }
-    setTxt('lbl-tel-geo', t.telGeo);
     setTxt('lbl-cyl-phase-title', t.phaseHudTitle);
     setTxt('lbl-phase-int', t.phaseIntake);
     setTxt('lbl-phase-comp', t.phaseComp);
@@ -1561,21 +1506,11 @@ export function createIceController(
     setTxt('lbl-sum-disp', t.lblSumDisp);
     setTxt('lbl-sum-adm', t.lblSumAdm);
     setTxt('lbl-sum-build', t.lblSumBuild);
-    if (cfgPageTitle && t.pageTitles[currentPageIdx]) {
-      cfgPageTitle.textContent = t.pageTitles[currentPageIdx];
-    }
-    if (btnPagePrev) {
-      btnPagePrev.title = t.pagePrevTitle;
-      btnPagePrev.setAttribute('aria-label', t.pagePrevTitle);
-    }
-    if (btnPageNext) {
-      btnPageNext.title = t.pageNextTitle;
-      btnPageNext.setAttribute('aria-label', t.pageNextTitle);
-    }
     setTxt('lbl-formato', t.lblFormato);
     setTxt('lbl-bore', t.lblBore);
     setTxt('lbl-stroke', t.lblStroke);
     setTxt('lbl-v-angle', t.lblVAngle);
+    setTxt('lbl-v8-sound', t.lblV8Sound);
     setTxt('lbl-material', t.lblMaterial);
     setTxt('lbl-camshaft', t.lblCamshaft);
     setTxt('lbl-valve-type', t.lblValveType);
@@ -1607,14 +1542,7 @@ export function createIceController(
     setTxt('lbl-battery-kwh', t.lblBatteryKwh);
     setTxt('dyno-legend-ice', t.dynoLegendIce);
 
-    if (btnCutaway) {
-      const isCut = motor3D ? motor3D.cutaway : true;
-      btnCutaway.textContent = isCut ? t.cutawayOn : t.cutawayOff;
-      btnCutaway.title = t.cutawayTitle;
-    }
     explodedHandle?.syncUI();
-    if (btnAutoRotate3D) btnAutoRotate3D.title = t.autoRotateTitle;
-    if (btnReset3D) btnReset3D.title = t.resetViewTitle;
     if (throttleControlWrap) throttleControlWrap.title = t.throttleTitle;
     if (rangeThrottle) rangeThrottle.setAttribute('aria-label', t.throttleAria);
     if (btnUnitToggle) btnUnitToggle.title = t.unitBtnTitle;
@@ -1633,6 +1561,7 @@ export function createIceController(
     };
     mapOpts(selectFormato, t.fmtOpts as Record<string, string>);
     mapOpts(selectVAngle, t.vOpts as Record<string, string>);
+    mapOpts(selectV8Sound, t.v8SoundOpts as Record<string, string>);
     mapOpts(selectMaterial, t.matOpts as Record<string, string>);
     mapOpts(selectPistonMaterial, t.pistonMatOpts as Record<string, string>);
     syncCycleAndValvetrainUI();
@@ -1664,7 +1593,6 @@ export function createIceController(
     mapOpts(selectBatteryChem, t.batteryChemOpts as Record<string, string>);
     mapOpts(selectCellFormat, t.cellFormatOpts as Record<string, string>);
 
-    setTxt('gb-panel-title', t.gbPanelTitle);
     setTxt('lbl-gb-type', t.lblGbType);
     setTxt('lbl-gb-speeds', t.lblGbSpeeds);
     setTxt('lbl-clutch-type', t.lblClutchType);
@@ -1672,13 +1600,11 @@ export function createIceController(
     setTxt('lbl-gb-final', t.lblGbFinal);
     setTxt('lbl-gear-ratios', t.lblGearRatios);
     setTxt('btn-gear-ratios-reset', t.btnGearReset);
-    setTxt('exh-panel-title', t.exhPanelTitle);
     setTxt('lbl-exh-type', t.lblExhType);
     setTxt('lbl-exh-tips', t.lblExhTips);
     setTxt('lbl-exh-junction', t.lblExhJunction);
     if (selectExhaustJunction) selectExhaustJunction.title = t.exhJuncTitle;
     setTxt('lbl-exh-diam', t.lblExhDiam);
-    setTxt('el-panel-title', t.elPanelTitle);
     setTxt('btn-el-view-both', t.elViewBoth);
     setTxt('btn-el-view-motor', t.elViewMotor);
     setTxt('btn-el-view-battery', t.elViewBattery);
@@ -1688,24 +1614,6 @@ export function createIceController(
     setTxt('lbl-hv-voltage', t.lblHvVoltage);
     setTxt('lbl-hybrid-mode', t.lblHybridMode);
     setTxt('lbl-cell-format', t.lblCellFormat);
-    setTxt('btn-back-launcher', t.backLauncher);
-    if (btnBackLauncher) btnBackLauncher.title = t.backLauncherTitle;
-    setTxt('btn-top-engine', t.topEngine);
-    setTxt('btn-top-all', t.topAll);
-    setTxt('btn-gb-back-engine', t.viewEngineBtn);
-    setTxt('btn-exh-back-engine', t.viewEngineBtn);
-    setTxt('btn-el-back-engine', t.viewEngineBtn);
-    if (btnTopEngine) btnTopEngine.title = t.topEngineTitle;
-    if (btnTopGearbox) btnTopGearbox.title = t.topGearboxTitle;
-    if (btnTopExhaust) btnTopExhaust.title = t.topExhaustTitle;
-    if (btnTopElectric) btnTopElectric.title = t.topElectricTitle;
-    if (btnTopAll) btnTopAll.title = t.topAllTitle;
-    if (iceSubsystemsNav) {
-      iceSubsystemsNav.setAttribute(
-        'aria-label',
-        hybridEnabled ? t.subsystemsNavAriaHybrid : t.subsystemsNavAriaIce
-      );
-    }
 
     syncSubsystemUI();
     syncBoostControls(false);
@@ -1720,6 +1628,8 @@ export function createIceController(
     syncEnginePowerUI();
     atualizarMotor3D();
     atualizarWidget3();
+    menu.setLang(currentLang);
+    panel.setLang(currentLang);
   }
 
   // Event bindings
@@ -1739,8 +1649,6 @@ export function createIceController(
       motor3D.cutaway = !motor3D.cutaway;
       btnCutaway.classList.toggle('ativo', motor3D.cutaway);
       btnCutaway.setAttribute('aria-pressed', motor3D.cutaway ? 'true' : 'false');
-      const t = ICE_I18N[currentLang];
-      btnCutaway.textContent = motor3D.cutaway ? t.cutawayOn : t.cutawayOff;
       motor3D._needsRender = true;
     });
     btnAutoRotate3D?.addEventListener('click', () => {
@@ -1899,60 +1807,17 @@ export function createIceController(
     }
   });
 
-  btnTopEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnTopAll?.addEventListener('click', () =>
-    setViewAndPopover(viewMode === 'all' ? 'engine' : 'all', null)
-  );
-  btnGbBackEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnExhBackEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnElBackEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-
-  const bindSubViewBtn = (
-    btn: HTMLButtonElement | null,
-    modeName: 'gearbox' | 'exhaust'
-  ) => {
-    btn?.addEventListener('click', () => {
-      if (viewMode !== modeName) setViewAndPopover(modeName, modeName);
-      else setViewAndPopover(modeName, activeTopPopover === modeName ? null : modeName);
-    });
-  };
-  bindSubViewBtn(btnTopGearbox, 'gearbox');
-  bindSubViewBtn(btnTopExhaust, 'exhaust');
-
-  btnTopElectric?.addEventListener('click', () => {
-    const inElectric =
-      viewMode === 'electric' || viewMode === 'emotor' || viewMode === 'battery';
-    if (!inElectric) setViewAndPopover('electric', 'electric');
-    else setViewAndPopover(viewMode, activeTopPopover === 'electric' ? null : 'electric');
-  });
-  btnElViewBoth?.addEventListener('click', () => setViewAndPopover('electric', 'electric'));
-  btnElViewMotor?.addEventListener('click', () => setViewAndPopover('emotor', 'electric'));
-  btnElViewBattery?.addEventListener('click', () => setViewAndPopover('battery', 'electric'));
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(viewMode, null));
-  btnCloseExhaust?.addEventListener('click', () => setViewAndPopover(viewMode, null));
-  btnCloseElectric?.addEventListener('click', () => setViewAndPopover(viewMode, null));
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (
-      appState.activePowertrainMode !== 'ice' &&
-      appState.activePowertrainMode !== 'hybrid'
-    ) {
+  btnTopAll?.addEventListener('click', () => {
+    if (viewMode !== 'all') {
+      setView('all');
       return;
     }
-    if (document.body.classList.contains('clear-view-active')) return;
-    const settingsModal = document.getElementById('settings-backdrop');
-    const dbModal = document.getElementById('db-backdrop');
-    const guideModal = document.getElementById('guide-backdrop');
-    const modalOpen =
-      (settingsModal && !settingsModal.hidden) ||
-      (dbModal && !dbModal.hidden) ||
-      (guideModal && !guideModal.hidden);
-    if (modalOpen) return;
-    if (activeTopPopover !== null || viewMode !== 'engine') {
-      setViewAndPopover('engine', null);
-    }
+    viewMode = 'engine';
+    setView(viewForCategory(menu.current() ?? ''));
   });
+  btnElViewBoth?.addEventListener('click', () => setView('electric'));
+  btnElViewMotor?.addEventListener('click', () => setView('emotor'));
+  btnElViewBattery?.addEventListener('click', () => setView('battery'));
 
   selectHybridType?.addEventListener('change', () => {
     const pre = HYBRID_PRESETS[selectHybridType.value];
@@ -2135,6 +2000,7 @@ export function createIceController(
 
   [
     selectVAngle,
+    selectV8Sound,
     selectMaterial,
     selectPistonMaterial,
     selectCamshaft,
@@ -2169,35 +2035,30 @@ export function createIceController(
     selectFuelSystem.addEventListener('change', onFuelSysChange);
   }
 
-  btnPagePrev?.addEventListener('click', () => setActivePage(currentPageIdx - 1));
-  btnPageNext?.addEventListener('click', () => setActivePage(currentPageIdx + 1));
-  for (let pi = 0; pi < 5; pi++) {
-    byId(`page-dot-${pi}`)?.addEventListener('click', () => setActivePage(pi));
-  }
   btnBackLauncher?.addEventListener('click', onShowLauncher);
   window.addEventListener('resize', redrawDyno);
+
+  const menu = mountSideMenu(shell, ICE_MENU, {
+    onSelect: showCategory,
+    onInset: (inset) => motor3D?.setViewInset(inset),
+    onEscape: () => {
+      if (viewMode !== 'engine') setView('engine');
+    },
+  });
 
   syncCylinderOptionsForFormat();
   syncBoostControls(false);
   syncFuelSystemUI();
+  syncHybridUI();
   syncSubsystemUI();
   syncEnginePowerUI();
-  setActivePage(0);
+  showCategory(menu.current());
   atualizarDados();
 
   return {
     activate(isHybrid: boolean, lang: AppLang) {
       hybridEnabled = Boolean(isHybrid);
-      if (
-        !hybridEnabled &&
-        (viewMode === 'electric' || viewMode === 'emotor' || viewMode === 'battery')
-      ) {
-        viewMode = 'engine';
-      }
-      if (!hybridEnabled && activeTopPopover === 'electric') {
-        activeTopPopover = null;
-        popoverElectric?.classList.remove('aberto');
-      }
+      syncHybridUI();
       if (lang !== currentLang) {
         currentLang = lang;
         applyLanguage();
@@ -2205,8 +2066,7 @@ export function createIceController(
       syncSubsystemUI();
       atualizarDados();
       motor3D?.resumeLoop();
-      setActivePage(currentPageIdx);
-      redrawDyno();
+      showCategory(menu.current());
     },
     deactivate() {
       explodedHandle?.clear();
@@ -2216,8 +2076,8 @@ export function createIceController(
         engineSim.on = false;
         syncEnginePowerUI();
       }
-      setViewAndPopover('engine', null);
-      document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
+      setView('engine');
+      document.body.classList.remove('fine-tuner-page-open');
     },
     setLang(lang: AppLang) {
       if (lang !== currentLang) {
@@ -2228,9 +2088,7 @@ export function createIceController(
     refreshStudioBg() {
       if (motor3D) {
         motor3D.rebuildEnv();
-        const rightVis = dashboardMain ? !dashboardMain.classList.contains('dyno-hidden') : false;
-        const rightCompact = dashboardMain ? dashboardMain.classList.contains('dyno-compact') : false;
-        motor3D.setRightPanelVisible(rightVis, rightCompact);
+        motor3D.setRightPanelVisible(false);
       }
     },
     refreshPerfMode() {
@@ -2264,6 +2122,7 @@ export function createIceController(
     },
     loadConfig(cfg: Record<string, unknown>) {
       if (!cfg || typeof cfg !== 'object') return;
+      explodedHandle?.clear();
       if (typeof cfg.hybrid_enabled === 'boolean') hybridEnabled = cfg.hybrid_enabled;
       if (selectFormato && cfg.formato) selectFormato.value = String(cfg.formato);
       syncCylinderOptionsForFormat();
@@ -2334,6 +2193,7 @@ export function createIceController(
       }
       syncFuelSystemUI();
       if (selectVAngle && cfg.v_angle !== undefined) selectVAngle.value = String(cfg.v_angle);
+      if (selectV8Sound) selectV8Sound.value = cfg.v8_sound === 'Americano' ? 'Americano' : 'Europeu';
       if (selectMaterial && cfg.material) {
         const nextMat = cfg.material === 'Billet' ? 'Alumínio Billet' : String(cfg.material);
         selectMaterial.value = nextMat;
@@ -2463,6 +2323,7 @@ export function createIceController(
       }
       if (selectHybridMode && cfg.hybrid_mode) selectHybridMode.value = String(cfg.hybrid_mode);
 
+      syncHybridUI();
       syncSubsystemUI();
       atualizarDados();
       redrawDyno();
@@ -2483,7 +2344,11 @@ export function createIceController(
       this.loadConfig(merged as unknown as Record<string, unknown>);
     },
     setPage(pageIdx: number) {
-      setActivePage(pageIdx);
+      const categoryId =
+        pageIdx === RESULTS_PAGE ? 'results' : pageIdx === FINE_TUNER_PAGE ? 'tuner' : null;
+      if (categoryId === null && currentPageIdx === 0) return;
+      menu.open(categoryId, true);
+      showCategory(categoryId);
     },
     getPage() {
       return currentPageIdx;

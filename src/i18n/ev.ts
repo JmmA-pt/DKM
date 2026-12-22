@@ -29,8 +29,6 @@ export const EV_I18N = {
         gearTitle: 'Mudanças: prima Q (reduzir) ou E (subir)',
         gearDownTitle: 'Reduzir mudança (Q)',
         gearUpTitle: 'Subir mudança (E)',
-        telUnits: 'UNIDADES',
-        telGeo: 'ARQUITETURA',
         dynoTitle: 'DYNO CURVES',
         estPower: 'POTÊNCIA EST.',
         estTorque: 'BINÁRIO EST.',
@@ -40,34 +38,16 @@ export const EV_I18N = {
         standbyReady: 'Armado · 0 RPM (pronto)',
         cursorPrefix: 'Cursor',
         liveBadge: 'TEMPO REAL',
-        pageTitles: [
-            '1 · ARQUITETURA & ESTATOR',
-            '2 · ROTOR & ARREFECIMENTO',
-            '3 · INVERSOR, MAPA & RPM',
-            '4 · DADOS ELÉTRICOS & DYNO',
-            '5 · FINE TUNER MODE'
-        ],
-        pagePrevTitle: 'Página anterior',
-        pageNextTitle: 'Próxima página',
         backLauncher: '← Início',
         backLauncherTitle: 'Voltar ao ecrã inicial (ICE · Híbrido · 100% Elétrico)',
-        topEngine: '← Motor Elétrico',
-        topEngineTitle: 'Voltar ao modelo 3D do Motor Elétrico',
-        topGearbox: 'Redutor EV',
-        topGearboxTitle: 'Ver modelo separado do Redutor / Caixa EV 3D',
-        topBattery: 'Bateria',
-        topBatteryTitle: 'Ver modelo separado do Pack de Bateria HV 3D',
         topAll: 'Ver Tudo Junto',
         topAllTitle: 'Ver Motor Elétrico, Redutor EV e Bateria HV juntos em 3D',
-        viewEngineBtn: 'Ver Motor',
-        gbPanelTitle: 'REDUTOR & CAIXA EV',
         lblGbType: 'TIPO DE REDUTOR',
         lblGbSpeeds: 'ESTÁGIOS / VEL.',
         lblDiffType: 'DIFERENCIAL / VETOR.',
         lblGbFinal: 'REDUÇÃO FINAL',
         lblGearRatios: 'TAMANHO DAS MUDANÇAS (0.4 – 5)',
         btnGearReset: 'Repor',
-        batPanelTitle: 'PACK DE BATERIA HV',
         lblCellFormat: 'FORMATO DE CÉLULAS',
         lblPackArch: 'ARQUITETURA PACK',
         cellFormatOpts: {
@@ -87,22 +67,11 @@ export const EV_I18N = {
             'T-Pack Central': 'T-Pack Central',
             'Estrutural 800V': 'Estrutural Monobloco'
         },
-        packArchShort: {
-            'Skateboard (Piso)': 'Skateboard',
-            'T-Pack Central': 'T-Pack',
-            'Estrutural 800V': 'Estrutural'
-        },
         gbTypeOpts: {
             'Redutor 1V Direto': 'Redutor 1V Direto',
             'Caixa EV 2V': 'Caixa EV 2V (Tipo Taycan)',
             'E-CVT Planetária': 'Planetária (E-CVT)',
             'Coaxial Direto': 'Coaxial Concêntrico'
-        },
-        gbTypeShort: {
-            'Redutor 1V Direto': 'Redutor 1V',
-            'Caixa EV 2V': 'Caixa 2V',
-            'E-CVT Planetária': 'E-CVT',
-            'Coaxial Direto': 'Coaxial'
         },
         gbSpeedOpts: {
             '1': '1 Velocidade (Direta)',
@@ -110,19 +79,12 @@ export const EV_I18N = {
             'Contínua': 'Contínua (Planetária)'
         },
         gbSteplessLabel: 'Contínua',
-        gbSteplessShort: 'Cont.',
         gbSpeedsEcvtTitle: 'Planetária E-CVT tem variação contínua (sem estágios fixos)',
         diffOpts: {
             'Diferencial Aberto': 'Diferencial Aberto',
             'LSD Mecânico': 'LSD Mecânico',
             'e-LSD Vetorizado': 'e-LSD Vetorizado',
             'Spool Direto': 'Bloqueio Direto (Spool)'
-        },
-        diffShort: {
-            'Diferencial Aberto': 'Aberto',
-            'LSD Mecânico': 'LSD',
-            'e-LSD Vetorizado': 'e-LSD',
-            'Spool Direto': 'Spool'
         },
         finalDriveOpts: {
             '6.80': '6.80:1 (Alta Vel.)',
@@ -318,8 +280,6 @@ export const EV_I18N = {
         gearTitle: 'Gearbox: press Q (downshift) or E (upshift)',
         gearDownTitle: 'Downshift (Q)',
         gearUpTitle: 'Upshift (E)',
-        telUnits: 'MOTORS',
-        telGeo: 'ARCHITECTURE',
         dynoTitle: 'EV DYNO CURVES',
         estPower: 'EST. POWER',
         estTorque: 'EST. TORQUE',
@@ -329,34 +289,16 @@ export const EV_I18N = {
         standbyReady: 'Armed · 0 RPM (ready)',
         cursorPrefix: 'Cursor',
         liveBadge: 'REAL TIME',
-        pageTitles: [
-            '1 · ARCHITECTURE & STATOR',
-            '2 · ROTOR & COOLING',
-            '3 · INVERTER, MAP & RPM',
-            '4 · EV SPECS & DYNO',
-            '5 · FINE TUNER MODE'
-        ],
-        pagePrevTitle: 'Previous page',
-        pageNextTitle: 'Next page',
         backLauncher: '← Home',
         backLauncherTitle: 'Return to start screen (ICE · Hybrid · 100% Electric)',
-        topEngine: '← Electric Motor',
-        topEngineTitle: 'Return to 3D Electric Motor model',
-        topGearbox: 'EV Gearbox',
-        topGearboxTitle: 'View standalone 3D EV Reducer / Gearbox model',
-        topBattery: 'Battery',
-        topBatteryTitle: 'View standalone 3D HV Battery Pack model',
         topAll: 'View All Together',
         topAllTitle: 'View Electric Motor, EV Reducer & HV Battery Pack together in 3D',
-        viewEngineBtn: 'View Motor',
-        gbPanelTitle: 'EV REDUCER & GEARBOX',
         lblGbType: 'REDUCER / GEARBOX TYPE',
         lblGbSpeeds: 'STAGES / SPEEDS',
         lblDiffType: 'DIFFERENTIAL / TV',
         lblGbFinal: 'FINAL REDUCTION',
         lblGearRatios: 'GEAR RATIOS / SIZE (0.4 – 5)',
         btnGearReset: 'Reset',
-        batPanelTitle: 'HV BATTERY PACK',
         lblCellFormat: 'CELL FORMAT',
         lblPackArch: 'PACK ARCHITECTURE',
         cellFormatOpts: {
@@ -376,22 +318,11 @@ export const EV_I18N = {
             'T-Pack Central': 'Central T-Pack Spine',
             'Estrutural 800V': 'Structural Monocoque'
         },
-        packArchShort: {
-            'Skateboard (Piso)': 'Skateboard',
-            'T-Pack Central': 'T-Pack',
-            'Estrutural 800V': 'Structural'
-        },
         gbTypeOpts: {
             'Redutor 1V Direto': '1-Speed Direct Reduction',
             'Caixa EV 2V': '2-Speed EV (Taycan-Style)',
             'E-CVT Planetária': 'Planetary E-CVT',
             'Coaxial Direto': 'Concentric Coaxial Drive'
-        },
-        gbTypeShort: {
-            'Redutor 1V Direto': '1-Spd Red.',
-            'Caixa EV 2V': '2-Spd EV',
-            'E-CVT Planetária': 'E-CVT',
-            'Coaxial Direto': 'Coaxial'
         },
         gbSpeedOpts: {
             '1': '1-Speed (Direct)',
@@ -399,19 +330,12 @@ export const EV_I18N = {
             'Contínua': 'Stepless (Planetary)'
         },
         gbSteplessLabel: 'Stepless',
-        gbSteplessShort: 'Stepless',
         gbSpeedsEcvtTitle: 'Planetary E-CVT is continuously variable (no fixed gear ratios)',
         diffOpts: {
             'Diferencial Aberto': 'Open Differential',
             'LSD Mecânico': 'Mechanical Clutch LSD',
             'e-LSD Vetorizado': 'Active Torque-Vectoring e-LSD',
             'Spool Direto': 'Locked Direct Spool'
-        },
-        diffShort: {
-            'Diferencial Aberto': 'Open',
-            'LSD Mecânico': 'LSD',
-            'e-LSD Vetorizado': 'e-LSD',
-            'Spool Direto': 'Spool'
         },
         finalDriveOpts: {
             '6.80': '6.80:1 (High Speed)',

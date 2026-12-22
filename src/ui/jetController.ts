@@ -618,7 +618,6 @@ export function createJetController(onShowLauncher: () => void): JetController {
       viewer,
       btnExploded,
       shellRootId: 'app-jet',
-      alwaysAllowExploded: true,
       getLang: () => currentLang,
       getLabels: () => {
         const t = JET_I18N[currentLang] || JET_I18N.pt;

@@ -6,6 +6,8 @@ import './styles/ev.css';
 import './styles/steam.css';
 import './styles/jet.css';
 import './styles/chassis.css';
+import './styles/sideMenu.css';
+import './styles/enginePanel.css';
 
 import { appState } from './state/appState';
 import type { EngineSnapshot, EvConfig, IceConfig, SavedEngine } from './types/powertrain';
@@ -544,7 +546,7 @@ appState.onCadRealismChange(() => {
 
 appState.onFineTunerChange(() => {
   if (!appState.isFineTunerEnabled()) {
-    if (appState.activePowertrainMode === 'chassis' && chassisCtrl?.getPage() === 5) {
+    if (appState.activePowertrainMode === 'chassis' && chassisCtrl?.getPage() === 6) {
       chassisCtrl.setPage(0);
     } else if (appState.activePowertrainMode === 'electric' && evCtrl?.getPage() === 4) {
       evCtrl.setPage(0);

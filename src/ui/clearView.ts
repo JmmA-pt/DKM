@@ -55,6 +55,7 @@ export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewCon
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-3d-ctrl btn-clear-view-bottom';
+      btn.id = `clear-view-${shell.id}`;
       btn.setAttribute('aria-pressed', 'false');
       const badgeLive = headerRight.querySelector('.badge-live');
       if (badgeLive) {
@@ -72,6 +73,7 @@ export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewCon
         const cBtn = document.createElement('button');
         cBtn.type = 'button';
         cBtn.className = 'btn-3d-ctrl btn-chassis-garage-bottom';
+        cBtn.id = `chassis-garage-${shell.id}`;
         if (btn.nextSibling) {
           headerRight.insertBefore(cBtn, btn.nextSibling);
         } else {
@@ -94,7 +96,8 @@ export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewCon
       btn.classList.toggle('ativo', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.textContent = active ? t.on : t.off;
-      btn.title = active ? t.titleOn : t.titleOff;
+      // In the side menu shells the menu names the button.
+      if (!btn.classList.contains('side-moved')) btn.title = active ? t.titleOn : t.titleOff;
     });
     chassisBtns.forEach((btn) => {
       btn.textContent = `🔧 ${t.chassisBtn}`;
