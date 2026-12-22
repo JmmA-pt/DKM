@@ -10,6 +10,7 @@ import {
   getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
+  getRevUpLimit,
   getRevUpLoad,
   getGearRatio,
   getIceGearboxBehavior,
@@ -268,7 +269,9 @@ describe('gearboxSim', () => {
 
   it('lets the engine rev up much faster in neutral than in first gear', () => {
     const load = (gear: number) => getRevUpLoad(gear, getGearLoadMultiplier(gear, 6));
-    expect(load(0)).toBeLessThan(load(1) * 0.45);
+    expect(load(0)).toBeLessThan(load(1) * 0.2);
     expect(getRevUpLoad(3, 1.2)).toBe(1.2);
+    expect(19000 / getRevUpLimit(0, 19000, 22000)).toBeLessThan(0.2); // seconds to the limit
+    expect(getRevUpLimit(1, 19000, 22000)).toBe(22000);
   });
 });

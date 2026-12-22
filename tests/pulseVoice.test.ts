@@ -34,6 +34,22 @@ describe('buildPulseLoop', () => {
   });
 });
 
+describe('four-rotor sound', () => {
+  it('fires four times a turn, with the uneven beat of each turn and nothing slower', () => {
+    const loop = buildPulseLoop(pulseRecipe('WANKEL', 4, false)!, SR);
+    const firing = level(loop, 200); // 3000 rpm
+    expect(loop.every(Number.isFinite)).toBe(true);
+    expect(level(loop, 50) / firing).toBeGreaterThan(0.05);
+    expect(level(loop, 50) / firing).toBeLessThan(0.5);
+    expect(level(loop, 25) / firing).toBeLessThan(0.02); // half orders are for 4-stroke engines
+  });
+
+  it('is only for the four-rotor engine', () => {
+    expect(pulseRecipe('WANKEL', 2, false)).toBeNull();
+    expect(pulseRecipe('B', 4, false)).toBeNull();
+  });
+});
+
 describe('pulseRecipe', () => {
   it('covers 4-stroke V8, V10 and up, and keeps the same object for the same engine', () => {
     expect(pulseRecipe('V', 12, false)).toBe(pulseRecipe('V', 12, false));

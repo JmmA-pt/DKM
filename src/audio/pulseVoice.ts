@@ -3,8 +3,8 @@ import type { V8Sound } from '../types/powertrain';
 
 /** Engine speed at which the pulse loop is recorded: playbackRate 1. */
 const REF_RPM = 3000;
-/** Long enough that the repetition is not heard. */
-const CYCLES = 96;
+/** Turns of the crank in the loop: long enough that the repetition is not heard. */
+const TURNS = 192;
 
 function createRandom(): () => number {
   let seed = 7;
@@ -18,6 +18,8 @@ type Range = [base: number, rev: number, load: number];
 export interface PulseRecipe {
   /** Bank (0 or 1) of each combustion, in firing order. */
   banks: number[];
+  /** Turns of the crank in which all of them fire: 2 for a 4-stroke, 1 for a rotary. */
+  turns: 1 | 2;
   /** Loudness of the second bank: the lower, the more the rhythm of one bank is heard. */
   quiet: number;
   /** Weakens a combustion right after one of its own bank, and strengthens one after a pause. */
@@ -44,6 +46,7 @@ const firingBanks = (cylinders: number, v8Sound?: V8Sound) =>
 function highRevRecipe(cylinders: number): PulseRecipe {
   return {
     banks: firingBanks(cylinders),
+    turns: 2,
     quiet: 0.6,
     crowd: 0,
     uneven: 0.07,
@@ -65,6 +68,7 @@ function highRevRecipe(cylinders: number): PulseRecipe {
 
 const V8_EUROPEAN: PulseRecipe = {
   banks: firingBanks(8, 'Europeu'),
+  turns: 2,
   quiet: 0.6,
   crowd: 0,
   uneven: 0.07,
@@ -85,6 +89,7 @@ const V8_EUROPEAN: PulseRecipe = {
 
 const V8_AMERICAN: PulseRecipe = {
   banks: firingBanks(8, 'Americano'),
+  turns: 2,
   quiet: 0.28,
   crowd: 0.42,
   uneven: 0.12,
@@ -103,6 +108,31 @@ const V8_AMERICAN: PulseRecipe = {
   room: 0.24,
 };
 
+/**
+ * Four rotors, after the Mazda 787B (R26B). Fitted to the levels measured in recordings of the
+ * car: hoarse and deep when warming up at 3000 rpm, a clean scream with long harmonics flat out.
+ */
+const ROTARY_4: PulseRecipe = {
+  banks: [0, 1, 0, 1],
+  turns: 1,
+  quiet: 0.55,
+  crowd: 0,
+  uneven: 0.4,
+  decay: 3,
+  hiss: 0.2,
+  highpass: 40,
+  peaks: [
+    [130, 1.4, 6],
+    [620, 1, 2],
+    [1300, 1.2, 6],
+    [3300, 0.7, 11],
+  ],
+  low: [350, 2800, 7400],
+  drive: [0.26, 0.2, 0.34],
+  lope: 0.12,
+  room: 0.24,
+};
+
 const recipes = new Map<number, PulseRecipe>();
 
 /** The pulse sound of an engine, or null when it keeps the oscillator sound. */
@@ -112,6 +142,7 @@ export function pulseRecipe(
   twoStroke: boolean,
   v8Sound?: V8Sound
 ): PulseRecipe | null {
+  if (format === 'WANKEL' && cylinders === 4) return ROTARY_4;
   if (format !== 'V' || twoStroke) return null;
   if (cylinders === 8) return v8Sound === 'Americano' ? V8_AMERICAN : V8_EUROPEAN;
   if (cylinders < 10) return null;
@@ -121,15 +152,16 @@ export function pulseRecipe(
 }
 
 /**
- * 96 cycles of a 4-stroke V engine at 3000 rpm. Each combustion is a pulse of its own, slightly
+ * 192 turns of an engine at 3000 rpm. Each combustion is a pulse of its own, slightly
  * different from the last, and the banks differ, which gives the low orders of real engines.
  */
 export function buildPulseLoop(recipe: PulseRecipe, sampleRate: number): Float32Array<ArrayBuffer> {
   const { banks } = recipe;
   const cylinders = banks.length;
   const rnd = createRandom();
-  const cycle = (120 / REF_RPM) * sampleRate;
-  const n = Math.round(cycle * CYCLES);
+  const cycles = TURNS / recipe.turns;
+  const cycle = ((60 * recipe.turns) / REF_RPM) * sampleRate;
+  const n = Math.round(cycle * cycles);
   const out = new Float32Array(n);
   const gap = cycle / cylinders;
   const own = banks.map((bank, i) => {
@@ -137,7 +169,7 @@ export function buildPulseLoop(recipe: PulseRecipe, sampleRate: number): Float32
     while (banks[(i - since + cylinders) % cylinders] !== bank) since++;
     return (1 + recipe.uneven * rnd()) * (1 + recipe.crowd * (since - 2)) * (bank ? recipe.quiet : 1);
   });
-  for (let i = 0; i < CYCLES * cylinders; i++) {
+  for (let i = 0; i < cycles * cylinders; i++) {
     const amp = own[i % cylinders] * (1 + 0.09 * rnd());
     const at = Math.round(i * gap + gap * 0.02 * rnd());
     let hiss = 0;

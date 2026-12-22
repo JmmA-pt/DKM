@@ -9,6 +9,7 @@ import {
   getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
+  getRevUpLimit,
   getRevUpLoad,
   getOutputDriveScale,
   resolveGearRatios,
@@ -423,14 +424,15 @@ export function createEvController(
           Math.max(0, engineSim.currentRpm),
           false
         );
-        const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.14 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
+        const inNeutral = engineSim.currentGear <= 0;
+        const rotJ = Math.max(inNeutral ? 0.01 : 0.04, (engineSim.rotInertia || 0.14 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
         const rawDrive = (inst.torqueNm * 2.55 + inst.powerKw * 3.25) / rotJ;
         const thrGain = 0.2 + 0.8 * thr;
         const climbRate =
-          Math.max(120, Math.min(Math.max(34000, maxR * 0.75), rawDrive)) * thrGain;
+          Math.max(120, Math.min(getRevUpLimit(engineSim.currentGear, maxR, Math.max(34000, maxR * 0.75)), rawDrive)) * thrGain;
         const gap = targetRpm - engineSim.currentRpm;
         const rawStep = Math.min(gap, climbRate * dt);
-        const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * 11.5));
+        const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * (inNeutral ? 25 : 11.5)));
         engineSim.currentRpm += step;
       } else if (engineSim.currentRpm > targetRpm) {
         const decelDrop =

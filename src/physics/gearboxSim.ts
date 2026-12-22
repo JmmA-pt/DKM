@@ -507,7 +507,12 @@ export function getGearLoadMultiplier(
 
 /** Load while the revs climb: in neutral the engine only has to speed itself up. */
 export function getRevUpLoad(gear: number, gearLoad: number): number {
-  return gear <= 0 ? gearLoad * 0.5 : gearLoad;
+  return gear <= 0 ? gearLoad * 0.2 : gearLoad;
+}
+
+/** Fastest climb in rpm per second. In neutral any engine may reach its limit in about 0.15 s. */
+export function getRevUpLimit(gear: number, maxRpm: number, inGear: number): number {
+  return gear <= 0 ? maxRpm * 7 : inGear;
 }
 
 /**
