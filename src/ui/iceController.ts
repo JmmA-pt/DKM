@@ -10,6 +10,8 @@ import {
   formatGearLabel,
   getDefaultGearRatios,
   getGearLoadMultiplier,
+  getRevUpLimit,
+  getRevUpLoad,
   getIceGearboxBehavior,
   getIceMaxGears,
   getOutputDriveScale,
@@ -565,15 +567,16 @@ export function createIceController(
             Math.max(engineSim.currentRpm, idle),
             true
           );
-          const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * gearLoad);
+          const inNeutral = engineSim.currentGear <= 0;
+          const rotJ = Math.max(inNeutral ? 0.01 : 0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
           const rawDrive =
             ((inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ) * (1.0 + converterFlare * 0.85);
           const thrGain = 0.18 + 0.82 * thr;
           const climbRate =
-            Math.max(65, Math.min(Math.max(22000, maxR * 0.65), rawDrive)) * thrGain;
+            Math.max(65, Math.min(getRevUpLimit(engineSim.currentGear, maxR, Math.max(22000, maxR * 0.65)), rawDrive)) * thrGain;
           const gap = targetRpm - engineSim.currentRpm;
           const rawStep = Math.min(gap, climbRate * dt);
-          const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * 11.0));
+          const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * (inNeutral ? 25 : 11.0)));
           engineSim.currentRpm += step;
         } else if (engineSim.currentRpm > targetRpm) {
           const decelDrop =
@@ -930,6 +933,12 @@ export function createIceController(
     const lblVAngle = byId('lbl-v-angle');
     if (lblVAngle) lblVAngle.style.opacity = vAngleEnabled ? '' : '0.5';
 
+    syncV8SoundUI();
+    syncCycleAndValvetrainUI();
+  }
+
+  function syncV8SoundUI() {
+    const fmt = selectFormato ? selectFormato.value : 'I';
     const cylCount = selectCilindros ? parseInt(selectCilindros.value, 10) : 4;
     const v8SoundEnabled = fmt === 'V' && cylCount === 8;
     if (selectV8Sound) {
@@ -946,7 +955,6 @@ export function createIceController(
     }
     const lblV8Sound = byId('lbl-v8-sound');
     if (lblV8Sound) lblV8Sound.style.opacity = v8SoundEnabled ? '' : '0.5';
-    syncCycleAndValvetrainUI();
   }
 
   function syncBoostControls(resetToDefaults = false) {
@@ -1888,7 +1896,10 @@ export function createIceController(
   };
   selectFormato?.addEventListener('input', onFormatChanged);
   selectFormato?.addEventListener('change', onFormatChanged);
-  selectCilindros?.addEventListener('change', atualizarDados);
+  selectCilindros?.addEventListener('change', () => {
+    syncV8SoundUI();
+    atualizarDados();
+  });
   selectAdmissao?.addEventListener('change', () => {
     syncBoostControls(true);
     atualizarDados();

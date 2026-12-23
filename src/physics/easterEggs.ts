@@ -35,6 +35,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 104,
       stroke: 91,
@@ -58,7 +59,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Automática',
       gearbox_speeds: 8,
       clutch_type: 'Conversor de Binário',
-      final_drive: 2.92,
+      final_drive: 3.09,
+      gear_ratios: [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67],
       exhaust_type: 'Sport Cat-Back',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'H-Pipe',
@@ -82,6 +84,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 92,
       stroke: 95,
@@ -132,6 +135,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 92,
       stroke: 95,
@@ -156,7 +160,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       damper: 'ATI Super Damper',
       gearbox_type: 'E-CVT',
       clutch_type: 'Conversor de Binário',
-      final_drive: 2.92,
+      final_drive: 3.09,
+      gear_ratios: [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67],
       exhaust_type: 'Inconel 4-1',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'X-Pipe',
@@ -893,14 +898,37 @@ export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
 
 const DISCOVERED_EGGS_KEY = 'dkm_discovered_secrets_v2';
 
+const LOCALHOST_STARTER_EGGS = [
+  'freedom_v8',
+  'yamahas_revenge',
+  'le_mans_1991',
+  'forbidden_v16',
+  'f1_v10_screaming',
+];
+
+function isLocalhost(): boolean {
+  try {
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
 export function getDiscoveredEasterEggIds(): string[] {
   try {
     const raw = window.localStorage.getItem(DISCOVERED_EGGS_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      if (isLocalhost()) {
+        window.localStorage.setItem(DISCOVERED_EGGS_KEY, JSON.stringify(LOCALHOST_STARTER_EGGS));
+        return [...LOCALHOST_STARTER_EGGS];
+      }
+      return [];
+    }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
-    return [];
+    return isLocalhost() ? [...LOCALHOST_STARTER_EGGS] : [];
   }
 }
 
