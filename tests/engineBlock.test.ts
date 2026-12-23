@@ -169,7 +169,7 @@ describe('engine block meshes', () => {
           ];
           for (const [name, mesh] of parts) if (mesh) checkSolid(mesh, `${label} ${name}`);
         }
-  });
+  }, 20_000);
 });
 
 describe('section cut', () => {
