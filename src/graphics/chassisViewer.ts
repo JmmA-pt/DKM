@@ -363,16 +363,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         matEn: suMat.labelEn,
         explode: [0, 0.55, 0.58],
       },
-      dynoBed: {
-        id: 'chassis-dyno-rollers',
-        namePt: 'Dinamómetro de Rolos 4WD (Fosso no Piso)',
-        nameEn: 'In-Ground 4WD Chassis Dyno Rollers',
-        sizePt: `4 Estações de Cilindros Duplos · Entre-eixos ${c.wheelbase_mm} mm`,
-        sizeEn: `4 Twin-Roller Cradles · Tracked to ${c.wheelbase_mm} mm`,
-        matPt: 'Aço Estriado Endurecido + Freio Eddy-Current',
-        matEn: 'Knurled Hardened Steel + Eddy-Current Absorber',
-        explode: [0, 0, 0],
-      },
     };
   }
 
@@ -1947,8 +1937,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         'bevelBox',
         this.matTRS(ax, floorY + 0.02, 0, 0, 0, 0, 0.86, 0.08, pitSpanZ),
         dynoBedCol,
-        S_MATTE,
-        M.dynoBed
+        S_MATTE
       );
       // Front & rear steel entry ramps / pit curb plates + hazard trim strips
       for (const sgnX of [-1, 1]) {
@@ -1956,15 +1945,13 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           'bevelBox',
           this.matTRS(ax + sgnX * 0.42, floorY + 0.06, 0, 0, 0, 0, 0.14, 0.10, pitSpanZ + 0.06),
           dynoSteelCol,
-          S_CAST,
-          M.dynoBed
+          S_CAST
         );
         pushOp(
           'bevelBox',
           this.matTRS(ax + sgnX * 0.46, floorY + 0.112, 0, 0, 0, 0, 0.045, 0.016, pitSpanZ + 0.04),
           dynoTrimCol,
-          S_PAINT,
-          M.dynoBed
+          S_PAINT
         );
       }
       // Side pit curb rails & central Eddy-Current power absorber housing
@@ -1973,9 +1960,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           'bevelBox',
           this.matTRS(ax, floorY + 0.06, side * (pitSpanZ * 0.5 + 0.03), 0, 0, 0, 0.94, 0.10, 0.09),
           dynoSteelCol,
-          S_CAST,
-          M.dynoBed,
-          side
+          S_CAST
         );
         // Pillow-block bearing pedestals flanking each wheel's twin dyno cylinders
         const rotCenterZ = side * (trackHalfZ + 0.02);
@@ -1984,9 +1969,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
             'bevelBox',
             this.matTRS(ax, floorY + 0.105, bz, 0, 0, 0, 0.56, 0.13, 0.055),
             C_FRAME_ALUM,
-            S_CNC,
-            M.dynoBed,
-            side
+            S_CNC
           );
         }
       }
@@ -1995,15 +1978,13 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         'cyl',
         this.matTRS(ax, floorY + 0.12, 0, Math.PI * 0.5, 0, 0, 0.155, 0.28, 0.155),
         [0.14, 0.18, 0.24, 1.0],
-        S_CNC,
-        M.dynoBed
+        S_CNC
       );
       pushOp(
         'cyl',
         this.matTRS(ax, floorY + 0.12, 0, Math.PI * 0.5, 0, 0, 0.17, 0.06, 0.17),
         dynoTrimCol,
-        S_PAINT,
-        M.dynoBed
+        S_PAINT
       );
     }
 
@@ -2014,8 +1995,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         'bevelBox',
         this.matTRS((frontX + rearX) * 0.5, floorY + 0.025, 0, 0, 0, 0, syncDeckLen, 0.06, 0.34),
         dynoSteelCol,
-        S_CAST,
-        M.dynoBed
+        S_CAST
       );
     }
 
@@ -2312,7 +2292,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     for (const ax of [frontX, rearX]) {
       for (const side of [-1, 1]) {
         const rz = side * (trackHalfZ + 0.02);
-        const dynoSideMeta = this.sideMeta(M.dynoBed, side);
         for (const rOffX of [-0.175, 0.175]) {
           const rx = ax + rOffX;
           this.drawDynamicItem(
@@ -2320,8 +2299,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
             'cyl',
             this.matTRS(rx, rollerY, rz, Math.PI * 0.5, 0, rollerAng, rollerR, rollerLen, rollerR),
             rollerBodyCol,
-            S_CNC,
-            dynoSideMeta
+            S_CNC
           );
           for (const endZ of [-rollerLen * 0.44, 0, rollerLen * 0.44]) {
             this.drawDynamicItem(
@@ -2339,8 +2317,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
                 rollerR * 1.045
               ),
               endZ === 0 ? rollerRingCol : C_HUB_STEEL,
-              endZ === 0 ? S_PAINT : S_CHROME,
-              dynoSideMeta
+              endZ === 0 ? S_PAINT : S_CHROME
             );
           }
           this.drawDynamicItem(
@@ -2358,8 +2335,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
               0.048
             ),
             C_GOLD_BOBBIN,
-            S_CNC,
-            dynoSideMeta
+            S_CNC
           );
         }
       }
@@ -2374,7 +2350,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         rollerAng,
         C_HUB_STEEL,
         S_CHROME,
-        M.dynoBed,
+        undefined,
         false
       );
     }

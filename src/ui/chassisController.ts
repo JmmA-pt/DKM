@@ -8,6 +8,9 @@ import {
   CHASSIS_FRAME_TYPE_SPECS,
   CHASSIS_MATERIAL_SPECS,
   computeChassisMetrics,
+  computeChassisTrackDynamics,
+  computeEffectiveInertialMassKg,
+  computeVehicleDragForceN,
   DIFF_MATERIAL_SPECS,
   DIFF_TYPE_SPECS,
   DRIVETRAIN_MATERIAL_SPECS,
@@ -91,6 +94,7 @@ const CHASSIS_I18N = {
     resetView: 'Repor Vista',
     brakeActive: '🔥 A Travar...',
     brakeIdle: '🛑 Testar Travão',
+    brakeTitle: 'Clique para manter travado · Atalho Shift trava enquanto premir',
     engineOn: 'Motor Ligado',
     engineOff: 'Ligar Motor',
     saveComboBtn: '💾 Guardar Chassis + Motor',
@@ -101,6 +105,8 @@ const CHASSIS_I18N = {
     gearDownTitle: 'Reduzir mudança (Q)',
     gearUpTitle: 'Subir mudança (E)',
     telSpeedLbl: 'ROLOS',
+    telTorqueLbl: 'BINÁRIO DYNO',
+    peakWord: 'Máx',
     telLaunchLbl: 'TRAÇÃO ARRANQUE',
     telBrakeLbl: '100–0 KM/H',
     telLatLbl: 'CURVA LATERAL',
@@ -160,6 +166,7 @@ const CHASSIS_I18N = {
     resetView: 'Reset View',
     brakeActive: '🔥 Braking...',
     brakeIdle: '🛑 Test Brake',
+    brakeTitle: 'Click to keep brake locked on · Hold Shift to brake momentarily',
     engineOn: 'Engine Running',
     engineOff: 'Start Engine',
     saveComboBtn: '💾 Save Chassis + Engine',
@@ -170,6 +177,8 @@ const CHASSIS_I18N = {
     gearDownTitle: 'Downshift (Q)',
     gearUpTitle: 'Upshift (E)',
     telSpeedLbl: 'ROLLERS',
+    telTorqueLbl: 'DYNO TORQUE',
+    peakWord: 'Peak',
     telLaunchLbl: 'LAUNCH GRIP',
     telBrakeLbl: '100–0 KM/H',
     telLatLbl: 'LATERAL GRIP',
@@ -277,9 +286,43 @@ export function createChassisController(hooks: {
 
   let currentLang: AppLang = appState.appLang || 'pt';
   let currentPage = 0;
-  let brakingActive = false;
+  let brakeLatched = false;
+  let shiftBrakeHeld = false;
   let wheelSpeedKmh = 0;
   let brakeHeat = 0;
+  let measuredDynoTorqueNm = 0;
+  let measuredDynoPowerKw = 0;
+  let peakDynoTorqueNm = 0;
+  let peakDynoPowerKw = 0;
+
+  const isBrakingNow = () => brakeLatched || shiftBrakeHeld;
+
+  function syncBrakeButtonUI() {
+    if (!btnBrake) return;
+    const t = CHASSIS_I18N[currentLang];
+    const active = isBrakingNow();
+    btnBrake.classList.toggle('ativo', active);
+    btnBrake.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btnBrake.textContent = active ? t.brakeActive : t.brakeIdle;
+    btnBrake.title = t.brakeTitle;
+  }
+
+  function releaseShiftBrake() {
+    if (!shiftBrakeHeld) return;
+    shiftBrakeHeld = false;
+    syncBrakeButtonUI();
+  }
+
+  function formatMeasuredDynoText(): string {
+    const t = CHASSIS_I18N[currentLang];
+    if (measuredDynoTorqueNm > 0.5) {
+      return `${Math.round(measuredDynoTorqueNm)} Nm · ${Math.round(measuredDynoPowerKw)} kW`;
+    }
+    if (peakDynoTorqueNm > 0.5 && wheelSpeedKmh > 1) {
+      return `0 Nm (${t.peakWord} ${Math.round(peakDynoTorqueNm)})`;
+    }
+    return '0 Nm · 0 kW';
+  }
 
   let engineOn = false;
   let spaceHeld = false;
@@ -527,7 +570,7 @@ export function createChassisController(hooks: {
       effPct: 94,
       regenKw: 180,
       rotorIdealKg: 14.5,
-      isRegening: brakingActive,
+      isRegening: isBrakingNow(),
       hoverRpm: null,
     };
   }
@@ -539,7 +582,7 @@ export function createChassisController(hooks: {
     ? new Chassis3DViewer(canvas, {
         isActiveMode: isChassisActive,
         isRollRunning: () => wheelSpeedKmh > 0.2,
-        isBraking: () => brakingActive,
+        isBraking: isBrakingNow,
         isEngineOn: () => engineOn,
         getEngineRpm: () => (engineOn ? currentRpm : 0),
         getWheelSpeedKmh: () => wheelSpeedKmh,
@@ -551,15 +594,47 @@ export function createChassisController(hooks: {
           const inShiftCut = now < shiftCutUntil;
           const thr = inShiftCut ? 0.05 : effectiveThr;
           const coolRate = (metrics.thermalFadeResistancePct / 100) * 0.55;
+          const cfgNow = appState.getChassisConfig();
+          const chassisDyn = computeChassisTrackDynamics(cfgNow);
+          const wheelRadiusM = chassisDyn.wheelRadiusM;
+          const vehicleMassKg = Math.max(650, metrics.chassisTotalMassKg + ptCache.powertrainWeightKg);
+
+          // Road-load dyno resistance: realistic aero drag, tire rolling resistance, and roller load
+          // without aggressive artificial eddy-current braking so the car's brakes still do most of the stopping work.
+          const computeRoadAndRollerDragN = (speedMs: number) =>
+            computeVehicleDragForceN({
+              massKg: vehicleMassKg,
+              cdA: chassisDyn.cdA,
+              crr: chassisDyn.crr,
+              speedMs,
+              downforceClA: chassisDyn.downforceClA,
+            }) +
+            vehicleMassKg * (0.36 + 0.0024 * speedMs);
+
+          const applyCoastResistance = (stepDt: number, extraEngineBrakeForceN = 0, massRef = vehicleMassKg) => {
+            if (wheelSpeedKmh > 0.1) {
+              const speedMs = wheelSpeedKmh / 3.6;
+              const coastDecelMs2 = (computeRoadAndRollerDragN(speedMs) + extraEngineBrakeForceN) / massRef;
+              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - coastDecelMs2 * 3.6 * stepDt);
+            } else {
+              wheelSpeedKmh = 0;
+            }
+            brakeHeat = Math.max(0, brakeHeat - stepDt * (0.28 + coolRate));
+          };
 
           const applyBraking = (stepDt: number) => {
-            if (wheelSpeedKmh > 0.5) {
-              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * stepDt);
+            if (wheelSpeedKmh > 0.25) {
+              const fadePenalty = brakeHeat * (1 - metrics.thermalFadeResistancePct / 135) * 0.22;
+              const effBrakeG = Math.max(0.45, metrics.brakeDecelG * (1 - fadePenalty));
+              const speedMs = wheelSpeedKmh / 3.6;
+              const roadDragMs2 = computeRoadAndRollerDragN(speedMs) / vehicleMassKg;
+              const decelMs2 = effBrakeG * 9.81 + roadDragMs2;
+              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - decelMs2 * 3.6 * stepDt);
               brakeHeat = Math.min(
                 1,
                 brakeHeat +
                   stepDt *
-                    (wheelSpeedKmh > 10 ? 0.95 : 0.25) *
+                    (wheelSpeedKmh > 10 ? 0.92 : 0.22) *
                     (1.2 - metrics.thermalFadeResistancePct / 150)
               );
             } else {
@@ -568,6 +643,9 @@ export function createChassisController(hooks: {
             }
           };
 
+          measuredDynoTorqueNm = 0;
+          measuredDynoPowerKw = 0;
+
           if (engineOn) {
             const ratioIdx = Math.max(0, Math.min(ptCache.gearRatios.length - 1, currentGear - 1));
             const activeRatio = currentGear >= 1 ? (ptCache.gearRatios[ratioIdx] ?? 1.0) : 0;
@@ -575,7 +653,7 @@ export function createChassisController(hooks: {
               currentGear >= 1
                 ? Math.max(0.4, activeRatio * (ptCache.finalDrive || (isEv ? 9.73 : 3.73)))
                 : 0;
-            const wheelCircM = 2 * Math.PI * 0.33;
+            const wheelCircM = 2 * Math.PI * wheelRadiusM;
 
             const startingUp =
               !isEv &&
@@ -597,11 +675,10 @@ export function createChassisController(hooks: {
                 }
                 const blend = Math.min(1, dt * (startStep.phase === 'crank' ? 28 : 16));
                 currentRpm += (startStep.rpm - currentRpm) * blend;
-                if (brakingActive) {
+                if (isBrakingNow()) {
                   applyBraking(dt);
                 } else {
-                  wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
-                  brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+                  applyCoastResistance(dt);
                 }
                 return true;
               })();
@@ -609,7 +686,7 @@ export function createChassisController(hooks: {
             if (!startingUp) {
               if (spaceHeld || isEv) starterStartAt = 0;
 
-              if (brakingActive) {
+              if (isBrakingNow()) {
                 applyBraking(dt);
                 if (currentGear === 0) {
                   // In Neutral the engine is disconnected from the wheels/brakes and revs freely
@@ -637,8 +714,7 @@ export function createChassisController(hooks: {
                   currentRpm += (ptCache.idleRpm - currentRpm) * Math.min(1, dt * 6);
                 }
               } else if (currentGear === 0) {
-                wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 28);
-                brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+                applyCoastResistance(dt);
                 const targetFreeRpm =
                   ptCache.idleRpm + thr * Math.max(500, ptCache.maxRpm - ptCache.idleRpm);
                 const rate = thr > 0.05 ? (isEv ? 14 : 9.5) : isEv ? 6 : 4.2;
@@ -651,23 +727,66 @@ export function createChassisController(hooks: {
 
                 if (thr > 0.02) {
                   const speedMs = wheelSpeedKmh / 3.6;
-                  const vehicleMassKg = Math.max(650, metrics.chassisTotalMassKg + ptCache.powertrainWeightKg);
+                  const gearRpmNow = ((speedMs / wheelCircM) * 60) * totalDriveRatio;
+                  const revCutFactor =
+                    gearRpmNow > ptCache.maxRpm
+                      ? Math.max(0, Math.min(1, 1 - (gearRpmNow - ptCache.maxRpm) / (ptCache.maxRpm * 0.015)))
+                      : 1;
                   const rawWheelForceN =
-                    (sample.torqueNm * totalDriveRatio * metrics.drivetrainEfficiency * thr) / 0.33;
-                  // Launch grip limits peak low-speed traction without penalizing aero top speed
-                  const maxLaunchForceN = vehicleMassKg * 9.81 * Math.min(2.15, 1.35 * metrics.launchGripMult);
-                  const wheelForceN = speedMs < 24 ? Math.min(rawWheelForceN, maxLaunchForceN) : rawWheelForceN;
-                  // Match Track Sim aero & rolling model (cdA=0.68, aero cap 160 m/s * 1.01 = 582 km/h)
-                  const dragN = vehicleMassKg * 9.81 * 0.012 + 0.5 * 1.225 * 0.68 * speedMs * speedMs;
-                  const accelMs2 = Math.max(-2.5, Math.min(24, (wheelForceN - dragN) / vehicleMassKg));
-                  const vCurGearTopKmh = (((ptCache.maxRpm * 1.01) / totalDriveRatio) * wheelCircM * 60) / 1000;
-                  const vCapKmh = Math.min(582, Math.max(30, vCurGearTopKmh));
-                  wheelSpeedKmh = Math.max(0, Math.min(vCapKmh, wheelSpeedKmh + accelMs2 * 3.6 * dt));
+                    (sample.torqueNm * totalDriveRatio * metrics.drivetrainEfficiency * thr * revCutFactor) /
+                    wheelRadiusM;
+                  // Downforce + launch grip limit tire traction dynamically without artificial top-speed cutoffs
+                  const downforceN = 0.5 * 1.225 * chassisDyn.downforceClA * speedMs * speedMs;
+                  const launchGrip = speedMs < 24 ? Math.max(0.82, metrics.launchGripMult) : 1.0;
+                  const maxTractionForceN =
+                    (vehicleMassKg * 9.81 + downforceN) * Math.min(2.25, chassisDyn.muBase * 1.05 * launchGrip);
+                  const wheelForceN = Math.min(rawWheelForceN, maxTractionForceN);
+
+                  // Freewheel dyno torque/power measurement at the hubs/rollers (reflects drivetrain efficiency & grip)
+                  measuredDynoTorqueNm = Math.max(0, (wheelForceN * wheelRadiusM) / Math.max(0.4, totalDriveRatio));
+                  measuredDynoPowerKw = Math.max(0, (wheelForceN * speedMs) / 1000);
+                  if (measuredDynoTorqueNm > peakDynoTorqueNm) peakDynoTorqueNm = measuredDynoTorqueNm;
+                  if (measuredDynoPowerKw > peakDynoPowerKw) peakDynoPowerKw = measuredDynoPowerKw;
+
+                  const dragN = computeRoadAndRollerDragN(speedMs);
+                  const effectiveMassKg = computeEffectiveInertialMassKg(
+                    vehicleMassKg,
+                    totalDriveRatio,
+                    metrics.unsprungWeightDeltaKg
+                  );
+                  const accelMs2 = Math.max(-4.5, Math.min(26, (wheelForceN - dragN) / effectiveMassKg));
+                  const vCurGearTopKmh = Math.max(
+                    30,
+                    (((ptCache.maxRpm * 1.015) / totalDriveRatio) * wheelCircM * 60) / 1000
+                  );
+                  wheelSpeedKmh = Math.max(0, Math.min(vCurGearTopKmh, wheelSpeedKmh + accelMs2 * 3.6 * dt));
                 } else {
-                  const idleCreepKmh = isEv
-                    ? 0
-                    : Math.min(45, ((ptCache.idleRpm / Math.max(1, totalDriveRatio)) * wheelCircM * 60) / 1000);
-                  wheelSpeedKmh += (idleCreepKmh - wheelSpeedKmh) * Math.min(1, dt * 0.65);
+                  const speedMs = wheelSpeedKmh / 3.6;
+                  const idleCreepKmh =
+                    !isEv && currentGear === 1
+                      ? Math.min(12, ((ptCache.idleRpm / Math.max(1, totalDriveRatio)) * wheelCircM * 60) / 1000)
+                      : 0;
+                  if (!isEv && wheelSpeedKmh < idleCreepKmh) {
+                    wheelSpeedKmh = Math.min(
+                      idleCreepKmh,
+                      wheelSpeedKmh + (idleCreepKmh - wheelSpeedKmh) * Math.min(1, dt * 1.4)
+                    );
+                  } else {
+                    const effectiveMassKg = computeEffectiveInertialMassKg(
+                      vehicleMassKg,
+                      totalDriveRatio,
+                      metrics.unsprungWeightDeltaKg
+                    );
+                    const coupledRpmNow = (speedMs / wheelCircM) * 60 * totalDriveRatio;
+                    const rpmLoadFrac = Math.max(0.22, Math.min(1.15, coupledRpmNow / Math.max(1500, ptCache.maxRpm)));
+                    const engBrakeFrac = isEv ? 0.16 : 0.18;
+                    const engBrakeTorqueNm = Math.max(14, ptCache.peakTorqueNm * engBrakeFrac * rpmLoadFrac);
+                    const engBrakeForceN =
+                      speedMs > 1.0
+                        ? (engBrakeTorqueNm * totalDriveRatio * (2 - metrics.drivetrainEfficiency)) / wheelRadiusM
+                        : 0;
+                    applyCoastResistance(dt, engBrakeForceN, effectiveMassKg);
+                  }
                 }
 
                 const wheelRpm = (wheelSpeedKmh / 3.6 / wheelCircM) * 60;
@@ -680,7 +799,8 @@ export function createChassisController(hooks: {
                       )
                     : Math.max(ptCache.idleRpm, coupledRpm);
                 const clampedTarget = Math.min(ptCache.maxRpm * 0.995, slipTarget);
-                currentRpm += (clampedTarget - currentRpm) * Math.min(1, dt * 11);
+                const rpmBlendRate = thr > 0.05 ? 11 : 7.5;
+                currentRpm += (clampedTarget - currentRpm) * Math.min(1, dt * rpmBlendRate);
 
                 const behavior = isEv
                   ? getEvGearboxBehavior(ptCache.evCfg.gearbox_type, ptCache.evCfg.diff_type, ptCache.finalDrive)
@@ -721,16 +841,22 @@ export function createChassisController(hooks: {
             starterStartAt = 0;
             currentRpm = Math.max(0, currentRpm - dt * 2600);
             engineAudio.silence();
-            if (brakingActive) {
+            if (isBrakingNow()) {
               applyBraking(dt);
             } else {
-              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
-              brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
+              applyCoastResistance(dt);
             }
+          }
+
+          if (wheelSpeedKmh < 0.5 && thr <= 0.02) {
+            peakDynoTorqueNm = 0;
+            peakDynoPowerKw = 0;
           }
 
           const speedEl = byId<HTMLElement>('chassis-tel-speed');
           if (speedEl) speedEl.textContent = `${Math.round(wheelSpeedKmh)} km/h`;
+          const torqueEl = byId<HTMLElement>('chassis-tel-torque');
+          if (torqueEl) torqueEl.textContent = formatMeasuredDynoText();
           if (liveRpmVal) liveRpmVal.textContent = `${Math.round(currentRpm)} RPM`;
           updateRpmRedlineVisual(telRpmPill, liveRpmVal, lblTelRpm, engineOn, currentRpm, ptCache.maxRpm);
           syncEngineAndGearControlsUI(now);
@@ -920,6 +1046,7 @@ export function createChassisController(hooks: {
     );
 
     setTxt('chassis-tel-speed', `${Math.round(wheelSpeedKmh)} km/h`);
+    setTxt('chassis-tel-torque', formatMeasuredDynoText());
     setTxt('chassis-tel-launch', `×${m.launchGripMult.toFixed(2)}`);
     setTxt('chassis-tel-brake', `${m.brakeDistance100To0M.toFixed(1)} m`);
     setTxt('chassis-tel-lat', `×${m.lateralGripMult.toFixed(2)} G`);
@@ -987,11 +1114,7 @@ export function createChassisController(hooks: {
       `${brkMatLabel} · ${cfg.brake_front_size_mm}/${cfg.brake_rear_size_mm} mm · ${cfg.brake_front_pistons}/${cfg.brake_rear_pistons}P · ${m.brakeDecelG.toFixed(2)}G (${t.fadeWord} ${m.thermalFadeResistancePct}%)`
     );
 
-    if (btnBrake) {
-      btnBrake.classList.toggle('ativo', brakingActive);
-      btnBrake.setAttribute('aria-pressed', brakingActive ? 'true' : 'false');
-      btnBrake.textContent = brakingActive ? t.brakeActive : t.brakeIdle;
-    }
+    syncBrakeButtonUI();
     syncEngineAndGearControlsUI();
   }
 
@@ -1022,6 +1145,7 @@ export function createChassisController(hooks: {
       btnGearUp.setAttribute('aria-label', t.gearUpTitle);
     }
     setTxt('chassis-lbl-tel-speed', t.telSpeedLbl);
+    setTxt('chassis-lbl-tel-torque', t.telTorqueLbl);
     setTxt('chassis-lbl-tel-launch', t.telLaunchLbl);
     setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
     setTxt('chassis-lbl-tel-lat', t.telLatLbl);
@@ -1196,9 +1320,10 @@ export function createChassisController(hooks: {
 
   btnSaveCombo?.addEventListener('click', () => hooks.onOpenSaveWithChassis?.());
 
-  btnBrake?.addEventListener('click', () => {
-    brakingActive = !brakingActive;
-    syncTelemetryAndCards();
+  btnBrake?.addEventListener('click', (e) => {
+    brakeLatched = !brakeLatched;
+    if (e.detail > 0) btnBrake.blur();
+    syncBrakeButtonUI();
   });
 
   btnEnginePower?.addEventListener('click', () => {
@@ -1223,9 +1348,13 @@ export function createChassisController(hooks: {
   btnGearDown?.addEventListener('click', () => shiftGear(-1));
   btnGearUp?.addEventListener('click', () => shiftGear(1));
 
-  window.addEventListener('blur', releaseSpaceThrottle);
+  const releaseInputs = () => {
+    releaseSpaceThrottle();
+    releaseShiftBrake();
+  };
+  window.addEventListener('blur', releaseInputs);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseSpaceThrottle();
+    if (document.hidden) releaseInputs();
   });
   window.addEventListener('keydown', (e) => {
     if (!isChassisActive()) return;
@@ -1238,6 +1367,13 @@ export function createChassisController(hooks: {
         active.tagName === 'SELECT');
     if (isTypingField) return;
 
+    if (e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (!shiftBrakeHeld) {
+        shiftBrakeHeld = true;
+        syncBrakeButtonUI();
+      }
+      return;
+    }
     if ((e.code === 'KeyQ' || e.key.toLowerCase() === 'q') && !e.repeat) {
       if (ptCache.mode === 'electric' && maxGears <= 1) return;
       e.preventDefault();
@@ -1266,6 +1402,9 @@ export function createChassisController(hooks: {
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space') releaseSpaceThrottle();
+    if (e.key === 'Shift' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      releaseShiftBrake();
+    }
   });
 
   window.addEventListener('resize', () => {
@@ -1298,9 +1437,11 @@ export function createChassisController(hooks: {
       explodedHandle?.syncUI();
     },
     deactivate() {
-      brakingActive = false;
+      brakeLatched = false;
+      shiftBrakeHeld = false;
       starterStartAt = 0;
       releaseSpaceThrottle();
+      syncBrakeButtonUI();
       engineAudio.silence();
       if (engineOn) {
         engineOn = false;

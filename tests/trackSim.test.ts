@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CHASSIS_CONFIG } from '../src/physics/chassisPhysics';
 import { ENGINE_EASTER_EGGS } from '../src/physics/easterEggs';
 import { DEFAULT_ICE_SAMPLE } from '../src/physics/trackPresets';
 import { computeEvDyno } from '../src/physics/evPhysics';
@@ -430,5 +431,81 @@ describe('trackSim', () => {
       expect(est.estLapTimeSec).toBeGreaterThan(45);
       expect(est.estTopSpeedKmh).toBeGreaterThan(150);
     }
+  });
+
+  it('uses configured chassis_type aero, weight, grip, and wheel size in Track Sim instead of generic track defaults', () => {
+    const monza = buildTrackGeometry('monza');
+    const drag = buildTrackGeometry('drag_strip');
+    const cfg = makeIceConfig({
+      cilindros: 8,
+      admissao: 'Turbo',
+      turbo_bar: 1.5,
+      max_rpm: 8200,
+      final_drive: 3.05,
+    });
+    const dyno = computeIceDyno(cfg, false);
+    const baseEngineInput = {
+      mode: 'ice' as const,
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 880,
+      maxRpm: cfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: cfg,
+    };
+
+    const hyperEst = estimateTrackLap(monza, {
+      ...baseEngineInput,
+      chassisConfig: {
+        ...DEFAULT_CHASSIS_CONFIG,
+        chassis_type: 'hypercar_monocoque',
+        frame_type: 'monocoque_tub',
+        chassis_material: 'carbon_monocoque',
+        drivetrain_type: 'AWD',
+        brake_type: 'carbon_ceramic',
+        suspension_type: 'pushrod_track',
+        ride_height_mm: -35,
+      },
+    });
+    const coupeEst = estimateTrackLap(monza, {
+      ...baseEngineInput,
+      chassisConfig: DEFAULT_CHASSIS_CONFIG,
+    });
+    const truckEst = estimateTrackLap(monza, {
+      ...baseEngineInput,
+      chassisConfig: {
+        ...DEFAULT_CHASSIS_CONFIG,
+        chassis_type: 'pickup_truck',
+        frame_type: 'ladder_heavy',
+        chassis_material: 'mild_steel',
+        drivetrain_type: '4WD',
+        ride_height_mm: 30,
+      },
+    });
+
+    expect(hyperEst.resolvedChassisType).toBe('hypercar_monocoque');
+    expect(coupeEst.resolvedChassisType).toBe('unibody_coupe');
+    expect(truckEst.resolvedChassisType).toBe('pickup_truck');
+
+    expect(hyperEst.resolvedCdA).toBeLessThan(coupeEst.resolvedCdA);
+    expect(coupeEst.resolvedCdA).toBeLessThan(truckEst.resolvedCdA);
+    expect(hyperEst.estTopSpeedKmh).toBeGreaterThan(coupeEst.estTopSpeedKmh);
+    expect(coupeEst.estTopSpeedKmh).toBeGreaterThan(truckEst.estTopSpeedKmh);
+    expect(hyperEst.estLapTimeSec).toBeLessThan(coupeEst.estLapTimeSec);
+    expect(coupeEst.estLapTimeSec).toBeLessThan(truckEst.estLapTimeSec);
+
+    // Live simulation also reflects chassis aero & reaches equilibrium top speed cleanly
+    const coupeInput = { ...baseEngineInput, chassisConfig: DEFAULT_CHASSIS_CONFIG };
+    const dragEst = estimateTrackLap(drag, coupeInput);
+    const dragRun = createTrackRunState(drag, dragEst, coupeInput, 10);
+    dragRun.running = true;
+    let steps = 0;
+    while (!dragRun.lapFinished && steps < 600) {
+      stepTrackSimulation(dragRun, drag, dragEst, coupeInput, 0.05);
+      steps++;
+    }
+    expect(dragRun.lapFinished).toBe(true);
+    expect(dragRun.peakSpeedKmh).toBeGreaterThan(260);
+    expect(dragRun.peakSpeedKmh).toBeLessThanOrEqual(Math.round(dragEst.estTopSpeedKmh * 1.02));
   });
 });

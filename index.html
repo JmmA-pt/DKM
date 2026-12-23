@@ -1140,12 +1140,18 @@
                                 <span class="dot-ind" aria-hidden="true"></span>
                                 <span id="btn-engine-power-label">Ligar Motor</span>
                             </button>
-                            <div class="throttle-bar-control disabled" id="throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
-                                <div class="throttle-bar-header">
-                                    <label for="range-throttle" id="lbl-throttle-pos">ACELERADOR</label>
-                                    <strong id="throttle-pct-value">0%</strong>
+                            <div class="throttle-spec-col">
+                                <div class="throttle-bar-control disabled" id="throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
+                                    <div class="throttle-bar-header">
+                                        <label for="range-throttle" id="lbl-throttle-pos">ACELERADOR</label>
+                                        <strong id="throttle-pct-value">0%</strong>
+                                    </div>
+                                    <input type="range" id="range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
                                 </div>
-                                <input type="range" id="range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
+                                <div class="telemetry-pill dock-geom-pill">
+                                    <span id="lbl-tel-geo">GEOMETRIA</span>
+                                    <strong id="motor-3d-spec">I · 86×86 mm</strong>
+                                </div>
                             </div>
                             <button type="button" class="btn-engine-ctrl" id="btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
                                 <span id="btn-slow-mo-label">Slow Mo</span>
@@ -1167,10 +1173,6 @@
                             <div class="telemetry-pill">
                                 <span id="lbl-tel-cyl">CILINDROS</span>
                                 <strong id="motor-num-cilindros">4</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="lbl-tel-geo">GEOMETRIA</span>
-                                <strong id="motor-3d-spec">I · 86×86 mm</strong>
                             </div>
                         </div>
                     </div>
@@ -1709,12 +1711,18 @@
                                 <span class="dot-ind" aria-hidden="true"></span>
                                 <span id="ev-btn-engine-power-label">Ligar Motor</span>
                             </button>
-                            <div class="throttle-bar-control disabled" id="ev-throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
-                                <div class="throttle-bar-header">
-                                    <label for="ev-range-throttle" id="ev-lbl-throttle-pos">ACELERADOR</label>
-                                    <strong id="ev-throttle-pct-value">0%</strong>
+                            <div class="throttle-spec-col">
+                                <div class="throttle-bar-control disabled" id="ev-throttle-control-wrap" title="Posição do acelerador (0% – 100%) · Arraste ou prima Espaço para 100%">
+                                    <div class="throttle-bar-header">
+                                        <label for="ev-range-throttle" id="ev-lbl-throttle-pos">ACELERADOR</label>
+                                        <strong id="ev-throttle-pct-value">0%</strong>
+                                    </div>
+                                    <input type="range" id="ev-range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
                                 </div>
-                                <input type="range" id="ev-range-throttle" min="0" max="100" step="1" value="0" disabled aria-label="Posição do acelerador em percentagem">
+                                <div class="telemetry-pill dock-geom-pill">
+                                    <span id="ev-lbl-tel-geo">ARQUITETURA</span>
+                                    <strong id="ev-motor-3d-spec">PMSM · 8P · Ø240×165 mm</strong>
+                                </div>
                             </div>
                             <button type="button" class="btn-engine-ctrl" id="ev-btn-slow-mo" aria-pressed="false" title="Alternar câmara lenta: 1x → 2x → 5x → 10x → Desligado">
                                 <span id="ev-btn-slow-mo-label">Slow Mo</span>
@@ -1736,10 +1744,6 @@
                             <div class="telemetry-pill">
                                 <span id="ev-lbl-tel-units">UNIDADES</span>
                                 <strong id="ev-motor-num-units">1</strong>
-                            </div>
-                            <div class="telemetry-pill">
-                                <span id="ev-lbl-tel-geo">ARQUITETURA</span>
-                                <strong id="ev-motor-3d-spec">PMSM · 8P · Ø240×165 mm</strong>
                             </div>
                         </div>
                     </div>
@@ -2536,6 +2540,10 @@
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-speed">ROLOS</span>
                                 <strong id="chassis-tel-speed">0 km/h</strong>
+                            </div>
+                            <div class="telemetry-pill">
+                                <span id="chassis-lbl-tel-torque">BINÁRIO DYNO</span>
+                                <strong id="chassis-tel-torque">0 Nm · 0 kW</strong>
                             </div>
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-launch">TRAÇÃO ARRANQUE</span>

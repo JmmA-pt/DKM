@@ -16,6 +16,7 @@ import type {
   IceConfig,
   SuspensionMaterial,
   SuspensionType,
+  VehicleArchetypeId,
 } from '../types/powertrain';
 
 export interface ChassisOptionSpec<T extends string> {
@@ -1321,4 +1322,182 @@ export function computeChassisEngineDims(
     pulleyRadius,
     totalLenX: blockLenX + gearboxLenX + 0.14,
   };
+}
+
+export interface ChassisTrackDynamics {
+  archetypeHint: VehicleArchetypeId;
+  cdA: number;
+  crr: number;
+  downforceClA: number;
+  muBase: number;
+  brakeBaseG: number;
+  wheelRadiusM: number;
+  tankLiters: number;
+  refWidthMm: number;
+}
+
+export const CHASSIS_BODY_TRACK_SPECS: Record<ChassisBodyType, ChassisTrackDynamics> = {
+  hatch_compact: {
+    archetypeHint: 'compact_hatch',
+    cdA: 0.72,
+    crr: 0.0115,
+    downforceClA: 0.08,
+    muBase: 1.08,
+    brakeBaseG: 1.0,
+    wheelRadiusM: 0.305,
+    tankLiters: 48,
+    refWidthMm: 1790,
+  },
+  unibody_coupe: {
+    archetypeHint: 'gt',
+    cdA: 0.67,
+    crr: 0.0115,
+    downforceClA: 0.28,
+    muBase: 1.2,
+    brakeBaseG: 1.08,
+    wheelRadiusM: 0.325,
+    tankLiters: 58,
+    refWidthMm: 1880,
+  },
+  sedan_gt: {
+    archetypeHint: 'gt',
+    cdA: 0.71,
+    crr: 0.0118,
+    downforceClA: 0.2,
+    muBase: 1.14,
+    brakeBaseG: 1.04,
+    wheelRadiusM: 0.33,
+    tankLiters: 66,
+    refWidthMm: 1890,
+  },
+  grand_limo: {
+    archetypeHint: 'gt',
+    cdA: 0.79,
+    crr: 0.0124,
+    downforceClA: 0.16,
+    muBase: 1.08,
+    brakeBaseG: 0.98,
+    wheelRadiusM: 0.345,
+    tankLiters: 84,
+    refWidthMm: 1960,
+  },
+  hypercar_monocoque: {
+    archetypeHint: 'hypercar',
+    cdA: 0.54,
+    crr: 0.0112,
+    downforceClA: 0.92,
+    muBase: 1.38,
+    brakeBaseG: 1.24,
+    wheelRadiusM: 0.335,
+    tankLiters: 75,
+    refWidthMm: 2010,
+  },
+  open_wheel_buggy: {
+    archetypeHint: 'track',
+    cdA: 0.72,
+    crr: 0.0115,
+    downforceClA: 1.08,
+    muBase: 1.44,
+    brakeBaseG: 1.26,
+    wheelRadiusM: 0.305,
+    tankLiters: 42,
+    refWidthMm: 1860,
+  },
+  pickup_truck: {
+    archetypeHint: 'offroad',
+    cdA: 1.12,
+    crr: 0.0155,
+    downforceClA: 0.02,
+    muBase: 0.94,
+    brakeBaseG: 0.88,
+    wheelRadiusM: 0.385,
+    tankLiters: 96,
+    refWidthMm: 2040,
+  },
+};
+
+/**
+ * Derives aerodynamic drag (CdA), downforce (ClA), rolling resistance (Crr),
+ * tire grip baseline, and wheel radius from the configured chassis body, frame,
+ * track/width geometry, and ride height.
+ */
+export function computeChassisTrackDynamics(raw: ChassisConfig): ChassisTrackDynamics {
+  const cfg = sanitizeChassisConfig(raw);
+  const base = CHASSIS_BODY_TRACK_SPECS[cfg.chassis_type] || CHASSIS_BODY_TRACK_SPECS.unibody_coupe;
+
+  const refWidthMm = base.refWidthMm;
+  const actualWidthMm = Math.max(1350, Math.min(2600, cfg.vehicle_width_mm ?? refWidthMm));
+  const widthRatio = Math.max(0.84, Math.min(1.26, actualWidthMm / refWidthMm));
+  const widthAeroFactor = 0.68 + 0.32 * widthRatio;
+
+  const rideHeightClamped = Math.max(-45, Math.min(50, cfg.ride_height_mm));
+  const rideDragFactor = 1 + rideHeightClamped * 0.0014;
+  const rideDownforceFactor = 1 - rideHeightClamped * 0.0028;
+
+  const frameAeroFactor =
+    cfg.frame_type === 'monocoque_tub' || cfg.frame_type === 'spaceframe_honeycomb'
+      ? 0.97
+      : cfg.frame_type === 'ladder_heavy'
+        ? 1.04
+        : 1.0;
+  const frameDownforceBonus =
+    (cfg.frame_type === 'monocoque_tub' || cfg.frame_type === 'spaceframe_honeycomb') && base.downforceClA >= 0.15
+      ? 0.04
+      : 0;
+
+  const cdA = Math.max(0.38, Math.round(base.cdA * widthAeroFactor * rideDragFactor * frameAeroFactor * 1000) / 1000);
+  const downforceClA = Math.max(
+    0.01,
+    Math.round((base.downforceClA * rideDownforceFactor + frameDownforceBonus) * 1000) / 1000
+  );
+
+  return {
+    archetypeHint: base.archetypeHint,
+    cdA,
+    crr: base.crr,
+    downforceClA,
+    muBase: base.muBase,
+    brakeBaseG: base.brakeBaseG,
+    wheelRadiusM: base.wheelRadiusM,
+    tankLiters: base.tankLiters,
+    refWidthMm: base.refWidthMm,
+  };
+}
+
+/**
+ * Computes longitudinal resistive force (N) from aerodynamic drag,
+ * downforce-induced drag, and speed-loaded tire rolling resistance.
+ */
+export function computeVehicleDragForceN(params: {
+  massKg: number;
+  cdA: number;
+  crr: number;
+  speedMs: number;
+  downforceClA?: number;
+}): number {
+  const g = 9.81;
+  const v = Math.max(0, params.speedMs);
+  const clA = Math.max(0, params.downforceClA ?? 0);
+  const effectiveCdA = Math.max(0.3, params.cdA) + clA * 0.04;
+  const dynPressure = 0.5 * 1.225 * v * v;
+  const aeroDragN = dynPressure * effectiveCdA;
+  const normalLoadN = Math.max(100, params.massKg) * g + dynPressure * clA;
+  const rollingN = normalLoadN * Math.max(0.004, params.crr) * (1 + 0.00012 * v * v);
+  return aeroDragN + rollingN;
+}
+
+/**
+ * Effective linear inertial mass (kg) accounting for rotating wheel, drivetrain,
+ * and flywheel inertia scaled through the active gear ratio.
+ */
+export function computeEffectiveInertialMassKg(
+  massKg: number,
+  totalDriveRatio: number,
+  unsprungWeightDeltaKg = 0
+): number {
+  const m = Math.max(400, massKg);
+  const clampedRatio = Math.max(0, Math.min(20, totalDriveRatio));
+  const unsprungAdjust = Math.max(-0.012, Math.min(0.012, unsprungWeightDeltaKg * 0.00025));
+  const inertiaAdd = Math.max(0.015, Math.min(0.095, 0.028 + 0.0018 * clampedRatio + unsprungAdjust));
+  return m * (1 + inertiaAdd);
 }

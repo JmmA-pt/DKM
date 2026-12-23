@@ -315,8 +315,12 @@
     gap: 4px;
 }
 
-.side-menu :is(.config-page-grid, .summary-stats-grid) {
+.side-menu .config-page-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-menu .summary-stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
 }
 
 .side-menu .track-controls-row {
@@ -449,17 +453,28 @@ body.exploded-view-locked .side-menu :is(select, input) {
 }
 
 .side-bottom-bar .summary-stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
     gap: 8px;
 }
 
 .side-bottom-bar .summary-pill {
-    padding: 8px 11px;
-    gap: 3px;
+    padding: 9px 12px;
+    gap: 4px;
 }
 
 .side-bottom-bar .summary-pill :is(span, strong, small) {
     white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.side-bottom-bar .summary-pill strong {
+    font-size: 0.88rem;
+}
+
+.side-bottom-bar .summary-pill small {
+    font-size: 0.70rem;
+    line-height: 1.38;
+    color: var(--text-secondary);
 }
 
 .side-bottom-bar .widget-dyno {
@@ -478,7 +493,7 @@ body.exploded-view-locked .side-menu :is(select, input) {
 }
 
 .side-bottom-bar #trk-results-data {
-    grid-template-columns: repeat(4, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
     gap: 10px;
 }
 
@@ -512,13 +527,20 @@ body.exploded-view-locked .side-bottom-host :is(select, input) {
     cursor: not-allowed;
 }
 
-@media (max-width: 1240px) {
-    .has-side-menu .dashboard-container:has(> .side-bottom-host:not([hidden])),
-    .has-side-menu #track-dashboard-main:has(> .side-bottom-host:not([hidden])) {
+@media (max-width: 1620px) {
+    .side-bottom-bar > .side-grid {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .side-bottom-bar > .side-grid {
+    .side-bottom-host {
+        max-height: min(46vh, 430px);
+        overflow: hidden auto;
+    }
+}
+
+@media (max-width: 1180px) {
+    .has-side-menu .dashboard-container:has(> .side-bottom-host:not([hidden])),
+    .has-side-menu #track-dashboard-main:has(> .side-bottom-host:not([hidden])) {
         grid-template-columns: minmax(0, 1fr);
     }
 }
@@ -652,7 +674,7 @@ body.clear-view-active .has-side-menu .topbar-row :is(.topbar-right, .topbar-con
 
     .side-bottom-bar .summary-stats-grid,
     .side-bottom-bar #trk-results-data {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     }
 
     .ui-layer > button.side-back {

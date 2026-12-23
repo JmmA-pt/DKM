@@ -1,4 +1,5 @@
 import type {
+  ChassisBodyType,
   ChassisConfig,
   DynoPoint,
   EngineMode,
@@ -7,7 +8,12 @@ import type {
   VehicleArchetypeId,
 } from '../types/powertrain';
 import { appState } from '../state/appState';
-import { computeChassisMetrics } from './chassisPhysics';
+import {
+  computeChassisMetrics,
+  computeChassisTrackDynamics,
+  computeEffectiveInertialMassKg,
+  computeVehicleDragForceN,
+} from './chassisPhysics';
 import {
   computeEvPhysicalDimensionsAndWeight,
   computeIcePhysicalDimensionsAndWeight,
@@ -102,6 +108,10 @@ export interface TrackProfileEstimate {
   vProfileMs: number[];
   vMaxCornerMs: number[];
   powerToWeightKwPerT: number;
+  resolvedChassisType?: ChassisBodyType;
+  resolvedCdA: number;
+  resolvedDownforceClA: number;
+  resolvedMassKg: number;
 }
 
 export interface TrackTrailPoint {
@@ -830,17 +840,176 @@ export function buildTrackGeometry(circuitId: TrackCircuitId): TrackGeometry {
   return geom;
 }
 
+function computeTireMaxLongitudinalForceN(
+  speedMs: number,
+  massKg: number,
+  muBase: number,
+  launchGripMult: number,
+  downforceClA: number
+): number {
+  const g = 9.81;
+  const downforceN = 0.5 * 1.225 * Math.max(0, downforceClA) * speedMs * speedMs;
+  const launchBoost = speedMs < 24 ? Math.max(0.82, launchGripMult) : 1.0;
+  return (massKg * g + downforceN) * Math.min(2.25, muBase * 1.05 * launchBoost);
+}
+
+function computeSoftRevLimitFactor(rawRpm: number, maxRpm: number): number {
+  if (rawRpm <= maxRpm) return 1;
+  return Math.max(0, Math.min(1, 1 - (rawRpm - maxRpm) / (maxRpm * 0.015)));
+}
+
+function computeEquilibriumTopSpeedMs(
+  params: {
+    massKg: number;
+    cdA: number;
+    crr: number;
+    downforceClA: number;
+    muBase: number;
+    launchGripMult: number;
+    wheelRadiusM: number;
+    gearRatios: number[];
+    finalDrive: number;
+    drivetrainEff: number;
+    idleRpm: number;
+    maxRpm: number;
+    isEv: boolean;
+    isContinuous: boolean;
+    peakPowerKw: number;
+  },
+  dynoPoints: DynoPoint[]
+): number {
+  const maxPhysicalMs = 220;
+
+  if (params.isContinuous || dynoPoints.length === 0) {
+    const targetRpm = Math.min(params.maxRpm * 0.96, Math.max(params.idleRpm + 400, params.maxRpm * 0.88));
+    const sample = dynoPoints.length > 0 ? sampleDynoAtRpm(dynoPoints, targetRpm, !params.isEv) : null;
+    const rawPeakKw = sample && sample.powerKw > 0 ? sample.powerKw : params.peakPowerKw;
+    const effPowerW = Math.max(15000, rawPeakKw * 1000 * params.drivetrainEff);
+    const topGear = Math.max(0.35, params.gearRatios[params.gearRatios.length - 1] || 1.0);
+    const vGearTopMs = ((params.maxRpm / (topGear * params.finalDrive)) * 2 * Math.PI * params.wheelRadiusM) / 60;
+    const vHiLimit = Math.min(maxPhysicalMs, Math.max(20, vGearTopMs));
+
+    let lo = 1;
+    let hi = vHiLimit;
+    for (let iter = 0; iter < 24; iter++) {
+      const mid = 0.5 * (lo + hi);
+      const wheelForceN = Math.min(
+        computeTireMaxLongitudinalForceN(mid, params.massKg, params.muBase, params.launchGripMult, params.downforceClA),
+        effPowerW / Math.max(4.0, mid)
+      );
+      const dragN = computeVehicleDragForceN({
+        massKg: params.massKg,
+        cdA: params.cdA,
+        crr: params.crr,
+        speedMs: mid,
+        downforceClA: params.downforceClA,
+      });
+      if (wheelForceN >= dragN) lo = mid;
+      else hi = mid;
+    }
+    return Math.max(20, lo);
+  }
+
+  let bestTopSpeedMs = 20;
+  for (let gi = 0; gi < params.gearRatios.length; gi++) {
+    const gr = Math.max(0.25, params.gearRatios[gi]);
+    const vGearRedline = ((params.maxRpm / (gr * params.finalDrive)) * 2 * Math.PI * params.wheelRadiusM) / 60;
+    const vMaxSearch = Math.min(maxPhysicalMs, vGearRedline * 1.01);
+    if (vMaxSearch <= bestTopSpeedMs) continue;
+
+    const netForceAtSpeed = (v: number): number => {
+      const rpm = computeRpmForSpeed(v, gr, params.finalDrive, params.wheelRadiusM);
+      const revFactor = computeSoftRevLimitFactor(rpm, params.maxRpm);
+      if (revFactor <= 0) return -1e6;
+      const sample = sampleDynoAtRpm(dynoPoints, Math.max(params.idleRpm, Math.min(params.maxRpm, rpm)), !params.isEv);
+      const rawForceN = (sample.torqueNm * gr * params.finalDrive * params.drivetrainEff * revFactor) / params.wheelRadiusM;
+      const maxTireN = computeTireMaxLongitudinalForceN(
+        v,
+        params.massKg,
+        params.muBase,
+        params.launchGripMult,
+        params.downforceClA
+      );
+      const dragN = computeVehicleDragForceN({
+        massKg: params.massKg,
+        cdA: params.cdA,
+        crr: params.crr,
+        speedMs: v,
+        downforceClA: params.downforceClA,
+      });
+      return Math.min(maxTireN, rawForceN) - dragN;
+    };
+
+    const steps = 48;
+    const stepDv = (vMaxSearch - 1) / steps;
+    let gearTop = 0;
+    let bracketLo = 1;
+    let bracketHi = vMaxSearch;
+    let foundCrossover = false;
+
+    for (let s = 1; s <= steps; s++) {
+      const v0 = 1 + (s - 1) * stepDv;
+      const v1 = 1 + s * stepDv;
+      const n0 = netForceAtSpeed(v0);
+      const n1 = netForceAtSpeed(v1);
+      if (n0 >= 0) gearTop = v0;
+      if (n0 >= 0 && n1 < 0) {
+        bracketLo = v0;
+        bracketHi = v1;
+        foundCrossover = true;
+      }
+    }
+
+    if (foundCrossover) {
+      for (let b = 0; b < 16; b++) {
+        const mid = 0.5 * (bracketLo + bracketHi);
+        if (netForceAtSpeed(mid) >= 0) bracketLo = mid;
+        else bracketHi = mid;
+      }
+      gearTop = Math.max(gearTop, bracketLo);
+    } else if (netForceAtSpeed(vMaxSearch) >= 0) {
+      gearTop = vMaxSearch;
+    }
+
+    if (gearTop > bestTopSpeedMs) {
+      bestTopSpeedMs = gearTop;
+    }
+  }
+
+  return Math.max(20, Math.min(maxPhysicalMs, bestTopSpeedMs));
+}
+
 function resolveVehicleParams(input: TrackVehicleInput) {
-  const archId: VehicleArchetypeId = input.archetypeId || 'track';
-  const arch = VEHICLE_ARCHETYPES[archId] || VEHICLE_ARCHETYPES.track;
-  const baseDyn = ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track;
+  const hasExplicitArchetypeOnly = Boolean(input.archetypeId && !input.chassisConfig);
   const chassis = input.chassisConfig ?? appState.getChassisConfig();
   const chassisM = computeChassisMetrics(chassis);
-  const dyn = {
-    muBase: Math.round(baseDyn.muBase * chassisM.lateralGripMult * 1000) / 1000,
-    brakeG: Math.round(baseDyn.brakeG * (chassisM.brakeDecelG / 1.04) * 1000) / 1000,
-    downforceClA: baseDyn.downforceClA,
-  };
+  const chassisDyn = computeChassisTrackDynamics(chassis);
+
+  const archId: VehicleArchetypeId = input.archetypeId || chassisDyn.archetypeHint;
+  const archBase = VEHICLE_ARCHETYPES[archId] || VEHICLE_ARCHETYPES.track;
+  const baseDyn = ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track;
+
+  // When a vehicle chassis is configured (or no special non-chassis archetype overrides it),
+  // drive aero, rolling resistance, downforce, tires, wheel radius, and tank size from that chassis type.
+  const arch = hasExplicitArchetypeOnly
+    ? archBase
+    : {
+        ...archBase,
+        cdA: chassisDyn.cdA,
+        crr: chassisDyn.crr,
+        tankLiters: chassisDyn.tankLiters,
+      };
+  const dyn = hasExplicitArchetypeOnly
+    ? {
+        muBase: Math.round(baseDyn.muBase * chassisM.lateralGripMult * 1000) / 1000,
+        brakeG: Math.round(baseDyn.brakeG * (chassisM.brakeDecelG / 1.04) * 1000) / 1000,
+        downforceClA: baseDyn.downforceClA,
+      }
+    : {
+        muBase: Math.round(chassisDyn.muBase * chassisM.lateralGripMult * 1000) / 1000,
+        brakeG: Math.round(chassisDyn.brakeBaseG * (chassisM.brakeDecelG / 1.04) * 1000) / 1000,
+        downforceClA: chassisDyn.downforceClA,
+      };
   const isEv = input.mode === 'electric';
 
   let weightT = Number(input.vehicleWeightTonnes);
@@ -851,13 +1020,15 @@ function resolveVehicleParams(input: TrackVehicleInput) {
         : input.iceConfig
           ? computeIcePhysicalDimensionsAndWeight(input.iceConfig).powertrainWeightKg
           : 210;
-    weightT = (1180 + powertrainKg + chassisM.totalWeightDeltaKg) / 1000;
-  } else {
+    const baseChassisKg = hasExplicitArchetypeOnly ? 1180 + chassisM.totalWeightDeltaKg : chassisM.chassisTotalMassKg;
+    weightT = (baseChassisKg + powertrainKg) / 1000;
+  } else if (!hasExplicitArchetypeOnly) {
     weightT = Math.max(0.75, weightT + chassisM.totalWeightDeltaKg / 1000);
   }
-  weightT = Math.max(0.75, Math.min(30, weightT));
+  weightT = Math.max(0.65, Math.min(30, weightT));
   const massKg = weightT * 1000;
-  const wheelRadiusM = weightT >= 8 ? 0.5 : weightT >= 3.5 ? 0.39 : 0.33;
+  const wheelRadiusM =
+    weightT >= 8 ? 0.5 : weightT >= 3.5 ? 0.41 : hasExplicitArchetypeOnly ? 0.33 : chassisDyn.wheelRadiusM;
 
   const maxGears = isEv
     ? getEvMaxGears(
@@ -894,21 +1065,34 @@ function resolveVehicleParams(input: TrackVehicleInput) {
 
   const idleRpm = Math.max(0, input.idleRpm || (isEv ? 0 : 850));
   const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 6500));
-  const topGearRatio = Math.max(0.4, gearRatios[gearRatios.length - 1] || 1.0);
 
-  // Max speed allowed by gearing at redline
-  const topWheelRpm = maxRpm / (topGearRatio * finalDrive);
-  const vGearTopMs = (topWheelRpm * 2 * Math.PI * wheelRadiusM) / 60;
-
-  // Aero-limited top speed from actual peak power
-  const effPowerW = Math.max(25000, input.peakPowerKw * 1000 * drivetrainEff);
-  const vAeroTopMs = Math.min(160, Math.cbrt((2 * effPowerW) / (1.225 * Math.max(0.45, arch.cdA))));
-  const vMaxStraightMs = Math.max(20, Math.min(vGearTopMs, vAeroTopMs));
+  const vMaxStraightMs = computeEquilibriumTopSpeedMs(
+    {
+      massKg,
+      cdA: arch.cdA,
+      crr: arch.crr,
+      downforceClA: dyn.downforceClA,
+      muBase: dyn.muBase,
+      launchGripMult: chassisM.launchGripMult,
+      wheelRadiusM,
+      gearRatios,
+      finalDrive,
+      drivetrainEff,
+      idleRpm,
+      maxRpm,
+      isEv,
+      isContinuous: behavior.isContinuous,
+      peakPowerKw: input.peakPowerKw,
+    },
+    input.dynoPoints
+  );
 
   return {
     arch,
     dyn,
+    chassis,
     chassisM,
+    hasExplicitArchetypeOnly,
     weightT,
     massKg,
     wheelRadiusM,
@@ -939,9 +1123,13 @@ function evaluateBestGearForSpeed(
   vp: ReturnType<typeof resolveVehicleParams>,
   input: TrackVehicleInput
 ): { gear: number; rpm: number; wheelForceN: number; enginePowerKw: number } {
-  const g = 9.81;
-  const launchBoost = speedMs < 24 ? Math.max(0.85, vp.chassisM.launchGripMult) : 1.0;
-  const maxTireForce = vp.massKg * g * Math.min(2.15, vp.dyn.muBase * 1.05 * launchBoost);
+  const maxTireForce = computeTireMaxLongitudinalForceN(
+    speedMs,
+    vp.massKg,
+    vp.dyn.muBase,
+    vp.chassisM.launchGripMult,
+    vp.dyn.downforceClA
+  );
 
   if (vp.behavior.isContinuous) {
     const targetRpm = Math.min(vp.maxRpm * 0.96, Math.max(vp.idleRpm + 400, vp.maxRpm * 0.88));
@@ -959,10 +1147,10 @@ function evaluateBestGearForSpeed(
   for (let gi = 0; gi < vp.gearRatios.length; gi++) {
     const gr = vp.gearRatios[gi];
     const rawRpm = computeRpmForSpeed(speedMs, gr, vp.finalDrive, vp.wheelRadiusM);
-    if (rawRpm > vp.maxRpm * 1.01 && gi < vp.gearRatios.length - 1) continue;
+    const overRevPenalty = computeSoftRevLimitFactor(rawRpm, vp.maxRpm);
+    if (overRevPenalty <= 0 && gi < vp.gearRatios.length - 1) continue;
     const clampedRpm = Math.max(vp.idleRpm, Math.min(vp.maxRpm, rawRpm));
     const sample = sampleDynoAtRpm(input.dynoPoints, clampedRpm, !vp.isEv);
-    const overRevPenalty = rawRpm > vp.maxRpm ? Math.max(0.05, 1 - (rawRpm - vp.maxRpm) / 600) : 1;
     const rawWheelTorque = sample.torqueNm * gr * vp.finalDrive * vp.drivetrainEff * overRevPenalty;
     const force = Math.min(maxTireForce, rawWheelTorque / vp.wheelRadiusM);
     if (force > bestForce) {
@@ -987,11 +1175,16 @@ function computeBrakeAccelMs2(
   gripMult: number
 ): number {
   const g = 9.81;
-  const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * speedMs * speedMs;
+  const totalDrag = computeVehicleDragForceN({
+    massKg: vp.massKg,
+    cdA: vp.arch.cdA,
+    crr: vp.arch.crr,
+    speedMs,
+    downforceClA: vp.dyn.downforceClA,
+  });
   const downforce = 0.5 * 1.225 * vp.dyn.downforceClA * speedMs * speedMs;
-  const roll = vp.massKg * g * vp.arch.crr;
   const tireBrake = (vp.massKg * g + downforce) * vp.dyn.brakeG * gripMult;
-  return Math.max(3.5, (tireBrake + aeroDrag + roll) / vp.massKg);
+  return Math.max(3.5, (tireBrake + totalDrag) / vp.massKg);
 }
 
 function computeFuelOrEnergyRatePerSec(
@@ -1059,9 +1252,20 @@ export function estimateTrackLap(
   for (let i = 0; i < n - 1; i++) {
     const vCurr = vProfileMs[i];
     const best = evaluateBestGearForSpeed(vCurr, vp, input);
-    const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * vCurr * vCurr;
-    const roll = vp.massKg * g * vp.arch.crr;
-    const aAccel = Math.max(0.1, (best.wheelForceN - aeroDrag - roll) / vp.massKg);
+    const dragN = computeVehicleDragForceN({
+      massKg: vp.massKg,
+      cdA: vp.arch.cdA,
+      crr: vp.arch.crr,
+      speedMs: vCurr,
+      downforceClA: vp.dyn.downforceClA,
+    });
+    const activeGr = vp.gearRatios[Math.max(0, Math.min(vp.gearRatios.length - 1, best.gear - 1))] || 1;
+    const effMassKg = computeEffectiveInertialMassKg(
+      vp.massKg,
+      activeGr * vp.finalDrive,
+      vp.chassisM.unsprungWeightDeltaKg
+    );
+    const aAccel = (best.wheelForceN - dragN) / effMassKg;
     const vFwd = Math.sqrt(Math.max(1.0, vCurr * vCurr + 2 * aAccel * samples[i].ds));
     vProfileMs[i + 1] = Math.min(vAllowedMs[i + 1], vFwd);
   }
@@ -1111,6 +1315,10 @@ export function estimateTrackLap(
     vProfileMs,
     vMaxCornerMs,
     powerToWeightKwPerT: Math.round((input.peakPowerKw / vp.weightT) * 10) / 10,
+    resolvedChassisType: vp.hasExplicitArchetypeOnly ? undefined : vp.chassis.chassis_type,
+    resolvedCdA: vp.arch.cdA,
+    resolvedDownforceClA: vp.dyn.downforceClA,
+    resolvedMassKg: Math.round(vp.massKg),
   };
 }
 
@@ -1244,17 +1452,19 @@ export function stepTrackSimulation(
     );
     const vCornerCap = profile.vMaxCornerMs[pos.idx];
 
-    // Decide throttle / brake
+    // Decide throttle / brake (hold 100% WOT on clear straights up to aero/gearing top speed)
     let throttle = 1.0;
     let brake = 0.0;
     if (!geom.spec.isDragStrip) {
       if (run.speedMs > vTarget * 1.008) {
         throttle = 0;
         brake = Math.max(0.18, Math.min(1.0, (run.speedMs - vTarget) / 3.2));
-      } else if (run.speedMs > vCornerCap * 0.975) {
+      } else if (run.speedMs > vCornerCap * 0.975 && Math.abs(pos.kappa) >= 1e-4) {
         throttle = Math.max(0.22, Math.min(0.65, (vCornerCap - run.speedMs) / 2.2 + 0.45));
-      } else {
+      } else if (vTarget < vp.vMaxStraightMs * 0.992) {
         throttle = Math.max(0.45, Math.min(1.0, (vTarget - run.speedMs) / 2.8));
+      } else {
+        throttle = 1.0;
       }
     }
 
@@ -1293,26 +1503,42 @@ export function stepTrackSimulation(
     const dynoNow = sampleDynoAtRpm(input.dynoPoints, Math.min(vp.maxRpm, activeRpm), !vp.isEv);
 
     const shiftFactor = run.shiftCutTimerSec > 0 ? 0.12 : 1.0;
-    const launchBoost =
-      run.speedMs < 24 ? Math.max(0.85, vp.chassisM.launchGripMult) : 1.0;
-    const maxTireForce = vp.massKg * g * Math.min(2.15, vp.dyn.muBase * 1.05 * launchBoost);
+    const revCutFactor = vp.behavior.isContinuous ? 1.0 : computeSoftRevLimitFactor(wheelRpm, vp.maxRpm);
+    const maxTireForce = computeTireMaxLongitudinalForceN(
+      run.speedMs,
+      vp.massKg,
+      vp.dyn.muBase,
+      vp.chassisM.launchGripMult,
+      vp.dyn.downforceClA
+    );
     const wheelForceN =
       throttle > 0
         ? Math.min(
             maxTireForce,
             ((dynoNow.torqueNm * activeGr * vp.finalDrive * vp.drivetrainEff) / vp.wheelRadiusM) *
               throttle *
-              shiftFactor
+              shiftFactor *
+              revCutFactor
           )
         : 0;
 
-    const aeroDrag = 0.5 * 1.225 * vp.arch.cdA * run.speedMs * run.speedMs;
-    const roll = vp.massKg * g * vp.arch.crr;
+    const dragN = computeVehicleDragForceN({
+      massKg: vp.massKg,
+      cdA: vp.arch.cdA,
+      crr: vp.arch.crr,
+      speedMs: run.speedMs,
+      downforceClA: vp.dyn.downforceClA,
+    });
+    const effMassKg = computeEffectiveInertialMassKg(
+      vp.massKg,
+      activeGr * vp.finalDrive,
+      vp.chassisM.unsprungWeightDeltaKg
+    );
     const brakeAccel = brake > 0 ? computeBrakeAccelMs2(run.speedMs, vp, gripMult) * brake : 0;
-    const netAccel = (wheelForceN - aeroDrag - roll) / vp.massKg - brakeAccel;
+    const netAccel = (wheelForceN - dragN) / effMassKg - brakeAccel;
 
     const prevSpeed = run.speedMs;
-    run.speedMs = Math.max(0, Math.min(vp.vMaxStraightMs * 1.01, run.speedMs + netAccel * subDt));
+    run.speedMs = Math.max(0, Math.min(vp.vMaxStraightMs * 1.005, run.speedMs + netAccel * subDt));
     const dv = run.speedMs - prevSpeed;
 
     run.distanceM += run.speedMs * subDt;

@@ -30,6 +30,7 @@ import {
   getTrackPresetDynoSummary,
   TRACK_PRESET_ENGINES,
 } from '../physics/trackPresets';
+import { CHASSIS_BODY_TYPE_SPECS } from '../physics/chassisPhysics';
 import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
 import type {
@@ -563,6 +564,12 @@ export function createTrackModeController(hooks: {
     if (btnAutoRotate) btnAutoRotate.disabled = false;
     if (btnResetView) btnResetView.disabled = false;
 
+    const chassisForEntry = entry.chassis_config
+      ? entry.chassis_config
+      : entry.archetypeId
+        ? undefined
+        : appState.getChassisConfig();
+
     if (isEv) {
       activeEvConfig = {
         ...DEFAULT_EV_SAMPLE,
@@ -581,7 +588,7 @@ export function createTrackModeController(hooks: {
         customGearRatios: activeEvConfig.gear_ratios,
         ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
         ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
-        ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
+        ...(chassisForEntry ? { chassisConfig: chassisForEntry } : {}),
       };
       evViewer?.setConfig({
         topology: activeEvConfig.topology,
@@ -635,7 +642,7 @@ export function createTrackModeController(hooks: {
         customGearRatios: activeIceConfig.gear_ratios,
         ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
         ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
-        ...(entry.chassis_config ? { chassisConfig: entry.chassis_config } : {}),
+        ...(chassisForEntry ? { chassisConfig: chassisForEntry } : {}),
       };
       iceViewer?.setConfig({
         cilindros: activeIceConfig.cilindros,
@@ -1020,7 +1027,13 @@ export function createTrackModeController(hooks: {
       if (runState.lapFinished || runState.elapsedSec > 0) {
         subDyn.textContent = `Lat ${runState.peakLatG.toFixed(2)}G · Acc ${runState.peakAccelG.toFixed(2)}G · Brk ${runState.peakBrakeG.toFixed(2)}G`;
       } else {
-        subDyn.textContent = `${Math.round(activeVehicleInput?.peakTorqueNm || 0)} Nm · ${activeVehicleInput?.maxRpm || 6500} RPM`;
+        const chassisSpec = profile.resolvedChassisType
+          ? CHASSIS_BODY_TYPE_SPECS[profile.resolvedChassisType]
+          : null;
+        const chassisTag = chassisSpec
+          ? ` · ${currentLang === 'en' ? chassisSpec.labelEn : chassisSpec.labelPt} (${profile.resolvedMassKg} kg · CdA ${profile.resolvedCdA.toFixed(2)})`
+          : ` · ${profile.resolvedMassKg} kg · CdA ${profile.resolvedCdA.toFixed(2)}`;
+        subDyn.textContent = `${Math.round(activeVehicleInput?.peakTorqueNm || 0)} Nm · ${activeVehicleInput?.maxRpm || 6500} RPM${chassisTag}`;
       }
     }
 

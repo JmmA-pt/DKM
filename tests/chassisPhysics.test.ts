@@ -5,6 +5,9 @@ import {
   BRAKE_TYPE_SPECS,
   computeChassisEngineDims,
   computeChassisMetrics,
+  computeChassisTrackDynamics,
+  computeEffectiveInertialMassKg,
+  computeVehicleDragForceN,
   DEFAULT_CHASSIS_CONFIG,
   DIFF_MATERIAL_SPECS,
   DIFF_TYPE_SPECS,
@@ -291,5 +294,55 @@ describe('Chassis Garage Physics', () => {
     expect(w16.cylCount).toBe(16);
     expect(w16.banks).toBe(4);
     expect(w16.perBank).toBe(4);
+  });
+
+  it('derives distinct aero, rolling drag, wheel radius, and rotational inertia per chassis body type', () => {
+    const hyperDyn = computeChassisTrackDynamics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      chassis_type: 'hypercar_monocoque',
+      frame_type: 'monocoque_tub',
+      ride_height_mm: -35,
+    });
+    const coupeDyn = computeChassisTrackDynamics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      chassis_type: 'unibody_coupe',
+    });
+    const buggyDyn = computeChassisTrackDynamics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      chassis_type: 'open_wheel_buggy',
+    });
+    const truckDyn = computeChassisTrackDynamics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      chassis_type: 'pickup_truck',
+      frame_type: 'ladder_heavy',
+      ride_height_mm: 30,
+    });
+
+    expect(hyperDyn.cdA).toBeLessThan(coupeDyn.cdA);
+    expect(coupeDyn.cdA).toBeLessThan(truckDyn.cdA);
+    expect(buggyDyn.downforceClA).toBeGreaterThan(coupeDyn.downforceClA);
+    expect(truckDyn.crr).toBeGreaterThan(coupeDyn.crr);
+    expect(truckDyn.wheelRadiusM).toBeGreaterThan(coupeDyn.wheelRadiusM);
+
+    const lowSpeedDrag = computeVehicleDragForceN({
+      massKg: 1400,
+      cdA: coupeDyn.cdA,
+      crr: coupeDyn.crr,
+      speedMs: 30,
+      downforceClA: coupeDyn.downforceClA,
+    });
+    const highSpeedDrag = computeVehicleDragForceN({
+      massKg: 1400,
+      cdA: coupeDyn.cdA,
+      crr: coupeDyn.crr,
+      speedMs: 70,
+      downforceClA: coupeDyn.downforceClA,
+    });
+    expect(highSpeedDrag).toBeGreaterThan(lowSpeedDrag * 3.5);
+
+    const lowGearEffMass = computeEffectiveInertialMassKg(1400, 12.0, 0);
+    const topGearEffMass = computeEffectiveInertialMassKg(1400, 3.0, -20);
+    expect(lowGearEffMass).toBeGreaterThan(1400);
+    expect(lowGearEffMass).toBeGreaterThan(topGearEffMass);
   });
 });
