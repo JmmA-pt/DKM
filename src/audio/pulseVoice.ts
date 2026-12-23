@@ -251,6 +251,52 @@ function smallVRecipe(cylinders: number): PulseRecipe {
   };
 }
 
+function vrRecipe(cylinders: number): PulseRecipe {
+  return {
+    banks: Array.from({ length: cylinders }, (_, i) => (i % 3 === 0 ? 1 : 0)),
+    turns: 2,
+    quiet: 0.62,
+    crowd: 0.14,
+    uneven: 0.22,
+    decay: 2.7,
+    hiss: 0.16,
+    highpass: 34,
+    peaks: [
+      [110, 1.1, 5],
+      [360, 1.2, 6],
+      [980, 1.3, 6],
+      [2250, 1.0, 2],
+    ],
+    low: [700, 1950, 2600],
+    drive: [0.26, 0.19, 0.32],
+    lope: 0.1,
+    room: 0.23,
+  };
+}
+
+function wRecipe(cylinders: number): PulseRecipe {
+  return {
+    banks: Array.from({ length: cylinders }, (_, i) => i % 2),
+    turns: 2,
+    quiet: 0.72,
+    crowd: 0.08,
+    uneven: 0.1,
+    decay: 3.1,
+    hiss: 0.15,
+    highpass: 36,
+    peaks: [
+      [125, 1.0, 4],
+      [380, 1.1, 4],
+      [1050, 1.2, 5],
+      [2450, 1.1, 4],
+    ],
+    low: [820, 2400, 3100],
+    drive: [0.25, 0.19, 0.31],
+    lope: 0.05,
+    room: 0.23,
+  };
+}
+
 /** The pulse sound of an engine. */
 export function pulseRecipe(
   format: string,
@@ -286,6 +332,18 @@ export function pulseRecipe(
     const key = `BOXER:${count}`;
     let recipe = recipes.get(key);
     if (!recipe) recipes.set(key, (recipe = boxerRecipe(count)));
+    return recipe;
+  }
+  if (format === 'VR') {
+    const key = `VR:${count}`;
+    let recipe = recipes.get(key);
+    if (!recipe) recipes.set(key, (recipe = vrRecipe(count)));
+    return recipe;
+  }
+  if (format === 'W') {
+    const key = `W:${count}`;
+    let recipe = recipes.get(key);
+    if (!recipe) recipes.set(key, (recipe = wRecipe(count)));
     return recipe;
   }
   const key = `I:${count}`;

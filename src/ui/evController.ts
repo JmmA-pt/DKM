@@ -881,6 +881,8 @@ export function createEvController(
         selectGearboxSpeeds.disabled = true;
         selectGearboxSpeeds.title = '';
       }
+      const grp = selectGearboxSpeeds.closest('.campo-grupo') as HTMLElement | null;
+      if (grp) grp.hidden = isEcvt;
     }
 
     const gbShort = (t.gbTypeShort as Record<string, string>)[gb] || gb;
@@ -971,6 +973,10 @@ export function createEvController(
     if (cfgPageTitle && t.pageTitles[currentPageIdx]) {
       cfgPageTitle.textContent = t.pageTitles[currentPageIdx];
     }
+    t.tabLabels?.forEach((lbl, idx) => {
+      const dot = byId(`ev-page-dot-${idx}`);
+      if (dot) dot.textContent = lbl;
+    });
     if (btnPagePrev) {
       btnPagePrev.title = t.pagePrevTitle;
       btnPagePrev.setAttribute('aria-label', t.pagePrevTitle);

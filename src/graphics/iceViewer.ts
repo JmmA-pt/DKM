@@ -9,8 +9,75 @@ import {
 } from '../physics/icePhysics';
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
+import type { V8Sound } from '../types/powertrain';
+import {
+  type BlockCylinder,
+  type BlockLayout,
+  buildBankMeshes,
+  buildCaseMeshes,
+  computeBlockLayout,
+  cutPlanes,
+  cutSide,
+} from './engineBlock';
 import { buildStudioEnvironment } from './studioEnvironment';
-import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Spec2, type Vec3 } from './webglCore';
+import {
+  buildCrankMeshes,
+  buildPistonMeshes,
+  buildRodMeshes,
+  computeCrankLayout,
+  type CrankLayout,
+  type CrankLayoutInput,
+  type MeshDetail,
+} from './rotatingAssembly';
+import { type ChainPath, chainPath, chainPins, chainStep } from './timingChain';
+import {
+  BaseMotor3DViewer,
+  type Color4,
+  filletPath,
+  type MeshBuffer,
+  type MeshData,
+  type MeshType,
+  type PartInspectMeta,
+  type ScenePart,
+  type SectionCut,
+  type Spec2,
+  type Vec3,
+} from './webglCore';
+
+const C_CRANK_FORGED: Color4 = [0.40, 0.43, 0.48, 1.0];
+const C_CRANK_GROUND: Color4 = [0.66, 0.70, 0.76, 1.0];
+
+/** Parts that turn see-through while they stand between the camera and the cut. */
+const FADING_PARTS = new Set([
+  'ice-block', 'ice-head', 'ice-sump', 'ice-intake', 'ice-exhaust', 'ice-turbo', 'ice-supercharger',
+]);
+
+interface BlockPart {
+  kind: 'block' | 'cap' | 'bolt' | 'liner' | 'water' | 'gasket';
+  /** Index of the bank, or -1 for the crankcase. */
+  bank: number;
+  mesh: MeshBuffer;
+  hoverBoxes?: Float32Array[];
+}
+
+interface TimingChain {
+  path: ChainPath;
+  pitch: number;
+  /** The parts of each link: `size` for a plate or tooth between two pins, `pin` for a pin. */
+  links: Array<Array<{ item: ScenePart; dx: number; size?: number[]; pin?: number[] }>>;
+  offset: number;
+  x: number;
+  moved: boolean;
+}
+
+/** Distance from the crank axis to its chain. */
+const CHAIN_CRANK_R = 0.25;
+
+interface RotatingMeshes {
+  crank: Record<keyof ReturnType<typeof buildCrankMeshes>, MeshBuffer>;
+  rod: Record<keyof ReturnType<typeof buildRodMeshes>, MeshBuffer>;
+  piston: Record<keyof ReturnType<typeof buildPistonMeshes>, MeshBuffer>;
+}
 
 export interface IceViewerConfig {
   cilindros: number;
@@ -22,6 +89,7 @@ export interface IceViewerConfig {
   ciclo: string;
   combustivel: string;
   vAngle: string;
+  v8Sound?: V8Sound;
   material: string;
   pistonMaterial: string;
   camshaft: string;
@@ -140,6 +208,9 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
   public dynamicCyls: any[] = [];
   public dynamicWankel: any[] = [];
   public dynamicRotors: any[] = [];
+  private timingChains: TimingChain[] = [];
+  /** Every part of the timing drives: they move, so they never fade with the cutaway. */
+  private driveParts = new Set<ScenePart>();
   public dynamicCams: any[] = [];
   public dynamicValves: any[] = [];
   public gearboxShiftMeta: {
@@ -156,6 +227,15 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     gearXPositions: number[];
     synchroSleeves: Array<{ restX: number; leftGear: number; rightGear: number }>;
   } | null = null;
+  private block: { key: string; meshes: MeshBuffer[]; parts: BlockPart[] } | null = null;
+  /** How the current engine is cut open; null when it has no generated block (Wankel). */
+  private cutaway3D: { angles: number[]; rodLen: number; main: SectionCut; banks: SectionCut[] } | null = null;
+  private openSide: 1 | -1 = 1;
+  /** staticOpaque split into what is drawn solid and what fades in front of the cut. */
+  private solidParts: ScenePart[] = [];
+  private fadedParts: ScenePart[] = [];
+  private partSplitKey = '';
+  private rotating: { key: string; layout: CrankLayout; hi: RotatingMeshes; lo: RotatingMeshes } | null = null;
   private shiftTracker = {
     lastGear: 1,
     fromGear: 1,
@@ -296,6 +376,10 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
         }
         const rotorStep = Math.min(maxSafeStep, crankStep * mult);
         r.angle = ((r.angle || 0) + rotorStep) % (Math.PI * 2);
+      }
+      for (const chain of this.timingChains) {
+        chain.offset += chainStep(crankStep * CHAIN_CRANK_R, chain.pitch);
+        chain.moved = true;
       }
       for (const er of this.dynamicEvRotors) {
         const nP = Math.max(4, Math.min(16, er.poles || 8));
@@ -1981,47 +2065,58 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
 }
 
 addTimingDrive(pts: Vec3[], radius: number, beltColor: Color4, beltSpec: Spec2) {
-    if (!appState.isCadRealismEnabled()) {
-        this.addPipe(this.staticOpaque, pts, radius, beltColor, beltSpec);
-        return;
-    }
-    // Real articulated metallic roller timing chain for CAD Realism mode
-    const pitch = Math.max(0.046, radius * 1.95);
-    const C_OUTER_PLATE: Color4 = [0.46, 0.50, 0.56, 1.0];
-    const C_INNER_PLATE: Color4 = [0.28, 0.32, 0.38, 1.0];
-    const C_PIN: Color4 = [0.78, 0.82, 0.88, 1.0];
-    let linkIdx = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dx = b[0] - a[0];
-        const dy = b[1] - a[1];
-        const dz = b[2] - a[2];
-        const segLen = Math.hypot(dx, dy, dz);
-        if (segLen < 1e-4) continue;
-        const steps = Math.max(1, Math.round(segLen / pitch));
-        const rx = Math.atan2(dy, dz);
-        const plateLen = (segLen / steps) * 1.12;
-        const plateH = radius * 1.45;
-        const plateThick = radius * 0.42;
-        for (let s = 0; s < steps; s++) {
-            const t = (s + 0.5) / steps;
-            const px = a[0] + dx * t;
-            const py = a[1] + dy * t;
-            const pz = a[2] + dz * t;
-            const isOuter = (linkIdx & 1) === 0;
-            const lateralOff = isOuter ? radius * 0.85 : radius * 0.50;
-            const col = isOuter ? C_OUTER_PLATE : C_INNER_PLATE;
-            const spec: Spec2 = isOuter ? [0.72, 56] : [0.58, 46];
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px - lateralOff, py, pz, -rx, 0, 0, plateThick, plateH, plateLen), col, spec);
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(px + lateralOff, py, pz, -rx, 0, 0, plateThick, plateH, plateLen), col, spec);
-            const pinX = a[0] + dx * (s / steps);
-            const pinY = a[1] + dy * (s / steps);
-            const pinZ = a[2] + dz * (s / steps);
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(pinX, pinY, pinZ, 0, 0, Math.PI * 0.5, radius * 0.52, radius * 2.35, radius * 0.52), C_PIN, [0.84, 68]);
-            linkIdx++;
+    const first = this.staticOpaque.length;
+    const cad = appState.isCadRealismEnabled();
+    const path = chainPath(appState.isPerfEnabled() ? pts : filletPath(pts));
+    const total = path.dist[path.dist.length - 1];
+    // An even number of links, so that outer and inner ones alternate all the way round
+    const count = 2 * Math.round(total / (2 * (cad ? Math.max(0.046, radius * 1.95) : 0.085)));
+    const x = pts[0][0];
+    const chain: TimingChain = { path, pitch: total / count, links: [], offset: 0, x, moved: true };
+    const add = (type: MeshType, color: Color4, spec: Spec2) => {
+        this.addPart(this.staticOpaque, type, new Float32Array(16), color, spec);
+        return this.staticOpaque[this.staticOpaque.length - 1];
+    };
+    if (!cad) this.addPipe(this.staticOpaque, pts, radius, beltColor, beltSpec);
+    for (let i = 0; i < count; i++) {
+        if (!cad) {
+            // Belt teeth, so that its movement can be seen
+            const size = [radius * 2.3, radius * 2.3, chain.pitch * 0.34];
+            chain.links.push([{ item: add('bevelBox', [0.34, 0.38, 0.44, 1.0], [0.4, 28]), dx: 0, size }]);
+            continue;
         }
+        // Real articulated metallic roller timing chain for CAD Realism mode
+        const outer = i % 2 === 0;
+        const color: Color4 = outer ? [0.46, 0.50, 0.56, 1.0] : [0.28, 0.32, 0.38, 1.0];
+        const spec: Spec2 = outer ? [0.72, 56] : [0.58, 46];
+        const dx = radius * (outer ? 0.85 : 0.50);
+        const size = [radius * 0.42, radius * 1.45, chain.pitch * 1.12];
+        chain.links.push([
+            { item: add('bevelBox', color, spec), dx: -dx, size },
+            { item: add('bevelBox', color, spec), dx, size },
+            { item: add('cyl', [0.78, 0.82, 0.88, 1.0], [0.84, 68]), dx: 0, pin: [radius * 0.52, radius * 2.35] },
+        ]);
     }
+    this.placeChain(chain);
+    this.timingChains.push(chain);
+    this.staticOpaque.slice(first).forEach((item) => this.driveParts.add(item));
+}
+
+/** Writes each link's position into its scene part. */
+private placeChain(chain: TimingChain): void {
+    const pins = chainPins(chain.path, chain.links.length, chain.offset);
+    chain.links.forEach((link, i) => {
+        const [y0, z0] = pins[i];
+        const [y1, z1] = pins[(i + 1) % pins.length];
+        const tilt = -Math.atan2(y1 - y0, z1 - z0);
+        for (const { item, dx, size, pin } of link) {
+            item.model.set(size
+                ? this.matTRS(chain.x + dx, (y0 + y1) / 2, (z0 + z1) / 2, tilt, 0, 0, size[0], size[1], size[2])
+                : this.matTRS(chain.x, y0, z0, 0, 0, Math.PI * 0.5, pin![0], pin![1], pin![0]));
+            if (item.normMat) this.normalMat3(item.model, item.normMat);
+        }
+    });
+    chain.moved = false;
 }
 
 addConeFilter(cx: number, cy: number, cz: number, dirX = -1) {
@@ -2367,7 +2462,153 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
     };
 }
 
+private releaseRotatingAssembly(): void {
+    if (!this.rotating) return;
+    for (const set of [this.rotating.hi, this.rotating.lo]) {
+        for (const group of [set.crank, set.rod, set.piston]) {
+            for (const mesh of Object.values(group)) this.releaseMesh(mesh);
+        }
+    }
+    this.rotating = null;
+}
+
+/** Gera as malhas da cambota, bielas e pistões; reutiliza as atuais se a geometria não mudou. */
+private buildRotatingAssembly(input: CrankLayoutInput, valves: number): void {
+    const key = JSON.stringify([input, valves]);
+    if (!this.gl || this.rotating?.key === key) return;
+    const layout = computeCrankLayout(input);
+    this.releaseRotatingAssembly();
+    const { cylR, pistonH, rodLen } = input;
+    const upload = <K extends string>(group: Record<K, MeshData>) =>
+        Object.fromEntries(
+            Object.entries<MeshData>(group).map(([name, data]) => [name, this.makeMesh(data)])
+        ) as Record<K, MeshBuffer>;
+    const build = (detail: MeshDetail) => ({
+        crank: upload(buildCrankMeshes(layout, detail)),
+        rod: upload(buildRodMeshes({ rodLen, rodW: layout.rodW, cylR }, detail)),
+        piston: upload(buildPistonMeshes({ cylR, pistonH, valves }, detail))
+    });
+    this.rotating = { key, layout, hi: build('hi'), lo: build('lo') };
+}
+
+/** Prepara o corte e as medidas do bloco; as peças criadas a seguir podem usar esses planos. */
+private planBlock(engine: CrankLayoutInput & { cyls: BlockCylinder[] }, bankAngles: number[], deckDist: number): BlockLayout {
+    const { mains } = computeCrankLayout(engine);
+    const layout = computeBlockLayout({ ...engine, bankAngles, deckDist, mains });
+    const cut = (): SectionCut => ({ planes: [[0, 0, 0, 0], [0, 0, 0, 0]] });
+    const main = cut();
+    this.cutaway3D = {
+        angles: bankAngles,
+        rodLen: engine.rodLen,
+        main,
+        banks: bankAngles.length === 1 ? [main] : bankAngles.map(cut)
+    };
+    return layout;
+}
+
+/** Junta à cena as malhas do bloco; reutiliza as atuais se a geometria não mudou. */
+private addBlockParts(layout: BlockLayout, colors: { block: Color4; cap: Color4; bolt: Color4; spec: Spec2 }): void {
+    if (!this.gl || !this.cutaway3D) return;
+    const detail: MeshDetail = appState.isPerfEnabled() ? 'lo' : 'hi';
+    const key = JSON.stringify([layout, detail]);
+    if (this.block?.key !== key) {
+        this.block?.meshes.forEach((mesh) => this.releaseMesh(mesh));
+        const meshes: MeshBuffer[] = [];
+        const parts: BlockPart[] = [];
+        const add = (kind: BlockPart['kind'], bank: number, data: MeshData | null, hoverBoxes?: Float32Array[]) => {
+            if (!data) return;
+            const mesh = this.makeMesh(data);
+            meshes.push(mesh);
+            parts.push({ kind, bank, mesh, hoverBoxes });
+        };
+        const crankcase = buildCaseMeshes(layout, detail);
+        const top = layout.bankBot * Math.cos(layout.banks[layout.banks.length - 1].angle);
+        const roof = Math.max(top, 0.1);
+        add('block', -1, crankcase.block, [
+            this.matTRS(0, (layout.skirtBot + roof) * 0.5, 0, 0, 0, 0, layout.lenX * 2, roof - layout.skirtBot, layout.skirtHalfZ * 2)
+        ]);
+        add('cap', -1, crankcase.caps);
+        add('bolt', -1, crankcase.bolts);
+        layout.banks.forEach((bank, i) => {
+            const m = buildBankMeshes(layout, bank, detail);
+            const mid = (layout.bankBot + layout.deck) * 0.5;
+            add('block', i, m.block, [
+                this.matTRS(0, mid * Math.cos(bank.angle), mid * Math.sin(bank.angle), bank.angle, 0, 0, layout.lenX * 2, layout.deck - layout.bankBot, layout.halfW * 2)
+            ]);
+            add('liner', i, m.liners);
+            add('water', i, m.water);
+            add('gasket', i, m.gasket);
+        });
+        this.block = { key, meshes, parts };
+    }
+    const looks: Record<BlockPart['kind'], { color: Color4; spec: Spec2; section?: Color4 }> = {
+        block: { color: colors.block, spec: colors.spec },
+        cap: { color: colors.cap, spec: [0.48, 34] },
+        bolt: { color: colors.bolt, spec: [0.80, 62] },
+        liner: { color: [0.62, 0.65, 0.70, 1.0], spec: [0.70, 56], section: [0.26, 0.29, 0.34, 1.0] },
+        water: { color: [0.12, 0.42, 0.78, 1.0], spec: [0.40, 30], section: [0.13, 0.42, 0.74, 1.0] },
+        gasket: { color: [0.34, 0.36, 0.40, 1.0], spec: [0.50, 34], section: [0.72, 0.46, 0.22, 1.0] }
+    };
+    for (const { kind, bank, mesh, hoverBoxes } of this.block.parts) {
+        if (kind === 'water') continue;
+        const isShell = kind === 'block' || kind === 'liner' || kind === 'gasket';
+        const target = isShell ? this.staticTrans : this.staticOpaque;
+        const cut = isShell ? undefined : (bank < 0 ? this.cutaway3D.main : this.cutaway3D.banks[bank]);
+        target.push({
+            type: 'bevelBox', model: this.matTRS(0, 0, 0, 0, 0, 0, 1, 1, 1), mesh, hoverBoxes, cut,
+            ...looks[kind], meta: this.currentInspectMeta ?? undefined
+        });
+    }
+}
+
+/** Em V e W as duas bancadas sobrepõem-se em baixo; tapa a secção da bancada aberta. */
+private capOpenBank(): void {
+    const open = this.cutaway3D?.banks.find((bank) => bank.planes[1][2] !== 0);
+    if (!open || this.getExplodeScale() > 0.001 || this.assemblyAnimActive) return;
+    const z = open.planes[1][3] * this.openSide;
+    this.capSection(this.solidParts.filter((item) => item.mesh && item.cut === open), this.openSide, z);
+}
+
+/** Orienta o corte para a câmara e separa os acessórios que ficariam à frente dele. */
+private updateCutaway(eye: Vec3): number {
+    const cut3D = this.cutaway3D;
+    if (!cut3D) {
+        this.solidParts = this.staticOpaque;
+        this.fadedParts = [];
+        return 1;
+    }
+    const open = this.isCutawayRender();
+    const boxer = Math.abs(cut3D.angles[0]) > 1.5;
+    this.openSide = cutSide(this.openSide, boxer ? eye[1] : eye[2], Math.hypot(eye[1], eye[2]));
+    const planes = cutPlanes(cut3D.angles, this.openSide, cut3D.rodLen, false);
+    cut3D.main.planes = planes.main;
+    cut3D.banks.forEach((bank, i) => (bank.planes = planes.banks[i]));
+
+    const alpha = 0.25 + 0.75 * this.getExplodeScale();
+    const fading = open && alpha < 0.99;
+    const splitKey = `${this.openSide}|${fading}`;
+    if (this.partSplitKey !== splitKey) {
+        this.partSplitKey = splitKey;
+        const margin = cut3D.angles.length > 1 && !boxer ? 0.1 : 0.3;
+        const inFront = (item: ScenePart) => {
+            const id = item.meta?.id ?? '';
+            // Os veios das cames ficam inteiros, para os ressaltos não parecerem soltos
+            const camshaft = id === 'ice-head' && Math.hypot(item.model[4], item.model[5], item.model[6]) > 1.4;
+            if (!fading || camshaft || this.driveParts.has(item)) return false;
+            if (item.cut && (id === 'ice-block' || id === 'ice-head' || id === 'ice-sump')) return true;
+            return FADING_PARTS.has(id) &&
+                item.model[boxer ? 13 : 14] * this.openSide > margin;
+        };
+        this.solidParts = this.staticOpaque.filter((item) => !inFront(item));
+        this.fadedParts = this.staticOpaque.filter(inFront);
+    }
+    return alpha;
+}
+
 rebuildScene() {
+    this.currentCut = null;
+    this.cutaway3D = null;
+    this.partSplitKey = '';
     this.staticOpaque = [];
     this.staticTrans = [];
     this.envOpaque = [];
@@ -2377,6 +2618,8 @@ rebuildScene() {
     this._needsRender = true;
     this.dynamicWankel = [];
     this.dynamicRotors = [];
+    this.timingChains = [];
+    this.driveParts.clear();
     this.dynamicEvRotors = [];
     this.dynamicCams = [];
     this.dynamicValves = [];
@@ -2448,7 +2691,6 @@ rebuildScene() {
     const crankR = 0.20 * strokeScale;
     const rodLen = 0.66 * strokeScale;
     const pistonH = 0.32 * boreScale;
-    const cylLen = crankR * 2.0 + pistonH + 0.18;
     const deckDist = rodLen + crankR + pistonH * 0.55 + 0.05;
 
     const matPalettes: Record<string, any> = {
@@ -2494,7 +2736,7 @@ rebuildScene() {
     const C_FILTER  = [0.22, 0.35, 0.52, 1.0];
     const C_BOLT    = [0.76, 0.80, 0.85, 1.0];
 
-    const fireAngles = computeUnitFireAngles(fmt, n, is2Stroke);
+    const fireAngles = computeUnitFireAngles(fmt, n, is2Stroke, this.config.v8Sound);
 
     const cylSpecs: Array<{ x: number; zOff: number; angle: number; phase: number; fireAt: number; bank: number }> = [];
     let halfLenX = 1.2;
@@ -2503,7 +2745,7 @@ rebuildScene() {
 
     if (fmt === 'I' || fmt === 'VR') {
         const isVR = fmt === 'VR';
-        const stepX = isVR ? cylR * 1.65 : cylR * 2.38;
+        const stepX = isVR ? cylR * 1.9 : cylR * 2.38;
         const startX = -((n - 1) * stepX) / 2;
         halfLenX = Math.max(0.85, (n * stepX) * 0.5 + cylR * 0.45);
         maxSpanZ = isVR ? cylR * 2.1 : cylR * 1.5;
@@ -2517,35 +2759,37 @@ rebuildScene() {
         }
 
         const blockW = halfLenX * 2.04;
-        const blockZ = isVR ? cylR * 3.8 : cylR * 2.5;
+        const block = this.planBlock({ cyls: cylSpecs, cylR, crankR, rodLen, pistonH, halfLenX }, [0], deckDist);
+        const blockZ = isVR ? Math.max(cylR * 3.8, block.halfW * 2) : cylR * 2.5;
+        const skirtZ = block.skirtHalfZ * 2;
+        const skirtBot = block.skirtBot;
         // Cárter detalhado chanfrado + aletas de arrefecimento + parafusos do cárter + bujão em latão
         this.setInspectMeta(inspectMetas.sump);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.14, 0, 0, 0, 0, blockW * 1.04, 0.10, blockZ * 1.04), C_SUMP, [0.44, 28]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.30, 0, 0, 0, 0, blockW * 0.96, 0.28, blockZ * 0.90), C_SUMP, [0.38, 22]);
-        this.addPart(this.staticOpaque, 'hex', this.matTRS(halfLenX * 0.60, -crankR - 0.43, 0, 0, 0, 0, 0.052, 0.05, 0.052), [0.80, 0.64, 0.28, 1.0], [0.74, 56]);
+        this.currentCut = this.cutaway3D!.main;
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBot - 0.052, 0, 0, 0, 0, blockW * 1.04, 0.10, skirtZ + 0.05), C_SUMP, [0.44, 28]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBot - 0.20, 0, 0, 0, 0, blockW * 0.96, 0.28, skirtZ * 0.92), C_SUMP, [0.38, 22]);
+        this.addPart(this.staticOpaque, 'hex', this.matTRS(halfLenX * 0.60, skirtBot - 0.366, 0, 0, 0, 0, 0.052, 0.05, 0.052), [0.80, 0.64, 0.28, 1.0], [0.74, 56]);
         for (let f = -2; f <= 2; f++) {
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.45, f * (blockZ * 0.16), 0, 0, 0, blockW * 0.88, 0.03, 0.03), C_BLOCK, [0.5, 32]);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBot - 0.357, f * (skirtZ * 0.15), 0, 0, 0, blockW * 0.88, 0.03, 0.03), C_BLOCK, [0.5, 32]);
         }
 
         // Bloco esculpido chanfrado, saia do cárter, bosses dos cilindros e capas de mancal
         this.setInspectMeta(inspectMetas.block);
-        const blockY = deckDist * 0.46;
-        const blockH = deckDist * 0.92;
-        const skirtBot = -crankR - 0.10;
+        const ribY = (block.bankBot + deckDist) * 0.5;
+        const ribH = (deckDist - block.bankBot) * 0.86;
+        this.addBlockParts(block, { block: C_BLOCK, cap: C_CRANK, bolt: C_BOLT, spec: BLK_SPEC });
         const skirtH = 0.04 - skirtBot;
-        const skirtZ = Math.max(blockZ * 1.02, crankR * 2.55);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, blockY, 0, 0, 0, 0, blockW, blockH, blockZ * 0.94), C_BLOCK, BLK_SPEC);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, skirtBot + skirtH * 0.5, 0, 0, 0, 0, blockW * 1.01, skirtH, skirtZ), C_BLOCK, BLK_SPEC);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(halfLenX + 0.03, skirtBot + skirtH * 0.5, 0, 0, 0, 0, 0.06, skirtH, skirtZ * 0.98), C_BLOCK, BLK_SPEC);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(block.lenX + 0.017, skirtBot + skirtH * 0.5, 0, 0, 0, 0, 0.03, skirtH, skirtZ * 0.98), C_BLOCK, BLK_SPEC);
         // Nervuras laterais + relas de latão + bosses dos cilindros
         for (const ribSide of [-1, 1]) {
             for (let rIdx = 0; rIdx < n; rIdx++) {
                 const rx = cylSpecs[rIdx].x;
-                this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(rx, blockY, ribSide * (blockZ * 0.49), 0, 0, 0, 0.044, blockH * 0.80, 0.040), C_BLOCK, BLK_SPEC);
+                this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(rx, ribY, ribSide * (block.halfW + 0.015), 0, 0, 0, 0.044, ribH, 0.026), C_BLOCK, BLK_SPEC);
                 this.addPart(this.staticOpaque, 'hex', this.matTRS(rx, deckDist + 0.415, ribSide * (blockZ * 0.34), 0, 0, 0, 0.032, 0.024, 0.032), C_BOLT, [0.78, 60]);
-                this.addPart(this.staticOpaque, 'hex', this.matTRS(rx, -crankR - 0.105, ribSide * (blockZ * 0.50), 0, 0, 0, 0.022, 0.036, 0.022), C_BOLT, [0.80, 62]);
+                this.addPart(this.staticOpaque, 'hex', this.matTRS(rx, skirtBot - 0.005, ribSide * (skirtZ * 0.5 + 0.012), 0, 0, 0, 0.022, 0.036, 0.022), C_BOLT, [0.80, 62]);
             }
         }
+        this.currentCut = null;
         // Termóstato frontal + mangueiras do radiador com abraçadeiras em inox
         const thermX = -halfLenX - 0.18;
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(thermX, deckDist + 0.08, blockZ * 0.32, 0, 0, Math.PI * 0.5, 0.085, 0.15, 0.085), C_HEAD, [0.55, 38]);
@@ -2553,35 +2797,37 @@ rebuildScene() {
         this.addPipe(this.staticOpaque, [[thermX - 0.06, deckDist + 0.08, blockZ * 0.32], [thermX - 0.24, deckDist + 0.06, blockZ * 0.48], [thermX - 0.34, deckDist - 0.10, blockZ * 0.56]], 0.048, C_HOSE, [0.16, 12]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(thermX - 0.11, deckDist + 0.07, blockZ * 0.37, 0, -0.68, Math.PI * 0.5, 0.056, 0.030, 0.056), C_PIPE, [0.82, 64]);
         // Vareta de nível de óleo com pega amarela
-        this.addPipe(this.staticOpaque, [[halfLenX * 0.28, -0.22, blockZ * 0.54], [halfLenX * 0.34, deckDist * 0.48, blockZ * 0.62], [halfLenX * 0.36, deckDist + 0.16, blockZ * 0.58]], 0.015, C_PIPE, [0.75, 58]);
+        this.addPipe(this.staticOpaque, [[halfLenX * 0.28, -0.22, block.skirtHalfZ + 0.02], [halfLenX * 0.34, deckDist * 0.48, blockZ * 0.62], [halfLenX * 0.36, deckDist + 0.16, blockZ * 0.58]], 0.015, C_PIPE, [0.75, 58]);
         this.addPart(this.staticOpaque, 'torus', this.matTRS(halfLenX * 0.36, deckDist + 0.23, blockZ * 0.58, 0, 0, 0, 0.058, 0.058, 0.058), C_DIP, [0.42, 32]);
         if (adm !== 'Atmosférico' && adm !== 'Supercompressor') {
-            this.addPipe(this.staticOpaque, [[halfLenX * 0.12, 0.06, -blockZ * 0.54], [halfLenX * 0.04, deckDist * 0.52, -blockZ * 0.72], [-halfLenX * 0.18, deckDist * 0.54, -blockZ * 0.78]], 0.012, C_PIPE, [0.84, 66]);
+            this.addPipe(this.staticOpaque, [[halfLenX * 0.12, 0.06, -block.skirtHalfZ - 0.01], [halfLenX * 0.04, deckDist * 0.52, -blockZ * 0.72], [-halfLenX * 0.18, deckDist * 0.54, -blockZ * 0.78]], 0.012, C_PIPE, [0.84, 66]);
         }
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, blockY - 0.10, blockZ * 0.48, 0, 0, 0, blockW * 0.96, 0.048, 0.050), C_BLOCK, [0.5, 32]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, blockY - 0.10, -blockZ * 0.48, 0, 0, 0, blockW * 0.96, 0.048, 0.050), C_BLOCK, [0.5, 32]);
+        this.currentCut = this.cutaway3D!.main;
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.bankBot + 0.07, block.halfW + 0.015, 0, 0, 0, blockW * 0.96, 0.048, 0.026), C_BLOCK, [0.5, 32]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.bankBot + 0.07, -block.halfW - 0.015, 0, 0, 0, blockW * 0.96, 0.048, 0.026), C_BLOCK, [0.5, 32]);
         for (let i = 0; i < n; i++) {
             const cx = cylSpecs[i].x;
-            const angC = cylSpecs[i].angle;
-            this.addPart(this.staticTrans, 'cyl', this.matTRS(cx, blockY, 0, angC, 0, 0, cylR * 1.15, blockH * 0.92, cylR * 1.15), C_BLOCK, BLK_SPEC);
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, blockY, blockZ * 0.48, Math.PI * 0.5, 0, 0, 0.075, 0.032, 0.075), C_BRASS, [0.74, 58]);
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, blockY, -blockZ * 0.48, Math.PI * 0.5, 0, 0, 0.075, 0.032, 0.075), C_BRASS, [0.74, 58]);
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, -0.05, 0, 0, 0, 0, 0.12, 0.24, 0.28), C_CRANK, [0.48, 34]);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, ribY, block.halfW + 0.018, Math.PI * 0.5, 0, 0, 0.075, 0.032, 0.075), C_BRASS, [0.74, 58]);
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx, ribY, -block.halfW - 0.018, Math.PI * 0.5, 0, 0, 0.075, 0.032, 0.075), C_BRASS, [0.74, 58]);
         }
+        this.currentCut = null;
         // Filtro de óleo + sensor de pressão + motor de arranque traseiro
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.32, -0.06, blockZ * 0.64, 0.65, 0, 0, 0.12, 0.28, 0.12), C_FILTER, [0.55, 44]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.05, 0.08, blockZ * 0.55, Math.PI * 0.5, 0, 0, 0.032, 0.08, 0.032), C_BRASS, [0.74, 58]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.32, -0.06, block.skirtHalfZ + 0.17, 0.65, 0, 0, 0.12, 0.28, 0.12), C_FILTER, [0.55, 44]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.05, 0.08, block.skirtHalfZ + 0.035, Math.PI * 0.5, 0, 0, 0.032, 0.08, 0.032), C_BRASS, [0.74, 58]);
         this.addStarterMotor(halfLenX * 0.62, -0.06, blockZ * 0.56 + 0.16);
 
         // Cabeça + tampa de válvulas esculpida em dois túneis (DOHC) / torre central + respiro PCV (ou cabeça 2T sem válvulas)
         this.setInspectMeta(inspectMetas.head);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, deckDist + 0.16, 0, 0, 0, 0, blockW * 1.01, 0.28, blockZ * 1.04), C_HEAD, [0.46, 36]);
+        this.currentCut = this.cutaway3D!.main;
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist + 0.16, 0, 0, 0, 0, blockW * 1.01, 0.28, blockZ * 1.04), C_HEAD, [0.46, 36]);
         if (is2Stroke) {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist + 0.30, 0, 0, 0, 0, blockW * 1.00, 0.06, blockZ * 0.96), C_HEAD, [0.56, 44]);
             for (let i = 0; i < n; i++) {
                 const cx = cylSpecs[i].x;
                 this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(cx, deckDist + 0.34, 0, 0, 0, 0, 0.04, 0.045, blockZ * 0.90), C_BOLT, [0.70, 52]);
+                this.currentCut = null;
                 this.addCoilPackAndDetails(cx, deckDist + 0.36, 0, 0, isDiesel);
+                this.currentCut = this.cutaway3D!.main;
             }
         } else {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist + 0.36, 0, 0, 0, 0, blockW * 1.02, 0.11, blockZ * 1.02), C_VALVE, [0.58, 50]);
@@ -2595,6 +2841,7 @@ rebuildScene() {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist + 0.47,  blockZ * 0.26, 0, 0, 0, blockW * 0.90, 0.025, 0.055), C_BOLT, [0.74, 58]);
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.70, deckDist + 0.48, 0.12, 0, 0, 0, 0.092, 0.055, 0.092), C_BOLT, [0.78, 62]);
         }
+        this.currentCut = null;
 
         // Distribuição DOHC / SOHC / OHV / Freevalve (ou 2T Reed Valve sem árvore de cames)
         const camZIn = blockZ * 0.22;
@@ -2650,7 +2897,7 @@ rebuildScene() {
         }
         // Bomba de água / polia tensora + bomba alta pressão (Diesel)
         const wpY = deckDist * 0.52;
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.85, wpY, -blockZ * 0.22, 0, 0, Math.PI * 0.5, 0.15, 0.22, 0.15), C_HEAD, [0.55, 44]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-block.lenX - 0.09, wpY, -blockZ * 0.22, 0, 0, Math.PI * 0.5, 0.15, 0.17, 0.15), C_HEAD, [0.55, 44]);
         this.dynamicRotors.push({
             type: 'pulley', cx: tx, cy: wpY, cz: -blockZ * 0.22,
             r: 0.13, thick: 0.07, speedMult: 1.35,
@@ -2888,27 +3135,28 @@ rebuildScene() {
 
         const blockW = halfLenX * 2.04;
         const bankH = cylR * 2.35;
-        const crankCaseZ = crankR * 2.6;
+        const block = this.planBlock({ cyls: cylSpecs, cylR, crankR, rodLen, pistonH, halfLenX }, [-Math.PI * 0.5, Math.PI * 0.5], deckDist);
 
         // Cárter central horizontal reforçado + cárter de óleo inferior + aletas + filtro frontal superior
         this.setInspectMeta(inspectMetas.block);
-        const bCaseZ = Math.max(crankCaseZ, crankR * 2.65);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, -0.02, 0, 0, 0, 0, blockW * 1.01, bankH * 1.06, bCaseZ), C_BLOCK, BLK_SPEC);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, bankH * 0.50, 0, 0, 0, 0, blockW * 0.96, 0.08, bCaseZ * 0.94), C_HEAD, [0.46, 36]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -bankH * 0.54, 0, 0, 0, 0, blockW * 0.98, 0.11, bCaseZ * 1.08), C_SUMP, [0.4, 24]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -bankH * 0.70, 0, 0, 0, 0, blockW * 0.88, 0.24, bCaseZ * 0.92), C_SUMP, [0.35, 20]);
+        const bCaseZ = block.skirtHalfZ * 2;
+        this.addBlockParts(block, { block: C_BLOCK, cap: C_CRANK, bolt: C_BOLT, spec: BLK_SPEC });
+        this.currentCut = this.cutaway3D!.main;
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.halfW + 0.022, 0, 0, 0, 0, blockW * 0.96, 0.04, bCaseZ * 0.94), C_HEAD, [0.46, 36]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.skirtBot - 0.057, 0, 0, 0, 0, blockW * 0.98, 0.11, bCaseZ * 1.06), C_SUMP, [0.4, 24]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.skirtBot - 0.17, 0, 0, 0, 0, blockW * 0.88, 0.24, bCaseZ * 0.92), C_SUMP, [0.35, 20]);
         for (let f = -2; f <= 2; f++) {
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -bankH * 0.83, f * 0.11, 0, 0, 0, blockW * 0.80, 0.03, 0.03), C_BLOCK, [0.5, 32]);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, block.skirtBot - 0.307, f * 0.11, 0, 0, 0, blockW * 0.80, 0.03, 0.03), C_BLOCK, [0.5, 32]);
         }
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.62, bankH * 0.56, bCaseZ * 0.42, 0.2, 0, 0, 0.11, 0.24, 0.11), C_FILTER, [0.55, 44]);
+        this.currentCut = null;
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.62, block.halfW + 0.15, bCaseZ * 0.42, 0.2, 0, 0, 0.11, 0.24, 0.11), C_FILTER, [0.55, 44]);
 
         // Bancadas horizontais opostas (-Z e +Z)
         const vvtColorB = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
         for (const side of [-1, 1]) {
             const ang = side * Math.PI * 0.5;
-            const blockMidZ = side * deckDist * 0.48;
-            this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, 0, blockMidZ, ang, 0, 0, blockW, deckDist * 0.88, bankH * 0.94), C_BLOCK, BLK_SPEC);
-            this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, 0, side * (deckDist + 0.14), ang, 0, 0, blockW * 1.01, 0.26, bankH * 1.04), C_HEAD, [0.45, 36]);
+            this.currentCut = this.cutaway3D!.banks[side < 0 ? 0 : 1];
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, 0, side * (deckDist + 0.14), ang, 0, 0, blockW * 1.01, 0.26, bankH * 1.04), C_HEAD, [0.45, 36]);
             for (const boltSide of [-1, 1]) {
                 for (const c of cylSpecs) {
                     this.addPart(this.staticOpaque, 'hex', this.matTRS(c.x, boltSide * bankH * 0.36, side * (deckDist + 0.39), ang, 0, 0, 0.028, 0.022, 0.028), C_BOLT, [0.78, 60]);
@@ -2922,6 +3170,7 @@ rebuildScene() {
             }
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, 0, side * (deckDist + 0.425), ang, 0, 0, blockW * 0.90, 0.03, bankH * 0.26), C_BOLT, [0.7, 54]);
 
+            this.currentCut = null;
             const camZ = side * (deckDist + 0.20);
             if (is2Stroke || isFreevalve) {
                 // 2T Reed Valve / Freevalve: sem árvore de cames na bancada
@@ -2938,8 +3187,8 @@ rebuildScene() {
             }
         }
         // Bocal superior de enchimento de óleo Boxer + ponte frontal de refrigeração
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.38, bankH * 0.54, -0.18, 0.18, 0, 0, 0.068, 0.16, 0.056), C_HOSE, [0.22, 16]);
-        this.addPart(this.staticOpaque, 'hex', this.matTRS(-halfLenX * 0.38, bankH * 0.63, -0.20, 0.18, 0, 0, 0.078, 0.036, 0.078), C_DIP, [0.42, 32]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.38, block.halfW + 0.12, -0.18, 0.18, 0, 0, 0.068, 0.16, 0.056), C_HOSE, [0.22, 16]);
+        this.addPart(this.staticOpaque, 'hex', this.matTRS(-halfLenX * 0.38, block.halfW + 0.21, -0.20, 0.18, 0, 0, 0.078, 0.036, 0.078), C_DIP, [0.42, 32]);
         this.addPipe(this.staticOpaque, [[-halfLenX - 0.06, -0.16, -deckDist - 0.10], [-halfLenX - 0.06, -0.28, 0], [-halfLenX - 0.06, -0.16, deckDist + 0.10]], 0.042, C_PIPE, [0.78, 60]);
         if (!is2Stroke && !isFreevalve && camMode === 'OHV') {
             this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 0.24, 0, 0, 0, Math.PI * 0.5, 0.052, blockW * 1.02, 0.052), C_CRANK, [0.65, 52]);
@@ -2963,7 +3212,6 @@ rebuildScene() {
                 }
             }
             this.addCoilPackAndDetails(c.x, deckDist + 0.43, 0, c.angle, isDiesel);
-            this.addPart(this.staticOpaque, 'box', this.matTRS(c.x, -0.05, 0, 0, 0, 0, 0.11, 0.22, 0.26), C_CRANK, [0.48, 34]);
         }
 
         // Correia dentada horizontal Boxer + alternador superior
@@ -3137,7 +3385,7 @@ rebuildScene() {
         const nBankA = Math.ceil(n / 2);
         const nBankB = Math.floor(n / 2);
         const cols = Math.max(1, nBankA, nBankB);
-        const stepX = isW ? cylR * 1.65 : cylR * 2.40;
+        const stepX = isW ? cylR * 1.9 : cylR * 2.40;
         const startX = -((cols - 1) * stepX) / 2;
         halfLenX = Math.max(0.88, (cols * stepX) * 0.5 + cylR * 0.55);
         const baseBankAng = isW ? (vAngOpt === '90' ? 0.80 : 0.62) : (vAngOpt === '90' ? Math.PI * 0.25 : Math.PI / 6.0);
@@ -3159,38 +3407,39 @@ rebuildScene() {
         }
 
         const blockW = halfLenX * 2.04;
-        const bankZWidth = isW ? cylR * 3.6 : cylR * 2.3;
-        const bankMidDist = deckDist * 0.48;
-        const bankH = deckDist * 0.88;
+        const block = this.planBlock({ cyls: cylSpecs, cylR, crankR, rodLen, pistonH, halfLenX }, [-baseBankAng, baseBankAng], deckDist);
+        const bankZWidth = isW ? Math.max(cylR * 3.6, block.halfW * 2) : cylR * 2.3;
+        const bankMidDist = (block.bankBot + deckDist) * 0.5;
+        const bankH = deckDist - block.bankBot;
 
         // Cárter detalhado chanfrado + saia do bloco + tampa central do vale + filtro
         this.setInspectMeta(inspectMetas.sump);
-        const skirtBotV = -crankR - 0.10;
-        const vCaseH = 0.28 - skirtBotV;
-        const vCaseZ = Math.max(cylR * 2.85, crankR * 2.55);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.14, 0, 0, 0, 0, blockW * 1.03, 0.10, vCaseZ * 1.04), C_SUMP, [0.44, 28]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.30, 0, 0, 0, 0, blockW * 0.96, 0.28, vCaseZ * 0.92), C_SUMP, [0.38, 22]);
+        const skirtBotV = block.skirtBot;
+        const vCaseZ = block.skirtHalfZ * 2;
+        this.currentCut = this.cutaway3D!.main;
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBotV - 0.052, 0, 0, 0, 0, blockW * 1.03, 0.10, vCaseZ * 1.04), C_SUMP, [0.44, 28]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBotV - 0.20, 0, 0, 0, 0, blockW * 0.96, 0.28, vCaseZ * 0.92), C_SUMP, [0.38, 22]);
         for (let f = -2; f <= 2; f++) {
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, -crankR - 0.45, f * 0.14, 0, 0, 0, blockW * 0.88, 0.03, 0.03), C_BLOCK, [0.5, 32]);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, skirtBotV - 0.357, f * 0.14, 0, 0, 0, blockW * 0.88, 0.03, 0.03), C_BLOCK, [0.5, 32]);
         }
         this.setInspectMeta(inspectMetas.block);
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, skirtBotV + vCaseH * 0.5, 0, 0, 0, 0, blockW * 1.01, vCaseH, vCaseZ), C_BLOCK, BLK_SPEC);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, deckDist * 0.52, 0, 0, 0, 0, blockW * 0.98, 0.08, Math.max(0.32, cylR * 1.1)), C_HEAD, [0.46, 36]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.45, -0.05, cylR * 1.38, 0.7, 0, 0, 0.12, 0.26, 0.12), C_FILTER, [0.55, 44]);
-        this.addStarterMotor(halfLenX * 0.62, -0.14, cylR * 1.48);
+        this.addBlockParts(block, { block: C_BLOCK, cap: C_CRANK, bolt: C_BOLT, spec: BLK_SPEC });
+        this.currentCut = null;
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.45, -0.05, block.skirtHalfZ + 0.17, 0.7, 0, 0, 0.12, 0.26, 0.12), C_FILTER, [0.55, 44]);
+        this.addStarterMotor(halfLenX * 0.62, -0.14, block.skirtHalfZ + 0.16);
 
         for (const side of [-1, 1]) {
             const ang = side * baseBankAng;
             const sinA = Math.sin(ang), cosA = Math.cos(ang);
-            this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, bankMidDist * cosA, bankMidDist * sinA, ang, 0, 0, blockW, bankH, bankZWidth * 0.94), C_BLOCK, BLK_SPEC);
-            const outerSideZ = ang >= 0 ? bankZWidth * 0.50 : -bankZWidth * 0.50;
+            this.currentCut = this.cutaway3D!.banks[side < 0 ? 0 : 1];
+            const outerSideZ = Math.sign(ang) * (block.halfW + 0.015);
             const bankCylSpecs = cylSpecs.filter(c => c.bank === side);
             for (const c of bankCylSpecs) {
                 const rx = c.x;
                 const ribY = bankMidDist * cosA - outerSideZ * sinA;
                 const ribZ = bankMidDist * sinA + outerSideZ * cosA;
-                this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(rx, ribY, ribZ, ang, 0, 0, 0.042, bankH * 0.74, 0.038), C_BLOCK, BLK_SPEC);
-                this.addPart(this.staticOpaque, 'cyl', this.matTRS(rx, ribY, ribZ, ang + Math.PI * 0.5, 0, 0, 0.068, 0.032, 0.068), C_BRASS, [0.74, 58]);
+                this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(rx, ribY, ribZ, ang, 0, 0, 0.042, bankH * 0.86, 0.026), C_BLOCK, BLK_SPEC);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(rx, ribY, ribZ, ang + Math.PI * 0.5, 0, 0, 0.068, 0.028, 0.068), C_BRASS, [0.74, 58]);
                 const boltD = deckDist + 0.39;
                 const boltY = boltD * cosA - (outerSideZ * 0.65) * sinA;
                 const boltZ = boltD * sinA + (outerSideZ * 0.65) * cosA;
@@ -3198,7 +3447,7 @@ rebuildScene() {
             }
             const headD = deckDist + 0.14;
             this.setInspectMeta(inspectMetas.head);
-            this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, headD * cosA, headD * sinA, ang, 0, 0, blockW * 1.01, 0.26, bankZWidth * 1.03), C_HEAD, [0.45, 36]);
+            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, headD * cosA, headD * sinA, ang, 0, 0, blockW * 1.01, 0.26, bankZWidth * 1.03), C_HEAD, [0.45, 36]);
             const vcD = deckDist + 0.35;
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, vcD * cosA, vcD * sinA, ang, 0, 0, blockW * 1.02, 0.11, bankZWidth * 1.02), C_VALVE, [0.58, 50]);
             if (!is2Stroke && !isFreevalve && camMode === 'DOHC') {
@@ -3209,6 +3458,7 @@ rebuildScene() {
             }
             const ribD = deckDist + 0.425;
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, ribD * cosA, ribD * sinA, ang, 0, 0, blockW * 0.90, 0.03, bankZWidth * 0.28), C_BOLT, [0.7, 54]);
+            this.currentCut = null;
 
             const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
             if (is2Stroke || isFreevalve) {
@@ -3261,7 +3511,6 @@ rebuildScene() {
                 }
             }
             this.addCoilPackAndDetails(c.x, deckDist + 0.43, 0, c.angle, isDiesel);
-            this.addPart(this.staticOpaque, 'box', this.matTRS(c.x, -0.05, 0, 0, 0, 0, 0.11, 0.22, 0.26), C_CRANK, [0.48, 34]);
         }
 
         const camD = deckDist + 0.20;
@@ -3647,7 +3896,11 @@ rebuildScene() {
     this.setInspectMeta(inspectMetas.flywheel);
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(halfLenX + 0.08, 0, 0, 0, 0, Math.PI * 0.5, 0.42, 0.06, 0.42), C_SUMP, [0.42, 30]);
     this.setInspectMeta(inspectMetas.crank);
-    this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 0, 0, 0, 0, Math.PI * 0.5, 0.11, halfLenX * 2.24, 0.11), C_CRANK, [0.68, 58]);
+    if (fmt === 'WANKEL') {
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(0, 0, 0, 0, 0, Math.PI * 0.5, 0.11, halfLenX * 2.24, 0.11), C_CRANK, [0.68, 58]);
+    } else {
+        this.buildRotatingAssembly({ cyls: cylSpecs, cylR, crankR, rodLen, pistonH, halfLenX }, is2Stroke ? 0 : valvesCount);
+    }
     const damperProfiles: Record<string, any> = {
         'Elastómero OEM':   { r: 0.28, thick: 0.105, rim: [0.30, 0.35, 0.42, 1.0], hub: [0.26, 0.44, 0.64, 1.0] },
         'Fluido Viscoso':   { r: 0.30, thick: 0.130, rim: [0.20, 0.23, 0.28, 1.0], hub: [0.76, 0.80, 0.86, 1.0] },
@@ -3687,19 +3940,11 @@ rebuildScene() {
         const c = cylSpecs[ci];
         const sinA = Math.sin(c.angle), cosA = Math.cos(c.angle);
         const latY = -sinA, latZ = cosA;
-        const sleeveCenterDist = crankR + rodLen * 0.82;
-        const outerSleeveM = this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.18, cylLen * 0.96, cylR * 1.18);
-        const innerLinerM = this.matTRS(c.x, sleeveCenterDist * cosA, c.zOff + sleeveCenterDist * sinA, c.angle, 0, 0, cylR * 1.04, cylLen, cylR * 1.04);
         this.dynamicCyls.push({
             x: c.x, zOff: c.zOff, angle: c.angle, phase: c.phase,
             fireShift: 0,
-            cylR, crankR, rodLen, pistonH, deckDist, cylLen,
-            cPiston: C_PISTON, cRing: C_RING, cRod: C_ROD, cCrank: C_CRANK,
-            cBlock: C_BLOCK, blkSpec: BLK_SPEC,
-            outerSleeveM,
-            outerSleeveNorm: this.normalMat3(outerSleeveM, new Float32Array(9)),
-            innerLinerM,
-            innerLinerNorm: this.normalMat3(innerLinerM, new Float32Array(9))
+            cylR, crankR, rodLen, pistonH, deckDist,
+            cPiston: C_PISTON, cRing: C_RING, cRod: C_ROD, cCrank: C_CRANK
         });
         if (!is2Stroke) {
             const xValOffs = valvesCount === 4 ? [-cylR * 0.30, cylR * 0.30] : [0];
@@ -3845,10 +4090,13 @@ rebuildScene() {
         const xMinAll = -halfLenX - 1.25;
         const xMaxAll = hybOn ? Math.max(xTip + 0.42, xPackCenter + 1.25) : (xTip + 0.42);
         this.sceneCenterX = (xMinAll + xMaxAll) * 0.5;
+        this.sceneAspect = 1.6;
         this.baseDist = Math.max(hybOn ? 8.4 : 7.8, (xMaxAll - xMinAll) * 1.06 + maxSpanZ * 1.20);
     } else {
         this.sceneCenterX = 0;
-        this.baseDist = Math.max(5.5, Math.hypot(halfLenX + 0.90, maxSpanZ) * 2.25 + 1.6);
+        // The intercooler sticks out at the front.
+        this.sceneAspect = this.config.admissao === 'Atmosférico' ? 1.35 : 1.7;
+        this.baseDist = Math.max(4.9, Math.hypot(halfLenX + 0.90, maxSpanZ) * 2.0 + 1.4);
     }
     this.ensureSceneEnv();
 }
@@ -3894,7 +4142,10 @@ renderGL() {
         this._staticSorted = true;
     }
 
-    this.drawPartListWithAssembly(this.staticOpaque);
+    for (const chain of this.timingChains) if (chain.moved) this.placeChain(chain);
+    const fadeAlpha = this.updateCutaway(eye);
+    this.drawPartListWithAssembly(this.solidParts);
+    this.capOpenBank();
 
     if (this.envOpaque && this.envOpaque.length) {
         for (const item of this.envOpaque) {
@@ -3916,8 +4167,28 @@ renderGL() {
         (this.assemblyAnimActive && this.assemblyProgress > 0.14 && this.assemblyProgress < 0.88);
     const dMetas = this.getInspectMetas();
 
-    // Pistões, bielas e contrapesos da cambota
+    // Cambota
+    const rot = this.rotating?.[lowPerf > 0.5 ? 'lo' : 'hi'];
+    if (this.rotating && rot && this.dynamicCyls.length) {
+        const crankM = this.matTRS(0, 0, 0, this.crankAngle, 0, 0, 1, 1, 1);
+        this.drawDynamicItem(rot.crank.forged, null, crankM, C_CRANK_FORGED, [0.52, 40], dMetas.crank);
+        this.drawDynamicItem(rot.crank.ground, null, crankM, C_CRANK_GROUND, [0.72, 60], dMetas.crank);
+        if (lowPerf < 0.5) {
+            this.drawDynamicItem(rot.crank.tungsten, null, crankM, [0.76, 0.58, 0.24, 1.0], [0.76, 60], dMetas.crank);
+            this.drawDynamicItem(rot.crank.oilHoles, null, crankM, [0.04, 0.05, 0.06, 1.0], [0.12, 10], dMetas.crank);
+        }
+        const { mains, webs, crankR } = this.rotating.layout;
+        for (const m of mains) {
+            this.recordHoverProxy('cyl', this.matTRS((m.x0 + m.x1) * 0.5, 0, 0, 0, 0, Math.PI * 0.5, 0.11, m.x1 - m.x0, 0.11), dMetas.crank);
+        }
+        for (const w of webs) {
+            this.recordHoverProxy('bevelBox', this.matTRS((w.x0 + w.x1) * 0.5, 0, 0, this.crankAngle + w.phases[0], 0, 0, w.x1 - w.x0, crankR * 2.7, crankR * 2.2), dMetas.crank);
+        }
+    }
+
+    // Bielas e pistões
     for (const c of this.dynamicCyls) {
+        if (!rot) break;
         const phi = this.crankAngle + c.phase;
         const yPin = c.crankR * Math.cos(phi);
         const zPin = c.crankR * Math.sin(phi);
@@ -3936,76 +4207,25 @@ renderGL() {
         const zPinGlobal = c.zOff + zPin;
         const zPisGlobal = c.zOff + zPis;
 
-        for (const cheekOff of [-0.088, 0.088]) {
-            const webM = this.matSpinX(c.x + cheekOff, 0, c.zOff, phi, 0, 0, 0, 0.044, c.crankR, c.crankR);
-            this.drawDynamicItem(this.meshes.crankWeb, 'crankWeb', webM, c.cCrank, [0.64, 52], dMetas.crank);
-            if (lowPerf < 0.5) {
-                const tungM = this.matSpinX(c.x + cheekOff, -yPin * 0.96, c.zOff - zPin * 0.96, phi, 0, 0, Math.PI * 0.5, 0.048, 0.048, 0.048);
-                this.drawDynamicItem(this.meshes.cyl, 'cyl', tungM, [0.76, 0.58, 0.24, 1.0], [0.76, 60], dMetas.crank);
-            }
-        }
-        const pinM = this.matSpinX(c.x, yPin, zPinGlobal, phi, 0, 0, Math.PI * 0.5, 0.075, 0.148, 0.075);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', pinM, c.cCrank, [0.70, 58], dMetas.crank);
-
         const rodAngle = Math.atan2(zPisGlobal - zPinGlobal, yPis - yPin);
-        const rodMidY = (yPin + yPis) * 0.5;
-        const rodMidZ = (zPinGlobal + zPisGlobal) * 0.5;
-        const rodDark = [c.cRod[0] * 0.78, c.cRod[1] * 0.78, c.cRod[2] * 0.78, 1.0];
-        const rodWebM = this.matTRS(c.x, rodMidY, rodMidZ, rodAngle, 0, 0, lowPerf > 0.5 ? 0.056 : 0.028, c.rodLen * 0.96, 0.056);
-        this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', rodWebM, lowPerf > 0.5 ? c.cRod : rodDark, [0.58, 44], dMetas.conrod);
-        const rSin = Math.sin(rodAngle), rCos = Math.cos(rodAngle);
+        const rodM = this.matTRS(c.x, yPin, zPinGlobal, rodAngle, 0, 0, 1, 1, 1);
+        this.drawDynamicItem(rot.rod.body, null, rodM, c.cRod, [0.66, 52], dMetas.conrod);
+        this.drawDynamicItem(rot.rod.bronze, null, rodM, [0.80, 0.62, 0.28, 1.0], [0.76, 58], dMetas.conrod);
+
+        const pisM = this.matTRS(c.x, yPis, zPisGlobal, c.angle, 0, 0, 1, 1, 1);
+        this.drawDynamicItem(rot.piston.body, null, pisM, c.cPiston, [0.72, 58], dMetas.piston);
+        this.drawDynamicItem(rot.piston.pin, null, pisM, [0.62, 0.66, 0.72, 1.0], [0.76, 60], dMetas.piston);
+        this.drawDynamicItem(rot.piston.ring1, null, pisM, [0.92, 0.95, 0.98, 1.0], [0.86, 72], dMetas.piston);
+        this.drawDynamicItem(rot.piston.ring3, null, pisM, [0.78, 0.56, 0.24, 1.0], [0.74, 56], dMetas.piston);
         if (lowPerf < 0.5) {
-            for (const fOff of [-0.028, 0.028]) {
-                const rFlangeM = this.matTRS(c.x, rodMidY - fOff * rSin, rodMidZ + fOff * rCos, rodAngle, 0, 0, 0.058, c.rodLen * 0.94, 0.019);
-                this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', rFlangeM, c.cRod, [0.70, 56], dMetas.conrod);
-            }
-        }
-        const yWrist = 2.0 * rodMidY - yPin;
-        const zWrist = 2.0 * rodMidZ - zPinGlobal;
-        const wristEyeM = this.matSpinX(c.x, yWrist, zWrist, rodAngle, 0, 0, Math.PI * 0.5, 0.068, 0.074, 0.068);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', wristEyeM, [0.80, 0.62, 0.28, 1.0], [0.76, 58], dMetas.conrod);
-        // Cabeça da biela bipartida no moente + parafusos hexagonais ARP
-        const bigEndM = this.matSpinX(c.x, yPin, zPinGlobal, rodAngle, 0, 0, Math.PI * 0.5, 0.106, 0.108, 0.106);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', bigEndM, c.cRod, [0.64, 50], dMetas.conrod);
-        if (lowPerf < 0.5) {
-            const shellM = this.matSpinX(c.x, yPin, zPinGlobal, rodAngle, 0, 0, Math.PI * 0.5, 0.088, 0.114, 0.088);
-            this.drawDynamicItem(this.meshes.cyl, 'cyl', shellM, [0.78, 0.60, 0.26, 1.0], [0.78, 60], dMetas.conrod);
-            for (const bSide of [-0.054, 0.054]) {
-                const bPosY = yPin - bSide * rSin;
-                const bPosZ = zPinGlobal + bSide * rCos;
-                const boltM = this.matTRS(c.x, bPosY - 0.044 * rCos, bPosZ - 0.044 * rSin, rodAngle, 0, 0, 0.022, 0.072, 0.022);
-                this.drawDynamicItem(this.meshes.hex, 'hex', boltM, [0.84, 0.87, 0.92, 1.0], [0.82, 64], dMetas.conrod);
-            }
+            this.drawDynamicItem(rot.rod.bolts, null, rodM, [0.84, 0.87, 0.92, 1.0], [0.82, 64], dMetas.conrod);
+            this.drawDynamicItem(rot.piston.ring2, null, pisM, c.cRing, [0.42, 26], dMetas.piston);
+            this.drawDynamicItem(rot.piston.coating, null, pisM, [0.16, 0.18, 0.22, 1.0], [0.28, 18], dMetas.piston);
         }
 
-        // Pistão forjado: saia aliviada com patins em grafite + cúpula chanfrada + cavidade + 3 anéis distintos
-        const pisM = this.matTRS(c.x, yPis, zPisGlobal, c.angle, 0, 0, c.cylR * 0.88, c.pistonH * 0.86, c.cylR * 0.88);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', pisM, c.cPiston, [0.78, 64], dMetas.piston);
-        if (lowPerf < 0.5) {
-            for (const padSide of [-1, 1]) {
-                const padOff = padSide * (c.cylR * 0.84);
-                const padM = this.matTRS(c.x, yPis - (c.pistonH * 0.12) * cosA - padOff * sinA, zPisGlobal - (c.pistonH * 0.12) * sinA + padOff * cosA, c.angle, 0, 0, c.cylR * 0.95, c.pistonH * 0.42, 0.022);
-                this.drawDynamicItem(this.meshes.bevelBox, 'bevelBox', padM, [0.16, 0.18, 0.22, 1.0], [0.28, 18], dMetas.piston);
-            }
-        }
-        const crownOff = c.pistonH * 0.47;
-        const crownM = this.matTRS(c.x, yPis + crownOff * cosA, zPisGlobal + crownOff * sinA, c.angle, 0, 0, c.cylR * 0.82, 0.042, c.cylR * 0.82);
-        this.drawDynamicItem(this.meshes.cone, 'cone', crownM, [0.90, 0.93, 0.96, 1.0], [0.86, 74], dMetas.piston);
-        if (lowPerf < 0.5) {
-            const dishM = this.matTRS(c.x, yPis + (crownOff + 0.018) * cosA, zPisGlobal + (crownOff + 0.018) * sinA, c.angle, 0, 0, c.cylR * 0.36, 0.012, c.cylR * 0.36);
-            this.drawDynamicItem(this.meshes.cyl, 'cyl', dishM, [0.28, 0.31, 0.36, 1.0], [0.35, 22], dMetas.piston);
-        }
-        const wristPinM = this.matTRS(c.x, yPis - (c.pistonH * 0.10) * cosA, zPisGlobal - (c.pistonH * 0.10) * sinA, 0, 0, Math.PI * 0.5, 0.050, c.cylR * 1.50, 0.050);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', wristPinM, c.cCrank, [0.72, 56], dMetas.piston);
-        const ringOffset = c.pistonH * 0.31;
-        const ring1M = this.matTRS(c.x, yPis + ringOffset * cosA, zPisGlobal + ringOffset * sinA, c.angle, 0, 0, c.cylR * 0.905, 0.022, c.cylR * 0.905);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', ring1M, [0.92, 0.95, 0.98, 1.0], [0.86, 72], dMetas.piston);
-        if (lowPerf < 0.5) {
-            const ring2M = this.matTRS(c.x, yPis + (ringOffset * 0.64) * cosA, zPisGlobal + (ringOffset * 0.64) * sinA, c.angle, 0, 0, c.cylR * 0.902, 0.022, c.cylR * 0.902);
-            this.drawDynamicItem(this.meshes.cyl, 'cyl', ring2M, c.cRing, [0.42, 26], dMetas.piston);
-        }
-        const ring3M = this.matTRS(c.x, yPis + (ringOffset * 0.28) * cosA, zPisGlobal + (ringOffset * 0.28) * sinA, c.angle, 0, 0, c.cylR * 0.902, 0.028, c.cylR * 0.902);
-        this.drawDynamicItem(this.meshes.cyl, 'cyl', ring3M, [0.78, 0.56, 0.24, 1.0], [0.74, 56], dMetas.piston);
+        const rodMidM = this.matTRS(c.x, (yPin + yPis) * 0.5, (zPinGlobal + zPisGlobal) * 0.5, rodAngle, 0, 0, this.rotating!.layout.rodW, c.rodLen + 0.2, 0.16);
+        this.recordHoverProxy('bevelBox', rodMidM, dMetas.conrod);
+        this.recordHoverProxy('cyl', this.matTRS(c.x, yPis, zPisGlobal, c.angle, 0, 0, c.cylR * 0.88, c.pistonH * 0.95, c.cylR * 0.88), dMetas.piston);
     }
 
     // Rotores epitrocoidais Wankel, excêntricos e selos de vértice
@@ -4928,35 +5148,21 @@ renderGL() {
         gl.disable(gl.BLEND);
     }
 
-    const sleeveRev = this.getAssemblyReveal(0.12, 0.34);
     if (cutShow) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
+        this.drawPartListWithAssembly(this.fadedParts, fadeAlpha, false);
         const cullFaces = lowPerf > 0.5 ? [gl.BACK] : [gl.FRONT, gl.BACK];
         for (const cullFace of cullFaces) {
             gl.cullFace(cullFace);
             this.drawPartListWithAssembly(this.staticTrans, 0.25);
-            if (sleeveRev > 0.001) {
-                for (const c of this.dynamicCyls) {
-                    const outerCol: Color4 = [c.cBlock[0], c.cBlock[1], c.cBlock[2], 0.25 * sleeveRev];
-                    const innerCol: Color4 = [0.34, 0.37, 0.43, 0.25 * sleeveRev];
-                    this.drawDynamicItem(this.meshes.cyl, 'cyl', c.outerSleeveM, outerCol, c.blkSpec, dMetas.block, c.outerSleeveNorm);
-                    this.drawDynamicItem(this.meshes.cyl, 'cyl', c.innerLinerM, innerCol, [0.64, 52], dMetas.block, c.innerLinerNorm);
-                }
-            }
         }
         gl.cullFace(gl.BACK);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
     } else {
         this.drawPartListWithAssembly(this.staticTrans);
-        if (sleeveRev > 0.001) {
-            for (const c of this.dynamicCyls) {
-                this.drawDynamicItem(this.meshes.cyl, 'cyl', c.outerSleeveM, c.cBlock, c.blkSpec, dMetas.block, c.outerSleeveNorm);
-                this.drawDynamicItem(this.meshes.cyl, 'cyl', c.innerLinerM, [0.34, 0.37, 0.43, 1.0], [0.64, 52], dMetas.block, c.innerLinerNorm);
-            }
-        }
     }
     if (this.hiMeshes) this.meshes = this.hiMeshes;
 }

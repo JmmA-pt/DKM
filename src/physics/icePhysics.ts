@@ -1373,9 +1373,13 @@ export function getEngineFiringOrder(fmt: string, count: number): number[] {
 export function computeUnitFireAngles(
   fmt: string,
   count: number,
-  isTwoStroke = false
+  isTwoStroke = false,
+  v8Sound?: 'Europeu' | 'Americano'
 ): number[] {
-  const order = getEngineFiringOrder(fmt, count);
+  const order =
+    fmt === 'V' && count === 8 && v8Sound === 'Europeu'
+      ? [1, 8, 3, 6, 4, 5, 2, 7]
+      : getEngineFiringOrder(fmt, count);
   const effective2T = fmt === 'WANKEL' ? true : isTwoStroke;
   const cycleLen = effective2T ? Math.PI * 2 : Math.PI * 4;
   const fireAngles = new Array<number>(order.length).fill(0);

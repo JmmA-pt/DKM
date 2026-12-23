@@ -779,6 +779,11 @@ export function createIceController(
     redrawDyno();
   }
 
+  function setFieldVisible(el: HTMLElement | null, visible: boolean) {
+    const grp = el?.closest('.campo-grupo') as HTMLElement | null;
+    if (grp) grp.hidden = !visible;
+  }
+
   function syncCycleAndValvetrainUI() {
     const t = ICE_I18N[currentLang];
     const fmt = selectFormato && FORMAT_CYL_LIMITS[selectFormato.value] ? selectFormato.value : 'I';
@@ -932,6 +937,7 @@ export function createIceController(
     }
     const lblVAngle = byId('lbl-v-angle');
     if (lblVAngle) lblVAngle.style.opacity = vAngleEnabled ? '' : '0.5';
+    setFieldVisible(selectVAngle, vAngleEnabled);
 
     syncV8SoundUI();
     syncCycleAndValvetrainUI();
@@ -955,6 +961,7 @@ export function createIceController(
     }
     const lblV8Sound = byId('lbl-v8-sound');
     if (lblV8Sound) lblV8Sound.style.opacity = v8SoundEnabled ? '' : '0.5';
+    setFieldVisible(selectV8Sound, v8SoundEnabled);
   }
 
   function syncBoostControls(resetToDefaults = false) {
@@ -978,6 +985,7 @@ export function createIceController(
       }
       selectTurboConfig.disabled = !hasBoostLayout;
     }
+    setFieldVisible(selectTurboConfig, hasBoostLayout);
     const lblTurboCfg = byId('lbl-turbo-config');
     if (lblTurboCfg) {
       lblTurboCfg.textContent = isTwincharge ? t.lblTwinchargeConfig : t.lblTurboConfig;
@@ -986,6 +994,7 @@ export function createIceController(
       selectRadiatorType.disabled = !hasTurbo;
       selectRadiatorType.title = !hasTurbo ? t.radiatorLockedTitle || '' : '';
     }
+    setFieldVisible(selectRadiatorType, hasTurbo);
     if (selectBoostControl) {
       const isBoosted = hasTurbo || hasSc;
       selectBoostControl.disabled = !isBoosted;
@@ -998,6 +1007,7 @@ export function createIceController(
         }
       }
     }
+    setFieldVisible(selectBoostControl, hasTurbo || hasSc);
     if (inputTurboBoost) {
       inputTurboBoost.disabled = !hasTurbo;
       if (!hasTurbo) {
@@ -1006,6 +1016,7 @@ export function createIceController(
         inputTurboBoost.value = defs.turbo.toFixed(1);
       }
     }
+    setFieldVisible(inputTurboBoost, hasTurbo);
     if (inputScBoost) {
       inputScBoost.disabled = !hasSc;
       if (!hasSc) {
@@ -1014,6 +1025,7 @@ export function createIceController(
         inputScBoost.value = defs.sc.toFixed(1);
       }
     }
+    setFieldVisible(inputScBoost, hasSc);
   }
 
   function syncFuelSystemUI() {
@@ -1037,6 +1049,7 @@ export function createIceController(
       }
       selectFuelSystem.title = '';
     }
+    setFieldVisible(selectFuelSystem, !isDiesel);
   }
 
   function setActivePage(pageIdx: number) {
@@ -1395,6 +1408,7 @@ export function createIceController(
       selectGearboxSpeeds.disabled = isEcvt;
       selectGearboxSpeeds.title = isEcvt ? t.gbSpeedsEcvtTitle || '' : '';
     }
+    setFieldVisible(selectGearboxSpeeds, !isEcvt);
     const maxG = getIceMaxGears(gb, spds);
     if (!isEcvt) {
       if (maxG !== lastGearCountForRatios) {
@@ -1433,6 +1447,7 @@ export function createIceController(
           ? t.clutchLockedByGbTitle || ''
           : '';
     }
+    setFieldVisible(selectClutchType, !isEcvt);
 
     const cl = pairing.clutchType;
     const isMultiClutch =
@@ -1475,6 +1490,7 @@ export function createIceController(
         selectExhaustJunction.disabled = true;
       }
     }
+    setFieldVisible(selectExhaustJunction, supportsJunc);
 
     const exType = selectExhaustType ? selectExhaustType.value : 'OEM Catalisador';
     const exJunc = supportsJunc && selectExhaustJunction ? selectExhaustJunction.value : 'Sem União';
@@ -1591,6 +1607,10 @@ export function createIceController(
     if (cfgPageTitle && t.pageTitles[currentPageIdx]) {
       cfgPageTitle.textContent = t.pageTitles[currentPageIdx];
     }
+    t.tabLabels?.forEach((lbl, idx) => {
+      const dot = byId(`page-dot-${idx}`);
+      if (dot) dot.textContent = lbl;
+    });
     if (btnPagePrev) {
       btnPagePrev.title = t.pagePrevTitle;
       btnPagePrev.setAttribute('aria-label', t.pagePrevTitle);
@@ -1603,6 +1623,7 @@ export function createIceController(
     setTxt('lbl-bore', t.lblBore);
     setTxt('lbl-stroke', t.lblStroke);
     setTxt('lbl-v-angle', t.lblVAngle);
+    setTxt('lbl-v8-sound', t.lblV8Sound);
     setTxt('lbl-material', t.lblMaterial);
     setTxt('lbl-camshaft', t.lblCamshaft);
     setTxt('lbl-valve-type', t.lblValveType);
@@ -1660,6 +1681,7 @@ export function createIceController(
     };
     mapOpts(selectFormato, t.fmtOpts as Record<string, string>);
     mapOpts(selectVAngle, t.vOpts as Record<string, string>);
+    mapOpts(selectV8Sound, t.v8SoundOpts as Record<string, string>);
     mapOpts(selectMaterial, t.matOpts as Record<string, string>);
     mapOpts(selectPistonMaterial, t.pistonMatOpts as Record<string, string>);
     syncCycleAndValvetrainUI();

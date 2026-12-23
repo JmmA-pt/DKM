@@ -107,14 +107,15 @@ const CHASSIS_I18N = {
     barCorner: 'Aderência Lateral',
     barFade: 'Resistência Térmica Travões',
     pageTitles: [
-      '1 · CHASSIS, ESTRUTURA & DIMENSÕES',
-      '2 · TRAÇÃO & VEIOS DE TRANSMISSÃO',
-      '3 · DIFERENCIAL & CARRETOS',
-      '4 · SISTEMA DE TRAVÕES',
-      '5 · SUSPENSÃO & ALTURA AO SOLO',
-      '6 · DETALHES, PESO COMBINADO & PESO-POTÊNCIA',
-      '7 · FINE TUNER · IA',
+      'Chassis e Dimensões',
+      'Tração e Transmissão',
+      'Diferencial e Carretos',
+      'Sistema de Travões',
+      'Suspensão e Altura',
+      'Resultados e Peso',
+      'Fine Tuner',
     ],
+    tabLabels: ['Carroçaria', 'Tração', 'Diferencial', 'Travões', 'Suspensão', 'Resultados', 'Fine Tuner'],
     liveBadge: 'MODELO 3D ATIVO',
     lblBodyType: 'TIPO DE CHASSIS',
     lblFrameType: 'ESTRUTURA / QUADRO',
@@ -186,14 +187,15 @@ const CHASSIS_I18N = {
     barCorner: 'Lateral Cornering',
     barFade: 'Brake Fade Resistance',
     pageTitles: [
-      '1 · CHASSIS, FRAME & DIMENSIONS',
-      '2 · DRIVETRAIN & SHAFTS',
-      '3 · DIFFERENTIAL & INTERNALS',
-      '4 · BRAKE SYSTEM',
-      '5 · SUSPENSION & RIDE HEIGHT',
-      '6 · SUMMARY, COMBINED WEIGHT & POWER-TO-WEIGHT',
-      '7 · FINE TUNER · AI',
+      'Chassis & Dimensions',
+      'Drivetrain & Shafts',
+      'Differential & Internals',
+      'Brake System',
+      'Suspension & Ride Height',
+      'Results & Weight',
+      'Fine Tuner',
     ],
+    tabLabels: ['Body', 'Drivetrain', 'Differential', 'Brakes', 'Suspension', 'Results', 'Fine Tuner'],
     liveBadge: '3D MODEL LIVE',
     lblBodyType: 'CHASSIS / BODY TYPE',
     lblFrameType: 'FRAME ARCHITECTURE',
@@ -1058,6 +1060,10 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
     setTxt('chassis-lbl-tel-lat', t.telLatLbl);
     setTxt('chassis-cfg-page-title', t.pageTitles[currentPage]);
+    t.tabLabels?.forEach((lbl, idx) => {
+      const dot = byId(`chassis-page-dot-${idx}`);
+      if (dot) dot.textContent = lbl;
+    });
     setTxt('chassis-lbl-body-type', t.lblBodyType);
     setTxt('chassis-lbl-frame-type', t.lblFrameType);
     setTxt('chassis-lbl-body-mat', t.lblBodyMat);
