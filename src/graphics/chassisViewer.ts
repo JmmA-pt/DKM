@@ -285,7 +285,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Wheelbase ${c.wheelbase_mm} mm · Track ${c.track_width_mm} mm`,
         matPt: bodyMatSpec.labelPt,
         matEn: bodyMatSpec.labelEn,
-        explode: [0, 0.72, 0],
+        explode: [0, 1.08, 0],
       },
       engineUnit: {
         id: 'chassis-engine-pos',
@@ -295,7 +295,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Balance ${c.weight_balance_front_pct}% F / ${100 - c.weight_balance_front_pct}% R`,
         matPt: 'Bloco Alumínio + Cabeça Reforçada',
         matEn: 'Alloy Block & Reinforced Head',
-        explode: [0, 0.85, 0],
+        explode: [0, 0.48, 0],
       },
       drivetrain: {
         id: 'chassis-drivetrain',
@@ -305,7 +305,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Loss ${dtSpec.lossPct.toFixed(1)}% · Launch ×${dtSpec.launchMult.toFixed(2)}`,
         matPt: dtMat.labelPt,
         matEn: dtMat.labelEn,
-        explode: [0, -0.45, 0],
+        explode: [0, -0.22, 0],
       },
       diffHousing: {
         id: 'chassis-diff',
@@ -315,7 +315,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Corner grip ×${dfSpec.lateralMult.toFixed(2)}`,
         matPt: dfMat.labelPt,
         matEn: dfMat.labelEn,
-        explode: [0.35, -0.55, 0],
+        explode: [0.42, -0.28, 0],
       },
       diffGears: {
         id: 'chassis-diff-gears',
@@ -325,7 +325,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Efficiency +${dfMat.effBonusPct.toFixed(1)}%`,
         matPt: dfMat.labelPt,
         matEn: dfMat.labelEn,
-        explode: [0.55, -0.78, 0.35],
+        explode: [0.72, -0.42, 0.38],
       },
       brakesRotor: {
         id: 'chassis-brake-rotor',
@@ -335,7 +335,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `F ${c.brake_front_size_mm} mm · R ${c.brake_rear_size_mm} mm`,
         matPt: brMat.labelPt,
         matEn: brMat.labelEn,
-        explode: [0, 0, 0.65],
+        explode: [0, 0.08, 0.78],
       },
       brakesCaliper: {
         id: 'chassis-brake-caliper',
@@ -345,7 +345,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Front ${c.brake_front_pistons}-piston · Rear ${c.brake_rear_pistons}-piston`,
         matPt: brMat.labelPt,
         matEn: brMat.labelEn,
-        explode: [0, 0.35, 0.95],
+        explode: [0, 0.42, 1.15],
       },
       suspension: {
         id: 'chassis-suspension',
@@ -361,7 +361,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `Lateral G ×${(suFrontSpec.lateralMult * 0.54 + suRearSpec.lateralMult * 0.46).toFixed(2)} · ${c.ride_height_mm >= 0 ? '+' : ''}${c.ride_height_mm} mm`,
         matPt: suMat.labelPt,
         matEn: suMat.labelEn,
-        explode: [0, 0.62, 0.48],
+        explode: [0, 0.55, 0.58],
       },
       dynoBed: {
         id: 'chassis-dyno-rollers',
@@ -371,7 +371,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sizeEn: `4 Twin-Roller Cradles · Tracked to ${c.wheelbase_mm} mm`,
         matPt: 'Aço Estriado Endurecido + Freio Eddy-Current',
         matEn: 'Knurled Hardened Steel + Eddy-Current Absorber',
-        explode: [0, -0.35, 0],
+        explode: [0, 0, 0],
       },
     };
   }
@@ -1453,8 +1453,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     if (isSpaceframe) {
       // Full triangulated automotive Spaceframe: front bay trusses + cabin roll cage + rear subframe buttresses
-      const bayUpperY = railY + 0.34;
-      const roofY = c.chassis_type === 'hypercar_monocoque' || c.chassis_type === 'open_wheel_buggy' ? railY + 0.64 : railY + 0.76;
+      const bayUpperY = railY + 0.44;
+      const roofY = c.chassis_type === 'hypercar_monocoque' || c.chassis_type === 'open_wheel_buggy' ? railY + 0.84 : railY + 1.02;
       const sillZ = Math.max(railHalfZ + 0.08, outerSillZ);
       const roofZ = sillZ * 0.72;
       const aTopX = Math.min(cabRearX - 0.24, cabFrontX + Math.min(0.46, cabLen * 0.34));
