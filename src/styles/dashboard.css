@@ -521,11 +521,17 @@ body.fine-tuner-page-open .config-bar-inferior {
 }
 
 .engine-action-dock.has-analog-dock .engine-dock-buttons {
+    flex-wrap: nowrap;
     max-width: 100%;
 }
 
+.engine-action-dock.has-analog-dock .throttle-bar-control {
+    min-width: 155px;
+    flex: 1 1 175px;
+}
+
 .engine-action-dock.has-analog-dock .engine-dock-telemetry {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 10px 16px;
 }
 
@@ -2117,6 +2123,10 @@ select.input-cyber optgroup {
     .engine-action-dock.has-analog-dock {
         flex-wrap: wrap;
         gap: 10px 14px;
+    }
+    .engine-action-dock.has-analog-dock .engine-dock-buttons,
+    .engine-action-dock.has-analog-dock .engine-dock-telemetry {
+        flex-wrap: wrap;
     }
     .engine-action-dock.has-analog-dock > .telemetry-pill.has-analog-tach {
         margin: 0 auto;

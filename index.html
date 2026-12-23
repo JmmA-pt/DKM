@@ -980,19 +980,10 @@
             <div class="topbar-subsystems-wrap">
                 <nav class="dashboard-topbar topbar-subsystems" id="ice-subsystems-nav" aria-label="Subsistemas do Motor a Combustão">
                     <button type="button" class="btn-3d-ctrl btn-back-launcher" id="btn-back-launcher" title="Voltar ao ecrã inicial (ICE · Híbrido · 100% Elétrico)">← Início</button>
-                    <button type="button" class="btn-3d-ctrl ativo" id="btn-top-engine" aria-pressed="true" title="Ver modelo 3D separado do Motor a Combustão">Combustão</button>
-                    <button type="button" class="btn-3d-ctrl" id="btn-top-gearbox" aria-expanded="false" title="Ver modelo separado da Caixa de Velocidades 3D">Caixa de Velocidades</button>
-                    <button type="button" class="btn-3d-ctrl" id="btn-top-exhaust" aria-expanded="false" title="Ver percurso dos gases e Escape 3D">Escape</button>
-                    <button type="button" class="btn-3d-ctrl" id="btn-top-electric" aria-expanded="false" title="Ver e configurar a Parte Elétrica 3D (Motor Elétrico, Bateria HV e Sistema Híbrido)">Parte Elétrica · 165kW</button>
-                    <button type="button" class="btn-3d-ctrl" id="btn-top-all" aria-pressed="false" title="Ver Combustão, Caixa, Escape, Motor Elétrico e Bateria ligados em 3D">Ver Tudo Junto</button>
                 </nav>
 
                 <div class="subsystem-popover popover-electric" id="popover-electric" role="region" aria-label="Parte Elétrica e Híbrida">
-                    <div class="subsystem-popover-header">
-                        <span class="ficha-titulo" id="el-panel-title">PARTE ELÉTRICA &amp; HÍBRIDA</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-electric" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
-                    </div>
-                    <div class="electric-subview-bar" role="group" aria-label="Vista 3D Elétrica">
+                    <div class="electric-subview-bar" id="electric-subview-bar" role="group" aria-label="Vista 3D Elétrica">
                         <button type="button" class="btn-3d-ctrl ativo" id="btn-el-view-both">Conjunto Elétrico (Motor + Bateria)</button>
                         <button type="button" class="btn-3d-ctrl" id="btn-el-view-motor">Só Motor Elétrico</button>
                         <button type="button" class="btn-3d-ctrl" id="btn-el-view-battery">Só Bateria HV</button>
@@ -1112,6 +1103,7 @@
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-exploded" aria-pressed="false" title="Vista explosiva de inspeção (apenas leitura)">Vista Explosiva</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-autorotate" aria-pressed="false" title="Rodar o modelo automaticamente">Auto-Rodar</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-reset" title="Repor ângulo inicial da câmara">Repor Vista</button>
+                    <button type="button" class="btn-3d-ctrl" id="btn-top-all" aria-pressed="false" title="Ver Combustão, Caixa, Escape, Motor Elétrico e Bateria ligados em 3D">Ver Tudo Junto</button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir motores guardados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="ice-garage-lbl">Motores Guardados</span><span class="db-count-badge" id="ice-garage-count">0</span></button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="btn-ice-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="ice-settings-lbl">Definições</span></button>
                 </div>
@@ -1126,6 +1118,7 @@
 
             <div class="engine-foreground-col">
                 <div class="engine-viewport-space"></div>
+                <div id="rpm-alerta-msg" class="rpm-alerta-msg"></div>
 
                 <div class="cyl-phase-hud" id="cyl-phase-hud" aria-live="off">
                     <div class="cyl-phase-header">
@@ -1348,18 +1341,6 @@
             <div class="widget-header config-bar-header">
                 <span class="ficha-titulo" id="cfg-page-title">1 · BLOCO &amp; GEOMETRIA</span>
                 <div class="config-header-right">
-                    <div id="rpm-alerta-msg" class="rpm-alerta-msg"></div>
-                    <div class="page-nav" role="navigation" aria-label="Páginas do configurador">
-                        <button type="button" class="btn-3d-ctrl btn-page-arrow" id="btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
-                        <div class="page-dots" id="page-dots">
-                            <button type="button" class="btn-page-num ativo" id="page-dot-0" data-page-target="0" aria-current="page">Bloco</button>
-                            <button type="button" class="btn-page-num" id="page-dot-1" data-page-target="1">Válvulas</button>
-                            <button type="button" class="btn-page-num" id="page-dot-2" data-page-target="2">Admissão</button>
-                            <button type="button" class="btn-page-num" id="page-dot-3" data-page-target="3">Resultados</button>
-                            <button type="button" class="btn-page-num" id="page-dot-4" data-page-target="4">Fine Tuner</button>
-                        </div>
-                        <button type="button" class="btn-3d-ctrl btn-page-arrow" id="btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
-                    </div>
                 </div>
             </div>
 
@@ -1599,7 +1580,7 @@
 
             <!-- Página 4 (Sempre Última Página): Dados do Conjunto + Dyno Curves à direita -->
             <div class="config-page" id="cfg-page-3" data-page="3">
-                <div class="summary-stats-grid">
+                <div class="summary-stats-grid" id="ice-results-data">
                     <div class="summary-pill summary-arch">
                         <span id="lbl-sum-arch">ARQUITETURA</span>
                         <strong id="sum-arch-val">I4 · DOHC · 4V</strong>
@@ -1636,6 +1617,7 @@
             <!-- Página 5: Fine Tuner Mode -->
             <div class="config-page" id="cfg-page-4" data-page="4">
                 <div id="ft-bottom-mount-ice" class="ft-bottom-mount"></div>
+                <div id="ft-side-mount-ice" class="ft-side-mount"></div>
             </div>
         </section>
     
@@ -1654,10 +1636,6 @@
             <div class="topbar-subsystems-wrap">
                 <nav class="dashboard-topbar topbar-subsystems" aria-label="Subsistema EV e Conjunto Propulsor">
                     <button type="button" class="btn-3d-ctrl btn-back-launcher" id="ev-btn-back-launcher" title="Voltar ao menu inicial (ICE · Híbrido · 100% Elétrico)">← Início</button>
-                    <button type="button" class="btn-3d-ctrl" id="ev-btn-top-engine" style="display:none;" title="Voltar ao modelo 3D do Motor Elétrico">← Motor Elétrico</button>
-                    <button type="button" class="btn-3d-ctrl" id="ev-btn-top-gearbox" aria-expanded="false" title="Ver modelo separado do Redutor / Caixa EV 3D">Redutor EV · 1V</button>
-                    <button type="button" class="btn-3d-ctrl" id="ev-btn-top-battery" aria-expanded="false" title="Ver modelo separado do Pack de Bateria HV 3D">Bateria · 85 kWh</button>
-                    <button type="button" class="btn-3d-ctrl" id="ev-btn-top-all" aria-pressed="false" title="Ver Motor Elétrico, Redutor EV e Pack de Bateria HV juntos em 3D">Ver Tudo Junto</button>
                 </nav>
 
                 <div class="subsystem-popover" id="ev-popover-battery" role="region" aria-label="Pack de Bateria HV">
@@ -1711,6 +1689,7 @@
                     <button type="button" class="btn-3d-ctrl" id="ev-btn-3d-exploded" aria-pressed="false" title="Vista explosiva de inspeção (apenas leitura)">Vista Explosiva</button>
                     <button type="button" class="btn-3d-ctrl" id="ev-btn-3d-autorotate" aria-pressed="false" title="Rodar o modelo automaticamente">Auto-Rodar</button>
                     <button type="button" class="btn-3d-ctrl" id="ev-btn-3d-reset" title="Repor ângulo inicial da câmara">Repor Vista</button>
+                    <button type="button" class="btn-3d-ctrl" id="ev-btn-top-all" aria-pressed="false" title="Ver Motor Elétrico, Redutor EV e Pack de Bateria HV juntos em 3D">Ver Tudo Junto</button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="ev-btn-garage" aria-haspopup="dialog" aria-expanded="false" title="Abrir motores guardados"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span id="ev-garage-lbl">Motores Guardados</span><span class="db-count-badge" id="ev-garage-count">0</span></button>
                     <button type="button" class="btn-3d-ctrl btn-settings-trigger" id="ev-btn-settings" aria-haspopup="dialog" aria-expanded="false" title="Definições"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span id="ev-settings-lbl">Definições</span></button>
                 </div>
@@ -1721,6 +1700,7 @@
             <!-- Lado Esquerdo: Palco 3D do Motor Elétrico + Controlos de Potência/Acelerador -->
             <div class="engine-foreground-col">
                 <div class="engine-viewport-space"></div>
+                <div id="ev-rpm-alerta-msg" class="rpm-alerta-msg"></div>
 
                 <div class="engine-action-dock">
                     <div class="engine-dock-main">
@@ -1851,18 +1831,6 @@
             <div class="widget-header config-bar-header">
                 <span class="ficha-titulo" id="ev-cfg-page-title">1 · ARQUITETURA &amp; ESTATOR</span>
                 <div class="config-header-right">
-                    <div id="ev-rpm-alerta-msg" class="rpm-alerta-msg"></div>
-                    <div class="page-nav" role="navigation" aria-label="Páginas do configurador">
-                        <button type="button" class="btn-3d-ctrl btn-page-arrow" id="ev-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
-                        <div class="page-dots" id="ev-page-dots">
-                            <button type="button" class="btn-page-num ativo" id="ev-page-dot-0" data-page-target="0" aria-current="page">Estator</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-1" data-page-target="1">Rotor</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-2" data-page-target="2">Inversor &amp; Bat.</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-3" data-page-target="3">Resultados</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-4" data-page-target="4">Fine Tuner</button>
-                        </div>
-                        <button type="button" class="btn-3d-ctrl btn-page-arrow" id="ev-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
-                    </div>
                 </div>
             </div>
 
@@ -2028,7 +1996,7 @@
 
             <!-- Página 4 (Última Página): Dados Elétricos + Dyno Curves à direita -->
             <div class="config-page" id="ev-cfg-page-3" data-page="3">
-                <div class="summary-stats-grid">
+                <div class="summary-stats-grid" id="ev-results-data">
                     <div class="summary-pill summary-arch">
                         <span id="ev-lbl-sum-arch">ARQUITETURA EV</span>
                         <strong id="ev-sum-arch-val">Single · PMSM · 8P</strong>
@@ -2065,6 +2033,7 @@
             <!-- Página 5: Fine Tuner Mode -->
             <div class="config-page" id="ev-cfg-page-4" data-page="4">
                 <div id="ft-bottom-mount-ev" class="ft-bottom-mount"></div>
+                <div id="ft-side-mount-ev" class="ft-side-mount"></div>
             </div>
         </section>
     </div>
@@ -2399,6 +2368,7 @@
             <main class="dashboard-container dyno-compact" id="track-dashboard-main">
                 <div class="engine-foreground-col">
                     <div class="engine-viewport-space"></div>
+                    <span class="track-notice-pill" id="trk-engine-notice" hidden></span>
 
                     <div class="cyl-phase-hud" id="track-cyl-phase-hud" aria-live="off">
                         <div class="cyl-phase-header">
@@ -2414,12 +2384,12 @@
                     </div>
 
                     <div class="engine-action-dock" id="track-engine-dock">
-                        <div class="engine-dock-telemetry">
+                        <div class="engine-dock-telemetry" id="track-dock-telemetry">
                             <div class="telemetry-pill" id="track-telemetry-rpm-pill">
                                 <span id="track-lbl-tel-rpm">ROTAÇÃO</span>
                                 <strong id="track-live-rpm-value">880 RPM</strong>
                             </div>
-                            <div class="telemetry-pill telemetry-gear-pill">
+                            <div class="telemetry-pill telemetry-gear-pill" id="track-telemetry-gear-pill">
                                 <span id="track-lbl-tel-gear">MUDANÇA</span>
                                 <strong class="gear-badge" id="track-live-gear-value">1ª / 6</strong>
                             </div>
@@ -2463,7 +2433,6 @@
                 <div class="widget-header config-bar-header">
                     <span class="ficha-titulo" id="track-cfg-page-title">SIMULADOR DE PISTA · MOTORES GUARDADOS</span>
                     <div class="config-header-right">
-                        <span class="track-notice-pill" id="trk-engine-notice" hidden></span>
                         <span class="widget-badge badge-live" id="track-cfg-live-badge">MODELO 3D ATIVO</span>
                     </div>
                 </div>
@@ -2477,7 +2446,7 @@
                             <label for="trk-select-circuit" id="trk-lbl-circuit">CIRCUITO</label>
                             <select id="trk-select-circuit" class="input-cyber"></select>
                         </div>
-                        <div class="campo-grupo">
+                        <div class="campo-grupo" id="trk-lap-controls">
                             <label id="trk-lbl-controls">SIMULAÇÃO DE VOLTA</label>
                             <div class="track-sim-actions">
                                 <button type="button" class="btn-3d-ctrl track-btn-run" id="trk-btn-run">▶ Simular Volta</button>
@@ -2488,7 +2457,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="ft-bottom-metrics-row">
+                    <div class="ft-bottom-metrics-row" id="trk-results-data">
                         <div class="ft-metric-card" id="trk-card-lap">
                             <span class="ft-m-lbl" id="trk-lbl-card-lap">TEMPO DE VOLTA (SIM vs EST)</span>
                             <strong class="ft-m-val" id="trk-val-lap">Est. 1:48.20</strong>
@@ -2551,7 +2520,7 @@
                             <button type="button" class="btn-3d-ctrl" id="chassis-btn-brake" aria-pressed="false">🛑 Testar Travão</button>
                             <button type="button" class="btn-3d-ctrl btn-chassis-save-combo" id="chassis-btn-save-combo" title="Guardar o chassis atual junto com o motor nos Motores Guardados">💾 Guardar Chassis + Motor</button>
                         </div>
-                        <div class="engine-dock-telemetry">
+                        <div class="engine-dock-telemetry" id="chassis-dock-telemetry">
                             <div class="telemetry-pill" id="chassis-telemetry-rpm-pill">
                                 <span id="chassis-lbl-tel-rpm">ROTAÇÃO</span>
                                 <strong id="chassis-live-rpm-value">0 RPM</strong>
@@ -2630,20 +2599,6 @@
                 <div class="widget-header config-bar-header">
                     <span class="ficha-titulo" id="chassis-cfg-page-title">1 · CHASSIS, ESTRUTURA &amp; DIMENSÕES</span>
                     <div class="config-header-right">
-                        <button type="button" class="btn-3d-ctrl btn-back-launcher" id="chassis-btn-bottom-back-motor">← Voltar ao Motor</button>
-                        <div class="page-nav" role="navigation" aria-label="Páginas da Garagem de Chassis">
-                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
-                            <div class="page-dots" id="chassis-page-dots">
-                                <button type="button" class="btn-page-num ativo" id="chassis-page-dot-0" data-chassis-page="0" aria-current="page">Carroçaria</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-1" data-chassis-page="1">Tração</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-2" data-chassis-page="2">Diferencial</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-3" data-chassis-page="3">Travões</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-4" data-chassis-page="4">Suspensão</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-5" data-chassis-page="5">Resultados</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-6" data-chassis-page="6">Fine Tuner</button>
-                            </div>
-                            <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
-                        </div>
                         <span class="widget-badge badge-live" id="chassis-cfg-live-badge">MODELO 3D ATIVO</span>
                     </div>
                 </div>
@@ -2663,7 +2618,7 @@
                             <label for="chassis-select-body-mat" id="chassis-lbl-body-mat">MATERIAL DO CHASSIS</label>
                             <select id="chassis-select-body-mat" class="input-cyber"></select>
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-body">
                             <span class="chassis-sub-mass" id="chassis-mass-body">980 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-body"></div>
                         </div>
@@ -2713,7 +2668,7 @@
                             </div>
                             <input type="range" id="chassis-range-ballast" class="chassis-range" min="-250" max="1200" step="10" value="0">
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-curb">
                             <span class="chassis-sub-mass" id="chassis-mass-curb">Curb ~1335 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-curb"></div>
                         </div>
@@ -2731,7 +2686,7 @@
                             <label for="chassis-select-dt-mat" id="chassis-lbl-dt-mat">MATERIAL DOS VEIOS</label>
                             <select id="chassis-select-dt-mat" class="input-cyber"></select>
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-dt">
                             <span class="chassis-sub-mass" id="chassis-mass-dt">42.0 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-dt"></div>
                         </div>
@@ -2749,7 +2704,7 @@
                             <label for="chassis-select-diff-mat" id="chassis-lbl-diff-mat">MATERIAL DO DIFERENCIAL</label>
                             <select id="chassis-select-diff-mat" class="input-cyber"></select>
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-diff">
                             <span class="chassis-sub-mass" id="chassis-mass-diff">29.0 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-diff"></div>
                         </div>
@@ -2789,7 +2744,7 @@
                             </div>
                             <input type="range" id="chassis-range-brake-rear" class="chassis-range" min="240" max="420" step="5" value="300">
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-brk">
                             <span class="chassis-sub-mass" id="chassis-mass-brk">48.0 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-brk"></div>
                         </div>
@@ -2818,7 +2773,7 @@
                             </div>
                             <input type="range" id="chassis-range-ride-height" class="chassis-range" min="-50" max="50" step="1" value="-15">
                         </div>
-                        <div class="chassis-page-info">
+                        <div class="chassis-page-info" id="chassis-info-susp">
                             <span class="chassis-sub-mass" id="chassis-mass-susp">44.0 kg</span>
                             <div class="chassis-sub-note" id="chassis-note-susp"></div>
                         </div>
@@ -2827,7 +2782,7 @@
 
                 <!-- Página 6: Detalhes Completos, Peso Combinado & Relação Peso-Potência -->
                 <div class="config-page" id="chassis-cfg-page-5" data-chassis-pane="5">
-                    <div class="summary-stats-grid chassis-summary-grid">
+                    <div class="summary-stats-grid chassis-summary-grid" id="chassis-results-data">
                         <div class="summary-pill chassis-summary-pill">
                             <span id="chassis-sum-lbl-combined">PESO COMBINADO (MOTOR + CHASSIS)</span>
                             <strong id="chassis-sum-val-combined">1335 kg · 1.34 t</strong>
@@ -2864,6 +2819,7 @@
                 <!-- Página 7: Fine Tuner Mode -->
                 <div class="config-page" id="chassis-cfg-page-6" data-chassis-pane="6">
                     <div id="ft-bottom-mount-chassis" class="ft-bottom-mount"></div>
+                    <div id="ft-side-mount-chassis" class="ft-side-mount"></div>
                 </div>
             </section>
         </div>

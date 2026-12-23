@@ -41,6 +41,8 @@ import type {
 import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
 import { createTachometerGauge } from './tachometerGauge';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
+import { EV_MENU } from './menus/evMenu';
+import { mountSideMenu } from './sideMenu';
 
 export interface EvController extends ActiveModeController {
   activate(lang: AppLang): void;
@@ -93,13 +95,7 @@ export function createEvController(
   const motor3dSpec = byId<HTMLElement>('ev-motor-3d-spec');
 
   const btnBackLauncher = byId<HTMLButtonElement>('ev-btn-back-launcher');
-  const btnTopEngine = byId<HTMLButtonElement>('ev-btn-top-engine');
-  const btnTopGearbox = byId<HTMLButtonElement>('ev-btn-top-gearbox');
-  const btnTopBattery = byId<HTMLButtonElement>('ev-btn-top-battery');
   const btnTopAll = byId<HTMLButtonElement>('ev-btn-top-all');
-  const popoverGearbox = byId<HTMLElement>('ev-popover-gearbox');
-  const btnCloseGearbox = byId<HTMLButtonElement>('ev-btn-close-gearbox');
-  const btnGbBackEngine = byId<HTMLButtonElement>('ev-btn-gb-back-engine');
   const selectGearboxType = byId<HTMLSelectElement>('ev-select-gearbox-type');
   const selectGearboxSpeeds = byId<HTMLSelectElement>('ev-select-gearbox-speeds');
   const selectDiffType = byId<HTMLSelectElement>('ev-select-diff-type');
@@ -107,14 +103,9 @@ export function createEvController(
   const gearRatiosSection = byId<HTMLElement>('ev-gear-ratios-section');
   const gearRatiosList = byId<HTMLElement>('ev-gear-ratios-list');
   const btnGearRatiosReset = byId<HTMLButtonElement>('ev-btn-gear-ratios-reset');
-  const gearboxSummaryInfo = byId<HTMLElement>('ev-gearbox-summary-info');
 
-  const popoverBattery = byId<HTMLElement>('ev-popover-battery');
-  const btnCloseBattery = byId<HTMLButtonElement>('ev-btn-close-battery');
-  const btnBatBackEngine = byId<HTMLButtonElement>('ev-btn-bat-back-engine');
   const selectCellFormat = byId<HTMLSelectElement>('ev-select-cell-format');
   const selectPackArch = byId<HTMLSelectElement>('ev-select-pack-arch');
-  const batterySummaryInfo = byId<HTMLElement>('ev-battery-summary-info');
 
   const rpmAlertaMsg = byId<HTMLElement>('ev-rpm-alerta-msg');
   const btnEnginePower = byId<HTMLButtonElement>('ev-btn-engine-power');
@@ -139,12 +130,8 @@ export function createEvController(
   const dynoPeakBadge = byId<HTMLElement>('ev-dyno-peak-badge');
   const dynoLiveReadout = byId<HTMLElement>('ev-dyno-live-readout');
   const btnUnitToggle = byId<HTMLButtonElement>('ev-btn-unit-toggle');
+  const shell = byId<HTMLElement>('app-ev')!;
   const tachGauge = createTachometerGauge(telemetryRpmPill);
-  const dashboardMain = byId<HTMLElement>('ev-dashboard-main');
-  const widgetDyno = byId<HTMLElement>('ev-widget-dyno');
-  const cfgPageTitle = byId<HTMLElement>('ev-cfg-page-title');
-  const btnPagePrev = byId<HTMLButtonElement>('ev-btn-page-prev');
-  const btnPageNext = byId<HTMLButtonElement>('ev-btn-page-next');
   const dynoEstPowerVal = byId<HTMLElement>('ev-dyno-est-power-val');
   const dynoEstTorqueVal = byId<HTMLElement>('ev-dyno-est-torque-val');
   const dynoEstPowerRpm = byId<HTMLElement>('ev-dyno-est-power-rpm');
@@ -163,7 +150,6 @@ export function createEvController(
 
   let savedRotorForPmsm = 'Neodímio N52 (V-Shape)';
   let viewMode: EvViewMode = 'engine';
-  let activeTopPopover: 'gearbox' | 'battery' | null = null;
   let currentPageIdx = 0;
   let currentLang: AppLang = 'pt';
   let lastParams: EvConfig | null = null;
@@ -201,7 +187,9 @@ export function createEvController(
   };
 
   const dynoChartOpts = { zeroStartsAtZero: false, sidePadding: 42 };
-  const redrawDyno = () => drawDynoChart(dynoCanvas, engineSim, dynoChartOpts);
+  const redrawDyno = () => {
+    if (currentPageIdx === 3) drawDynoChart(dynoCanvas, engineSim, dynoChartOpts);
+  };
 
   const fmtP = (kw: number) => formatPowerStr(kw, engineSim.unitMode);
   const fmtT = (nm: number) => formatTorqueStr(nm, engineSim.unitMode);
@@ -464,7 +452,7 @@ export function createEvController(
     );
     tachGauge.update(engineSim.currentRpm, engineSim.maxRpm, engineSim.on);
 
-    const dynoVisible = currentPageIdx === 2 || currentPageIdx === 3;
+    const dynoVisible = currentPageIdx === 3;
     if (dynoVisible && dynoLiveReadout) {
       const lt = EV_I18N[currentLang];
       let nextReadout = '';
@@ -527,7 +515,18 @@ export function createEvController(
       })
     : null;
 
+  motor3D?.setRightPanelVisible(false);
   bindDynoCanvasHover(dynoCanvas, engineSim, dynoChartOpts);
+
+  // Always 1 or 2 speeds by the gearbox type, so disabled: it stays in the menu as a readout.
+  selectGearboxSpeeds?.closest('.campo-grupo')?.setAttribute('data-keep', '');
+  const menu = mountSideMenu(shell, EV_MENU, {
+    onSelect: showCategory,
+    onInset: (inset) => motor3D?.setViewInset(inset),
+    onEscape: () => {
+      if (viewMode !== 'engine') setView('engine');
+    },
+  });
 
   function syncUnitDisplays() {
     const pStr = fmtP(engineSim.peakPowerKw);
@@ -609,57 +608,35 @@ export function createEvController(
     }
   }
 
-  function setActivePage(pageIdx: number) {
+  /** 3 is Results and 4 the Fine Tuner; every other category, or a closed bar, is 0. */
+  function applyPage(pageIdx: number) {
     const prevPageIdx = currentPageIdx;
-    const clamped = Math.max(0, Math.min(4, pageIdx | 0));
-    currentPageIdx = clamped;
-    if (clamped !== prevPageIdx) {
-      cfgPageTitle?.closest('.config-bar-inferior')?.setAttribute(
-        'data-page-dir',
-        clamped > prevPageIdx ? 'next' : 'prev'
-      );
-    }
-    const t = EV_I18N[currentLang];
-    const isLast = clamped === 4;
-    const isFineTunerPage = clamped === 4;
-    const showDyno = clamped === 2 || clamped === 3;
-    const showRightCol = showDyno || isFineTunerPage;
-    const isCompactRight = clamped === 2 || isFineTunerPage;
-    for (let i = 0; i < 5; i++) {
-      const pg = byId(`ev-cfg-page-${i}`);
-      const dot = byId(`ev-page-dot-${i}`);
-      if (pg) pg.classList.toggle('ativo', i === clamped);
-      if (dot) {
-        dot.classList.toggle('ativo', i === clamped);
-        dot.setAttribute('aria-current', i === clamped ? 'page' : 'false');
-      }
-    }
-    if (cfgPageTitle && t.pageTitles[clamped]) cfgPageTitle.textContent = t.pageTitles[clamped];
-    if (btnPagePrev) btnPagePrev.disabled = clamped === 0;
-    if (btnPageNext) btnPageNext.disabled = isLast;
-    if (dashboardMain) {
-      dashboardMain.classList.toggle('dyno-hidden', !showRightCol);
-      dashboardMain.classList.toggle('dyno-compact', isCompactRight);
-    }
-    if (widgetDyno) widgetDyno.hidden = !showDyno;
+    currentPageIdx = pageIdx;
+    const isFineTunerPage = pageIdx === 4;
     if (appState.activePowertrainMode === 'electric') {
-      document.body.classList.toggle('dyno-panel-visible', showDyno);
       document.body.classList.toggle('fine-tuner-page-open', isFineTunerPage);
       if (isFineTunerPage && !appState.isFineTunerEnabled()) {
         appState.setFineTunerEnabled(true);
-      } else if (!isFineTunerPage) {
-        explodedHandle?.clear();
       }
     }
-    if (motor3D) motor3D.setRightPanelVisible(showRightCol, isCompactRight);
-    if (showDyno) {
-      if (clamped === 3 && prevPageIdx !== 3) {
-        triggerDynoDrawIn(dynoCanvas);
-      }
-      redrawDyno();
-      requestAnimationFrame(() => redrawDyno());
+    if (pageIdx === 3) {
+      if (prevPageIdx !== 3) triggerDynoDrawIn(dynoCanvas);
+      // After the layout, so that the canvas has its size in the bar.
+      requestAnimationFrame(redrawDyno);
     }
     onStateUpdated?.();
+  }
+
+  const categoryView = (categoryId: string | null): EvViewMode =>
+    categoryId === 'gearbox' || categoryId === 'battery' ? categoryId : 'engine';
+
+  function showCategory(categoryId: string | null) {
+    if (categoryId !== null) {
+      const view = categoryView(categoryId);
+      // "See everything together" is only left for a category with a view of its own.
+      if (view !== viewMode && (viewMode !== 'all' || view !== 'engine')) setView(view);
+    }
+    applyPage(categoryId === 'results' ? 3 : categoryId === 'tuner' ? 4 : 0);
   }
 
   function syncRotorSuggestionUI(params?: EvConfig) {
@@ -885,58 +862,18 @@ export function createEvController(
       if (grp) grp.hidden = isEcvt;
     }
 
-    const gbShort = (t.gbTypeShort as Record<string, string>)[gb] || gb;
-    const diff = selectDiffType ? selectDiffType.value : 'Diferencial Aberto';
-    const diffShort = (t.diffShort as Record<string, string>)[diff] || diff;
-    const fdVal = selectFinalDrive
-      ? (parseFloat(selectFinalDrive.value) || 9.73).toFixed(2)
-      : '9.73';
-    const spdShort = isEcvt ? t.gbSteplessShort || 'Cont.' : isTwoSpd ? '2V' : '1V';
-    if (gearboxSummaryInfo) {
-      gearboxSummaryInfo.textContent = `${gbShort} · ${spdShort} · ${diffShort} · ${fdVal}:1`;
-    }
-
-    const chem = selectBatteryChem ? selectBatteryChem.value : 'NMC 811';
-    const rawKwh = parseFloat(inputBatteryKwh ? inputBatteryKwh.value : '85');
-    const kwhVal =
-      Number.isFinite(rawKwh) && rawKwh > 0 ? Math.max(20, Math.min(250, rawKwh)) : 85;
-    const cFmt = selectCellFormat ? selectCellFormat.value : 'Prismática';
-    const pArch = selectPackArch ? selectPackArch.value : 'Skateboard (Piso)';
-    const cFmtShort = (t.cellFormatShort as Record<string, string>)[cFmt] || cFmt;
-    const pArchShort = (t.packArchShort as Record<string, string>)[pArch] || pArch;
-    if (batterySummaryInfo) {
-      batterySummaryInfo.textContent = `${chem} · ${Math.round(kwhVal)} kWh · ${cFmtShort} · ${pArchShort}`;
-    }
-
-    if (btnTopEngine) {
-      btnTopEngine.style.display = viewMode === 'engine' ? 'none' : 'inline-flex';
-    }
-    if (btnTopGearbox) {
-      btnTopGearbox.textContent = `${t.topGearbox} · ${spdShort}`;
-      btnTopGearbox.classList.toggle('ativo', viewMode === 'gearbox' || activeTopPopover === 'gearbox');
-      btnTopGearbox.setAttribute('aria-expanded', activeTopPopover === 'gearbox' ? 'true' : 'false');
-    }
-    if (btnTopBattery) {
-      btnTopBattery.textContent = `${t.topBattery} · ${Math.round(kwhVal)} kWh`;
-      btnTopBattery.classList.toggle('ativo', viewMode === 'battery' || activeTopPopover === 'battery');
-      btnTopBattery.setAttribute('aria-expanded', activeTopPopover === 'battery' ? 'true' : 'false');
-    }
-    if (btnTopAll) {
-      const isAll = viewMode === 'all';
-      btnTopAll.classList.toggle('ativo', isAll);
-      btnTopAll.setAttribute('aria-pressed', isAll ? 'true' : 'false');
-    }
+    syncTopAll();
   }
 
-  function setViewAndPopover(
-    mode: EvViewMode | null,
-    popoverWhich: 'gearbox' | 'battery' | null
-  ) {
-    if (mode !== null) viewMode = mode;
-    activeTopPopover = popoverWhich;
-    if (popoverGearbox) popoverGearbox.classList.toggle('aberto', activeTopPopover === 'gearbox');
-    if (popoverBattery) popoverBattery.classList.toggle('aberto', activeTopPopover === 'battery');
-    syncSubsystemUI();
+  function syncTopAll() {
+    const isAll = viewMode === 'all';
+    btnTopAll?.classList.toggle('ativo', isAll);
+    btnTopAll?.setAttribute('aria-pressed', isAll ? 'true' : 'false');
+  }
+
+  function setView(mode: EvViewMode) {
+    viewMode = mode;
+    syncTopAll();
     atualizarMotor3D();
   }
 
@@ -961,6 +898,20 @@ export function createEvController(
       btnGearUp.title = t.gearUpTitle;
       btnGearUp.setAttribute('aria-label', t.gearUpTitle);
     }
+    setTxt('ev-btn-3d-autorotate', t.autoRotate);
+    setTxt('ev-btn-3d-reset', t.resetView);
+    setTxt('ev-lbl-throttle-pos', t.throttleLabel);
+    setTxt('ev-lbl-tel-rpm', t.telRpm);
+    setTxt('ev-lbl-tel-gear', t.telGear);
+    if (telemetryGearPill) telemetryGearPill.title = t.gearTitle;
+    if (btnGearDown) {
+      btnGearDown.title = t.gearDownTitle;
+      btnGearDown.setAttribute('aria-label', t.gearDownTitle);
+    }
+    if (btnGearUp) {
+      btnGearUp.title = t.gearUpTitle;
+      btnGearUp.setAttribute('aria-label', t.gearUpTitle);
+    }
     setTxt('ev-lbl-tel-units', t.telUnits);
     setTxt('ev-lbl-tel-geo', t.telGeo);
     setTxt('ev-dyno-title', t.dynoTitle);
@@ -970,21 +921,6 @@ export function createEvController(
     setTxt('ev-lbl-sum-disp', t.lblSumDisp);
     setTxt('ev-lbl-sum-adm', t.lblSumAdm);
     setTxt('ev-lbl-sum-build', t.lblSumBuild);
-    if (cfgPageTitle && t.pageTitles[currentPageIdx]) {
-      cfgPageTitle.textContent = t.pageTitles[currentPageIdx];
-    }
-    t.tabLabels?.forEach((lbl, idx) => {
-      const dot = byId(`ev-page-dot-${idx}`);
-      if (dot) dot.textContent = lbl;
-    });
-    if (btnPagePrev) {
-      btnPagePrev.title = t.pagePrevTitle;
-      btnPagePrev.setAttribute('aria-label', t.pagePrevTitle);
-    }
-    if (btnPageNext) {
-      btnPageNext.title = t.pageNextTitle;
-      btnPageNext.setAttribute('aria-label', t.pageNextTitle);
-    }
     setTxt('ev-lbl-topology', t.lblTopology);
     setTxt('ev-lbl-motor-type', t.lblMotorType);
     setTxt('ev-lbl-stator-diam', t.lblStatorDiam);
@@ -1052,30 +988,23 @@ export function createEvController(
     mapOpts(selectCellFormat, t.cellFormatOpts as Record<string, string>);
     mapOpts(selectPackArch, t.packArchOpts as Record<string, string>);
 
-    setTxt('ev-gb-panel-title', t.gbPanelTitle);
     setTxt('ev-lbl-gb-type', t.lblGbType);
     setTxt('ev-lbl-gb-speeds', t.lblGbSpeeds);
     setTxt('ev-lbl-diff-type', t.lblDiffType);
     setTxt('ev-lbl-gb-final', t.lblGbFinal);
     setTxt('ev-lbl-gear-ratios', t.lblGearRatios);
     setTxt('ev-btn-gear-ratios-reset', t.btnGearReset);
-    setTxt('ev-bat-panel-title', t.batPanelTitle);
     setTxt('ev-lbl-cell-format', t.lblCellFormat);
     setTxt('ev-lbl-pack-arch', t.lblPackArch);
     setTxt('ev-btn-back-launcher', t.backLauncher);
     if (btnBackLauncher) btnBackLauncher.title = t.backLauncherTitle;
-    setTxt('ev-btn-top-engine', t.topEngine);
     setTxt('ev-btn-top-all', t.topAll);
-    setTxt('ev-btn-gb-back-engine', t.viewEngineBtn);
-    setTxt('ev-btn-bat-back-engine', t.viewEngineBtn);
-    if (btnTopEngine) btnTopEngine.title = t.topEngineTitle;
-    if (btnTopGearbox) btnTopGearbox.title = t.topGearboxTitle;
-    if (btnTopBattery) btnTopBattery.title = t.topBatteryTitle;
     if (btnTopAll) btnTopAll.title = t.topAllTitle;
 
     syncSubsystemUI();
     syncEnginePowerUI();
     atualizarDados();
+    menu.setLang(currentLang);
   }
 
   // Event listeners
@@ -1209,39 +1138,9 @@ export function createEvController(
     }
   });
 
-  btnTopEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
   btnTopAll?.addEventListener('click', () =>
-    setViewAndPopover(viewMode === 'all' ? 'engine' : 'all', null)
+    setView(viewMode === 'all' ? categoryView(menu.current()) : 'all')
   );
-  btnGbBackEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnBatBackEngine?.addEventListener('click', () => setViewAndPopover('engine', null));
-  btnTopGearbox?.addEventListener('click', () => {
-    if (viewMode !== 'gearbox') setViewAndPopover('gearbox', 'gearbox');
-    else setViewAndPopover('gearbox', activeTopPopover === 'gearbox' ? null : 'gearbox');
-  });
-  btnTopBattery?.addEventListener('click', () => {
-    if (viewMode !== 'battery') setViewAndPopover('battery', 'battery');
-    else setViewAndPopover('battery', activeTopPopover === 'battery' ? null : 'battery');
-  });
-  btnCloseGearbox?.addEventListener('click', () => setViewAndPopover(viewMode, null));
-  btnCloseBattery?.addEventListener('click', () => setViewAndPopover(viewMode, null));
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (appState.activePowertrainMode !== 'electric') return;
-    if (document.body.classList.contains('clear-view-active')) return;
-    const settingsModal = document.getElementById('settings-backdrop');
-    const dbModal = document.getElementById('db-backdrop');
-    const guideModal = document.getElementById('guide-backdrop');
-    const modalOpen =
-      (settingsModal && !settingsModal.hidden) ||
-      (dbModal && !dbModal.hidden) ||
-      (guideModal && !guideModal.hidden);
-    if (modalOpen) return;
-    if (activeTopPopover !== null || viewMode !== 'engine') {
-      setViewAndPopover('engine', null);
-    }
-  });
 
   btnGearRatiosReset?.addEventListener('click', () => {
     const gb = selectGearboxType ? selectGearboxType.value : 'Redutor 1V Direto';
@@ -1349,11 +1248,6 @@ export function createEvController(
     el?.addEventListener('change', atualizarDados);
   });
 
-  btnPagePrev?.addEventListener('click', () => setActivePage(currentPageIdx - 1));
-  btnPageNext?.addEventListener('click', () => setActivePage(currentPageIdx + 1));
-  for (let pi = 0; pi < 5; pi++) {
-    byId(`ev-page-dot-${pi}`)?.addEventListener('click', () => setActivePage(pi));
-  }
   btnBackLauncher?.addEventListener('click', onShowLauncher);
   btnEvGarage?.addEventListener('click', onOpenGarage);
   window.addEventListener('resize', redrawDyno);
@@ -1361,7 +1255,6 @@ export function createEvController(
   syncMotorAndRotorUI(false);
   syncSubsystemUI();
   syncEnginePowerUI();
-  setActivePage(0);
   atualizarDados();
 
   return {
@@ -1371,7 +1264,7 @@ export function createEvController(
         applyLanguage();
       }
       motor3D?.resumeLoop();
-      setActivePage(currentPageIdx);
+      showCategory(menu.current());
       redrawDyno();
     },
     deactivate() {
@@ -1381,8 +1274,8 @@ export function createEvController(
         engineSim.on = false;
         syncEnginePowerUI();
       }
-      setViewAndPopover('engine', null);
-      document.body.classList.remove('dyno-panel-visible', 'fine-tuner-page-open');
+      setView('engine');
+      document.body.classList.remove('fine-tuner-page-open');
     },
     setLang(lang: AppLang) {
       if (lang !== currentLang) {
@@ -1391,12 +1284,7 @@ export function createEvController(
       }
     },
     refreshStudioBg() {
-      if (motor3D) {
-        motor3D.rebuildEnv();
-        const rightVis = dashboardMain ? !dashboardMain.classList.contains('dyno-hidden') : false;
-        const rightCompact = dashboardMain ? dashboardMain.classList.contains('dyno-compact') : false;
-        motor3D.setRightPanelVisible(rightVis, rightCompact);
-      }
+      motor3D?.rebuildEnv();
     },
     refreshPerfMode() {
       if (motor3D) {
@@ -1419,6 +1307,7 @@ export function createEvController(
     },
     loadConfig(cfg: Record<string, unknown>) {
       if (!cfg || typeof cfg !== 'object') return;
+      explodedHandle?.clear();
       if (selectTopology && cfg.topology) selectTopology.value = String(cfg.topology);
       if (selectMotorType && cfg.motor_type) selectMotorType.value = String(cfg.motor_type);
       if (selectRotorType && cfg.rotor_type) selectRotorType.value = String(cfg.rotor_type);
@@ -1501,7 +1390,11 @@ export function createEvController(
       this.loadConfig(merged as unknown as Record<string, unknown>);
     },
     setPage(pageIdx: number) {
-      setActivePage(pageIdx);
+      const id = pageIdx === 3 ? 'results' : pageIdx === 4 ? 'tuner' : null;
+      const open = menu.current();
+      if (id === null && open !== 'results' && open !== 'tuner') return;
+      menu.open(id, true);
+      showCategory(id);
     },
     getPage() {
       return currentPageIdx;

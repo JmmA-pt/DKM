@@ -44,6 +44,8 @@ import type {
   SavedEngine,
   VehicleArchetypeId,
 } from '../types/powertrain';
+import { TRACK_MENU } from './menus/trackMenu';
+import { mountSideMenu } from './sideMenu';
 import { createTachometerGauge } from './tachometerGauge';
 
 export interface TrackModeController {
@@ -65,8 +67,6 @@ const TRK_I18N = {
     cutawayOff: 'Bloco Fechado',
     autoRotate: 'Auto-Rodar',
     resetView: 'Repor Vista',
-    pageTitle: 'SIMULADOR DE PISTA · MOTORES PREDEF. & GUARDADOS',
-    liveBadge: 'MODELO 3D ATIVO',
     screenTitle: 'TELEMETRIA DE PISTA',
     legAccel: 'Aceleração',
     legCoast: 'Curva / Parcial',
@@ -133,8 +133,6 @@ const TRK_I18N = {
     cutawayOff: 'Solid Block',
     autoRotate: 'Auto-Rotate',
     resetView: 'Reset View',
-    pageTitle: 'TRACK SIMULATOR · PRESET & SAVED ENGINES',
-    liveBadge: '3D MODEL LIVE',
     screenTitle: 'TRACK TELEMETRY',
     legAccel: 'Throttle',
     legCoast: 'Corner / Coast',
@@ -214,6 +212,7 @@ export function createTrackModeController(hooks: {
   const cylPhasePills = byId<HTMLElement>('track-cyl-phase-pills');
   const telRpmPill = byId<HTMLElement>('track-telemetry-rpm-pill');
   const telRpmVal = byId<HTMLElement>('track-live-rpm-value');
+  const shell = byId<HTMLElement>('app-track')!;
   const tachGauge = createTachometerGauge(telRpmPill);
   const telGearVal = byId<HTMLElement>('track-live-gear-value');
   const telPedalVal = byId<HTMLElement>('track-live-throttle-value');
@@ -466,6 +465,23 @@ export function createTrackModeController(hooks: {
       })
     : null;
 
+  // The right-hand column is gone: keeps resetView from panning the camera around it.
+  dashboardMain?.classList.add('dyno-hidden');
+  // Full width in the bar.
+  for (const id of ['trk-select-engine', 'trk-select-circuit', 'trk-lap-controls']) {
+    const node = byId<HTMLElement>(id);
+    (node?.closest('.campo-grupo') ?? node)?.classList.add('campo-span-2');
+  }
+  const menu = mountSideMenu(shell, TRACK_MENU, {
+    onSelect: (category) => {
+      if (category === 'lap') requestAnimationFrame(() => redrawTrack());
+    },
+    onInset: (inset) => {
+      iceViewer?.setViewInset(inset);
+      evViewer?.setViewInset(inset);
+    },
+  });
+
   function syncCylinderPhaseHud() {
     if (!cylPhaseHud || !cylPhasePills) return;
     const show = hasSavedEngine && activeMode !== 'electric' && Boolean(iceViewer);
@@ -596,7 +612,7 @@ export function createTrackModeController(hooks: {
         finalDrive: activeEvConfig.final_drive,
         viewMode: 'all',
       });
-      evViewer?.setRightPanelVisible(true, true);
+      evViewer?.setRightPanelVisible(false);
       if (isTrackActive()) evViewer?.resumeLoop();
     } else {
       const hybridEnabled = entry.mode === 'hybrid';
@@ -671,7 +687,7 @@ export function createTrackModeController(hooks: {
         turboBar: activeIceConfig.turbo_bar,
         scBar: activeIceConfig.sc_bar,
       });
-      iceViewer?.setRightPanelVisible(true, true);
+      iceViewer?.setRightPanelVisible(false);
       if (isTrackActive()) iceViewer?.resumeLoop();
     }
 
@@ -785,12 +801,10 @@ export function createTrackModeController(hooks: {
       groups.push(
         `<optgroup label="${escapeHtml(t.presetGroupLabel)}">${presetOpts.map(renderOpt).join('')}</optgroup>`
       );
+      // A secret engine is in no group: listed on top, so that the menu shows what is on track.
+      if (activeSecret) groups.unshift(renderOpt({ key: selectedEngineKey, label: activeSecret.name }));
       selectEngine.innerHTML = groups.join('');
-      if (activeSecret) {
-        selectEngine.selectedIndex = -1;
-      } else {
-        selectEngine.value = selectedEngineKey;
-      }
+      selectEngine.value = selectedEngineKey;
     }
 
     const found = activeSecret || getSelectedEngineEntry(selectedEngineKey) || getSelectedEngineEntry(allOpts[0].key);
@@ -1067,8 +1081,6 @@ export function createTrackModeController(hooks: {
     setTxt('track-btn-back-launcher', t.backLauncher);
     setTxt('track-btn-3d-autorotate', t.autoRotate);
     setTxt('track-btn-3d-reset', t.resetView);
-    setTxt('track-cfg-page-title', t.pageTitle);
-    setTxt('track-cfg-live-badge', t.liveBadge);
     setTxt('track-screen-title', t.screenTitle);
     setTxt('track-leg-accel', t.legAccel);
     setTxt('track-leg-coast', t.legCoast);
@@ -1102,6 +1114,7 @@ export function createTrackModeController(hooks: {
     }
     populateCircuitOptions();
     updateTelemetryAndCards();
+    menu.setLang(currentLang);
   }
 
   // Event bindings
@@ -1176,6 +1189,10 @@ export function createTrackModeController(hooks: {
     }
     updateTelemetryAndCards();
     redrawTrack();
+    if (runState.running) {
+      menu.open('lap');
+      byId<HTMLElement>('widget-track-sim')?.scrollIntoView({ block: 'nearest' });
+    }
   });
 
   btnSpeed?.addEventListener('click', () => {
@@ -1219,6 +1236,10 @@ export function createTrackModeController(hooks: {
     engineAudio.silence();
     updateTelemetryAndCards();
     redrawTrack();
+    if (runState.running) {
+      menu.open('lap');
+      byId<HTMLElement>('widget-track-sim')?.scrollIntoView({ block: 'nearest' });
+    }
   });
 
   btnSound?.addEventListener('click', () => {
@@ -1246,19 +1267,15 @@ export function createTrackModeController(hooks: {
     activate(lang: AppLang) {
       currentLang = lang === 'en' ? 'en' : 'pt';
       applyLanguage();
-      if (dashboardMain) {
-        dashboardMain.classList.remove('dyno-hidden');
-        dashboardMain.classList.add('dyno-compact');
-      }
       void refreshSavedEngines().then(() => {
         if (hasSavedEngine) {
           if (activeMode === 'electric') {
             evViewer?.resize();
-            evViewer?.setRightPanelVisible(true, true);
+            evViewer?.setRightPanelVisible(false);
             evViewer?.resumeLoop();
           } else {
             iceViewer?.resize();
-            iceViewer?.setRightPanelVisible(true, true);
+            iceViewer?.setRightPanelVisible(false);
             iceViewer?.resumeLoop();
           }
         }

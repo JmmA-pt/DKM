@@ -6,7 +6,10 @@ import {
   ENGINE_EASTER_EGGS,
   type EngineEasterEgg,
   getDiscoveredEasterEggIds,
+  getDiscoveredSecretModes,
   getRotatingClue,
+  markSecretModeDiscovered,
+  SECRET_WORKSPACES,
 } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import type { AppLang, EngineMode, TachometerMode } from '../types/powertrain';
@@ -156,12 +159,42 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const settingsEggsWhisper = document.getElementById('settings-eggs-whisper');
   const settingsEggsList = document.getElementById('settings-eggs-list');
 
+  function createSecretCardButton(opts: {
+    titleText: string;
+    primaryText: string;
+    secondaryText: string;
+    extraClass?: string;
+    onClick: () => void;
+  }): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = opts.extraClass ? `settings-egg-item ${opts.extraClass}` : 'settings-egg-item';
+
+    const title = document.createElement('span');
+    title.className = 'settings-egg-title';
+    title.textContent = opts.titleText;
+
+    const car = document.createElement('span');
+    car.className = 'settings-egg-car';
+    car.textContent = opts.primaryText;
+
+    const eng = document.createElement('span');
+    eng.className = 'settings-egg-engine';
+    eng.textContent = opts.secondaryText;
+
+    btn.append(title, car, eng);
+    btn.addEventListener('click', opts.onClick);
+    return btn;
+  }
+
   function renderSettingsEasterEggs() {
     const lang: AppLang = appState.appLang === 'en' ? 'en' : 'pt';
     const t = LAUNCHER_I18N[lang] || LAUNCHER_I18N.pt;
     const discoveredIds = getDiscoveredEasterEggIds();
-    const total = ENGINE_EASTER_EGGS.length;
+    const discoveredModes = getDiscoveredSecretModes();
+    const total = ENGINE_EASTER_EGGS.length + SECRET_WORKSPACES.length;
     const foundEggs = ENGINE_EASTER_EGGS.filter((e) => discoveredIds.includes(e.id));
+    const foundModes = SECRET_WORKSPACES.filter((m) => discoveredModes.includes(m.id));
 
     const launcherSub = document.getElementById('launcher-subtitle');
     if (launcherSub) {
@@ -170,10 +203,10 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     }
 
     if (settingsEggsRow) {
-      settingsEggsRow.hidden = foundEggs.length === 0;
+      settingsEggsRow.hidden = foundEggs.length === 0 && foundModes.length === 0;
     }
     if (settingsEggsCount) {
-      settingsEggsCount.textContent = `${discoveredIds.length} / ${total}`;
+      settingsEggsCount.textContent = `${foundEggs.length + foundModes.length} / ${total}`;
     }
     const remaining = ENGINE_EASTER_EGGS.filter((e) => !discoveredIds.includes(e.id));
     if (settingsEggsWhisper) {
@@ -187,29 +220,38 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     }
     if (settingsEggsList) {
       settingsEggsList.innerHTML = '';
+      for (const modeEntry of foundModes) {
+        const icon = modeEntry.id === 'steam' ? '🚂' : '🔥';
+        settingsEggsList.appendChild(
+          createSecretCardButton({
+            titleText: `${icon} ${modeEntry.triggerLabel}`,
+            primaryText: lang === 'en' ? modeEntry.nameEn : modeEntry.namePt,
+            secondaryText: lang === 'en' ? modeEntry.detailEn : modeEntry.detailPt,
+            extraClass: `is-mode-${modeEntry.id}`,
+            onClick: () => {
+              if (modeEntry.id === 'steam') {
+                markSecretModeDiscovered('steam');
+                launchWithAnimation('steam', null);
+              } else {
+                markSecretModeDiscovered('jet');
+                launchWithAnimation('jet', null);
+              }
+            },
+          })
+        );
+      }
       for (const egg of foundEggs) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'settings-egg-item';
-
-        const title = document.createElement('span');
-        title.className = 'settings-egg-title';
-        title.textContent = `🏆 ${egg.triggerLabel}`;
-
-        const car = document.createElement('span');
-        car.className = 'settings-egg-car';
-        car.textContent = egg.carName;
-
-        const eng = document.createElement('span');
-        eng.className = 'settings-egg-engine';
-        eng.textContent = egg.engineCode;
-
-        btn.append(title, car, eng);
-        btn.addEventListener('click', () => {
-          setSettingsOpen(false);
-          hooks.onSelectDiscoveredEgg?.(egg);
-        });
-        settingsEggsList.appendChild(btn);
+        settingsEggsList.appendChild(
+          createSecretCardButton({
+            titleText: `🏆 ${egg.triggerLabel}`,
+            primaryText: egg.carName,
+            secondaryText: egg.engineCode,
+            onClick: () => {
+              setSettingsOpen(false);
+              hooks.onSelectDiscoveredEgg?.(egg);
+            },
+          })
+        );
       }
     }
   }
@@ -798,8 +840,14 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   return {
     showLauncher,
     enterPowertrainMode,
-    launchSteamMode: () => launchWithAnimation('steam', null),
-    launchJetMode: () => launchWithAnimation('jet', null),
+    launchSteamMode: () => {
+      markSecretModeDiscovered('steam');
+      launchWithAnimation('steam', null);
+    },
+    launchJetMode: () => {
+      markSecretModeDiscovered('jet');
+      launchWithAnimation('jet', null);
+    },
     launchChassisGarage,
     setAppLang,
     setSettingsOpen,

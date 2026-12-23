@@ -55,7 +55,10 @@ export interface TachometerGaugeHandle {
   destroy(): void;
 }
 
-export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGaugeHandle {
+export function createTachometerGauge(
+  pillEl: HTMLElement | null,
+  { analogOnly = false }: { analogOnly?: boolean } = {}
+): TachometerGaugeHandle {
   if (!pillEl) {
     return { update() {}, syncMode() {}, destroy() {} };
   }
@@ -119,10 +122,15 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
 
   const homeParent = pillEl.parentElement;
   const homeNext = pillEl.nextElementSibling;
-  const dockEl = pillEl.closest('.engine-action-dock') as HTMLElement | null;
+  // analogOnly: the pill lives in the engine panel, so the dock is never touched.
+  const dockEl = analogOnly ? null : (pillEl.closest('.engine-action-dock') as HTMLElement | null);
   const hasDockMain = Boolean(dockEl?.querySelector('.engine-dock-main'));
 
+  const effectiveMode = (mode: TachometerMode): TachometerMode =>
+    analogOnly && mode === 'digital' ? 'mix' : mode;
+
   function restoreHomeSlot() {
+    if (analogOnly) return;
     dockEl?.classList.remove('has-analog-dock');
     if (homeParent && pillEl!.parentElement !== homeParent) {
       if (homeNext && homeNext.parentElement === homeParent) {
@@ -197,7 +205,7 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
   }
 
   function renderValues() {
-    const mode = appState.getTachometerMode();
+    const mode = effectiveMode(appState.getTachometerMode());
     if (mode === 'digital') return;
     rebuildScale(lastMaxRpm);
     const ratio = Math.max(0, Math.min(1.03, lastRpm / Math.max(60, currentScaleMax)));
@@ -222,7 +230,8 @@ export function createTachometerGauge(pillEl: HTMLElement | null): TachometerGau
     }
   }
 
-  function syncMode(mode: TachometerMode = appState.getTachometerMode()) {
+  function syncMode(next: TachometerMode = appState.getTachometerMode()) {
+    const mode = effectiveMode(next);
     const isAnalog = mode === 'analog' || mode === 'mix';
     pillEl!.classList.toggle('has-analog-tach', isAnalog);
     pillEl!.classList.toggle('is-tach-mix', mode === 'mix');

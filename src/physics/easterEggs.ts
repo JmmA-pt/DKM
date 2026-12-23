@@ -912,14 +912,41 @@ export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
 }
 
 const DISCOVERED_EGGS_KEY = 'dkm_discovered_secrets_v2';
+const DISCOVERED_MODES_KEY = 'dkm_discovered_secret_modes_v1';
 
-const LOCALHOST_STARTER_EGGS = [
-  'freedom_v8',
-  'yamahas_revenge',
-  'le_mans_1991',
-  'forbidden_v16',
-  'f1_v10_screaming',
+const ALL_EASTER_EGG_IDS = ENGINE_EASTER_EGGS.map((e) => e.id);
+
+export type SecretWorkspaceMode = 'steam' | 'jet';
+
+export interface SecretModeEntry {
+  id: SecretWorkspaceMode;
+  triggerLabel: string;
+  namePt: string;
+  nameEn: string;
+  detailPt: string;
+  detailEn: string;
+}
+
+export const SECRET_WORKSPACES: SecretModeEntry[] = [
+  {
+    id: 'steam',
+    triggerLabel: 'Like the Old Days',
+    namePt: 'Motor a Vapor Clássico',
+    nameEn: 'Classic Steam Engine',
+    detailPt: 'Caldeira · Cilindro · Diagrama P-V',
+    detailEn: 'Boiler · Piston · P-V Diagram',
+  },
+  {
+    id: 'jet',
+    triggerLabel: 'After the Burn',
+    namePt: 'Turbina a Jato',
+    nameEn: 'Jet Turbine Engine',
+    detailPt: 'Turbofan / Turbojet · Pós-Combustão',
+    detailEn: 'Turbofan / Turbojet · Afterburner',
+  },
 ];
+
+const ALL_SECRET_MODE_IDS: SecretWorkspaceMode[] = SECRET_WORKSPACES.map((m) => m.id);
 
 function isLocalhost(): boolean {
   try {
@@ -930,21 +957,58 @@ function isLocalhost(): boolean {
   }
 }
 
+function readStoredList<T extends string>(key: string, valid: readonly T[]): T[] {
+  const raw = window.localStorage.getItem(key);
+  const parsed = raw ? JSON.parse(raw) : [];
+  if (!Array.isArray(parsed)) return [];
+  const validSet = new Set<string>(valid);
+  return parsed.filter((x): x is T => typeof x === 'string' && validSet.has(x));
+}
+
 export function getDiscoveredEasterEggIds(): string[] {
   try {
-    const raw = window.localStorage.getItem(DISCOVERED_EGGS_KEY);
-    if (!raw) {
-      if (isLocalhost()) {
-        window.localStorage.setItem(DISCOVERED_EGGS_KEY, JSON.stringify(LOCALHOST_STARTER_EGGS));
-        return [...LOCALHOST_STARTER_EGGS];
+    const hasRaw = window.localStorage.getItem(DISCOVERED_EGGS_KEY) !== null;
+    const stored = readStoredList(DISCOVERED_EGGS_KEY, ALL_EASTER_EGG_IDS);
+    if (isLocalhost()) {
+      const merged = Array.from(new Set([...ALL_EASTER_EGG_IDS, ...stored]));
+      if (!hasRaw || merged.length !== stored.length) {
+        window.localStorage.setItem(DISCOVERED_EGGS_KEY, JSON.stringify(merged));
       }
-      return [];
+      return merged;
     }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    return stored;
   } catch {
-    return isLocalhost() ? [...LOCALHOST_STARTER_EGGS] : [];
+    return isLocalhost() ? [...ALL_EASTER_EGG_IDS] : [];
   }
+}
+
+export function getDiscoveredSecretModes(): SecretWorkspaceMode[] {
+  try {
+    const hasRaw = window.localStorage.getItem(DISCOVERED_MODES_KEY) !== null;
+    const stored = readStoredList(DISCOVERED_MODES_KEY, ALL_SECRET_MODE_IDS);
+    if (isLocalhost()) {
+      const merged = Array.from(new Set([...ALL_SECRET_MODE_IDS, ...stored]));
+      if (!hasRaw || merged.length !== stored.length) {
+        window.localStorage.setItem(DISCOVERED_MODES_KEY, JSON.stringify(merged));
+      }
+      return merged;
+    }
+    return stored;
+  } catch {
+    return isLocalhost() ? [...ALL_SECRET_MODE_IDS] : [];
+  }
+}
+
+export function markSecretModeDiscovered(mode: SecretWorkspaceMode): boolean {
+  const existing = getDiscoveredSecretModes();
+  if (existing.includes(mode)) return false;
+  existing.push(mode);
+  try {
+    window.localStorage.setItem(DISCOVERED_MODES_KEY, JSON.stringify(existing));
+  } catch {
+    // ignore storage errors
+  }
+  return true;
 }
 
 export function markEasterEggDiscovered(id: string): boolean {

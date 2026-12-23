@@ -1,6 +1,5 @@
 import type { BaseMotor3DViewer, PartInspectMeta } from '../graphics/webglCore';
 import { getClueForPartId } from '../physics/easterEggs';
-import { appState } from '../state/appState';
 import type { AppLang } from '../types/powertrain';
 
 export interface ExplodedInspectHandle {
@@ -14,7 +13,6 @@ export interface ExplodedInspectOptions {
   shellRootId: string;
   getLang: () => AppLang;
   getLabels: () => { on: string; off: string; title: string };
-  alwaysAllowExploded?: boolean;
 }
 
 function renderPartTooltip(
@@ -76,55 +74,35 @@ function applyReadonlyLock(enabled: boolean, shellRootId: string): void {
   const selector =
     `#${shellRootId} .config-bar-inferior select, #${shellRootId} .config-bar-inferior input, #${shellRootId} .config-bar-inferior textarea, ` +
     `#${shellRootId} .subsystem-popover select, #${shellRootId} .subsystem-popover input, ` +
+    `#${shellRootId} .side-menu select, #${shellRootId} .side-menu input, #${shellRootId} .side-menu textarea, ` +
+    `#${shellRootId} .side-bottom-host select, #${shellRootId} .side-bottom-host input, #${shellRootId} .side-bottom-host textarea, ` +
     `#${shellRootId} .steam-window select, #${shellRootId} .steam-window input, ` +
     `#fine-tuner-panel .ft-body select, #fine-tuner-panel .ft-body input, #fine-tuner-panel .ft-body textarea`;
-  const fields = document.querySelectorAll<
-    HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-  >(selector);
-
-  fields.forEach((field) => {
-    if (enabled) {
-      if (field.disabled) {
-        field.dataset.preExplodeDisabled = '1';
-      } else {
-        delete field.dataset.preExplodeDisabled;
-        field.disabled = true;
-      }
-    } else {
-      if (field.dataset.preExplodeDisabled === '1') {
-        field.disabled = true;
-      } else {
-        field.disabled = false;
-      }
-      delete field.dataset.preExplodeDisabled;
-    }
-  });
+  // inert and not disabled: disabled also says that an option does not apply to this engine.
+  document.querySelectorAll<HTMLElement>(selector).forEach((field) => (field.inert = enabled));
 }
 
 export function bindExplodedAndHoverControls(
   opts: ExplodedInspectOptions
 ): ExplodedInspectHandle {
-  const { viewer, btnExploded, shellRootId, getLang, getLabels, alwaysAllowExploded = true } = opts;
-  const isAllowed = () => alwaysAllowExploded || appState.isFineTunerEnabled();
+  const { viewer, btnExploded, shellRootId, getLang, getLabels } = opts;
 
   viewer.setHoverInspectHandler((meta, x, y) => {
-    if (!appState.isFineTunerEnabled()) {
-      renderPartTooltip(null, x, y, getLang());
-      return;
-    }
     renderPartTooltip(meta, x, y, getLang());
   });
 
+  // Each shell releases only the lock it made.
+  let locked = false;
+  const setLock = (next: boolean) => {
+    if (next === locked) return;
+    locked = next;
+    applyReadonlyLock(next, shellRootId);
+  };
+
   const syncUI = () => {
-    const allowed = isAllowed();
-    if (!allowed && viewer.explodedView) {
-      viewer.setExplodedView(false);
-      applyReadonlyLock(false, shellRootId);
-    }
-    const active = allowed && viewer.explodedView;
+    const active = viewer.explodedView;
     const labels = getLabels();
     if (btnExploded) {
-      btnExploded.hidden = !allowed;
       btnExploded.classList.toggle('ativo', active);
       btnExploded.setAttribute('aria-pressed', active ? 'true' : 'false');
       btnExploded.textContent = active ? labels.on : labels.off;
@@ -133,22 +111,13 @@ export function bindExplodedAndHoverControls(
   };
 
   const setExploded = (enabled: boolean) => {
-    const next = enabled && isAllowed();
-    viewer.setExplodedView(next);
-    applyReadonlyLock(next, shellRootId);
+    viewer.setExplodedView(enabled);
+    setLock(enabled);
     syncUI();
   };
 
   btnExploded?.addEventListener('click', () => {
-    if (!isAllowed()) return;
     setExploded(!viewer.explodedView);
-  });
-
-  appState.onFineTunerChange(() => {
-    syncUI();
-    if (!isAllowed()) {
-      renderPartTooltip(null, 0, 0, getLang());
-    }
   });
 
   syncUI();

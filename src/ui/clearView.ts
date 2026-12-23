@@ -48,35 +48,48 @@ export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewCon
   let active = false;
   let currentLang: AppLang = appState.appLang || 'pt';
 
+  const SIDE_MENU_SHELLS = new Set(['app-ice', 'app-ev', 'app-track', 'app-chassis']);
   const shells = document.querySelectorAll<HTMLElement>('.app-mode-shell');
   shells.forEach((shell) => {
     const headerRight = shell.querySelector<HTMLElement>('.config-bar-inferior .config-header-right');
-    if (headerRight && !headerRight.querySelector('.btn-clear-view-bottom')) {
+    const topRight =
+      shell.querySelector<HTMLElement>('.topbar-row .topbar-right') ??
+      shell.querySelector<HTMLElement>('.topbar-row .topbar-controls');
+    const clearHost = SIDE_MENU_SHELLS.has(shell.id) && topRight ? topRight : headerRight;
+    if (clearHost && !shell.querySelector('.btn-clear-view-bottom')) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-3d-ctrl btn-clear-view-bottom';
+      btn.id = `clear-view-${shell.id}`;
       btn.setAttribute('aria-pressed', 'false');
-      const badgeLive = headerRight.querySelector('.badge-live');
-      if (badgeLive) {
-        headerRight.insertBefore(btn, badgeLive);
+      if (clearHost === headerRight) {
+        const badgeLive = clearHost.querySelector('.badge-live');
+        if (badgeLive) {
+          clearHost.insertBefore(btn, badgeLive);
+        } else {
+          clearHost.appendChild(btn);
+        }
       } else {
-        headerRight.appendChild(btn);
+        const beforeTrigger = clearHost.querySelector('.btn-settings-trigger');
+        if (beforeTrigger) {
+          clearHost.insertBefore(btn, beforeTrigger);
+        } else {
+          clearHost.appendChild(btn);
+        }
       }
       btn.addEventListener('click', () => setActive(!active));
       toggleBtns.push(btn);
 
       if (
+        headerRight &&
         CHASSIS_BUTTON_SHELLS.has(shell.id) &&
         !headerRight.querySelector('.btn-chassis-garage-bottom')
       ) {
         const cBtn = document.createElement('button');
         cBtn.type = 'button';
         cBtn.className = 'btn-3d-ctrl btn-chassis-garage-bottom';
-        if (btn.nextSibling) {
-          headerRight.insertBefore(cBtn, btn.nextSibling);
-        } else {
-          headerRight.appendChild(cBtn);
-        }
+        cBtn.id = `chassis-garage-${shell.id}`;
+        headerRight.appendChild(cBtn);
         cBtn.addEventListener('click', () => {
           opts.onOpenChassisGarage?.();
         });
@@ -94,7 +107,8 @@ export function initClearViewControls(opts: ClearViewOptions = {}): ClearViewCon
       btn.classList.toggle('ativo', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.textContent = active ? t.on : t.off;
-      btn.title = active ? t.titleOn : t.titleOff;
+      // In the side menu shells the menu names the button.
+      if (!btn.classList.contains('side-moved')) btn.title = active ? t.titleOn : t.titleOff;
     });
     chassisBtns.forEach((btn) => {
       btn.textContent = `🔧 ${t.chassisBtn}`;

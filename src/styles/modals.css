@@ -1383,6 +1383,94 @@
     }
 }
 
+/* Fine Tuner na barra inferior ao lado da barra do motor (painel IA fica na coluna direita) */
+.side-bottom-host .ft-bottom-mount {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    align-items: stretch;
+}
+
+.side-bottom-host .ft-bottom-controls-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 8px;
+}
+
+.side-bottom-host .ft-prompt-col {
+    grid-column: span 2;
+}
+
+.side-bottom-host .ft-bottom-metrics-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.side-bottom-host .ft-metric-card {
+    padding: 6px 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1240px) {
+    .side-bottom-host .ft-bottom-controls-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .side-bottom-host .ft-prompt-col {
+        grid-column: span 2;
+    }
+    .side-bottom-host .ft-bottom-metrics-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Fine Tuner dentro do menu lateral (~336 px úteis); o menu é que faz scroll */
+.side-menu .ft-bottom-controls-row,
+.side-menu .ft-bottom-metrics-row {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.side-menu .ft-bottom-metrics-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-menu .ft-mode-group {
+    grid-column: auto;
+    flex-wrap: nowrap;
+}
+
+.side-menu .ft-weight-inputs input[type="range"] {
+    min-width: 0;
+}
+
+.side-menu .ft-metric-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.side-menu .ft-side-mount .fine-tuner-panel,
+.side-menu .fine-tuner-panel {
+    max-height: none;
+    margin-top: 0;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.side-menu .ft-header {
+    padding: 8px 0 6px;
+    background: none;
+}
+
+.side-menu .ft-body {
+    flex: none;
+    padding: 7px 0 0;
+    overflow: visible;
+}
+
 /* Vista Explosiva: bloqueio de modificação apenas leitura */
 body.exploded-view-locked .config-bar-inferior .campo-grupo,
 body.exploded-view-locked .config-bar-inferior .ft-bottom-content,
@@ -1507,9 +1595,33 @@ body.exploded-view-locked .subsystem-popover input {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: 7px;
-    max-height: 170px;
+    max-height: 220px;
     overflow-y: auto;
     padding-right: 2px;
+}
+
+.settings-egg-item.is-mode-steam {
+    border-color: rgba(217, 119, 6, 0.45);
+    background: rgba(180, 83, 9, 0.14);
+}
+
+.settings-egg-item.is-mode-steam:hover {
+    border-color: rgba(251, 191, 36, 0.72);
+    background: rgba(180, 83, 9, 0.26);
+}
+
+.settings-egg-item.is-mode-jet {
+    border-color: rgba(56, 189, 248, 0.42);
+    background: rgba(14, 116, 144, 0.16);
+}
+
+.settings-egg-item.is-mode-jet:hover {
+    border-color: rgba(56, 189, 248, 0.75);
+    background: rgba(14, 116, 144, 0.28);
+}
+
+.settings-egg-item.is-mode-jet .settings-egg-title {
+    color: #bae6fd;
 }
 
 .settings-eggs-empty {
