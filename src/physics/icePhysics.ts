@@ -1,5 +1,5 @@
 import type { IceTranslations } from '../i18n/ice';
-import type { DamperWeightStats, DynoPoint, IceConfig } from '../types/powertrain';
+import type { DamperWeightStats, DynoPoint, IceConfig, V8Sound } from '../types/powertrain';
 import { calcPowerKw, calcTorqueNm, smoothstep } from './units';
 
 export const FORMAT_CYL_LIMITS: Record<string, number[]> = {
@@ -1330,11 +1330,14 @@ const INLINE_FIRING_ORDERS: Record<number, number[]> = {
 const V_FIRING_ORDERS: Record<number, number[]> = {
   4: [1, 3, 2, 4],
   6: [1, 4, 2, 5, 3, 6],
-  8: [1, 5, 4, 8, 6, 3, 7, 2],
+  8: [1, 5, 3, 7, 4, 8, 2, 6], // European, flat-plane crank: the banks always alternate
   10: [1, 6, 5, 10, 2, 7, 3, 8, 4, 9],
   12: [1, 12, 5, 8, 3, 10, 6, 7, 2, 11, 4, 9],
   16: [1, 16, 5, 12, 4, 13, 8, 9, 6, 11, 3, 14, 7, 10, 2, 15],
 };
+
+/** American, cross-plane crank: each bank fires twice in a row and then pauses. */
+const V8_CROSS_PLANE_ORDER = [1, 5, 4, 8, 6, 3, 7, 2];
 
 const BOXER_FIRING_ORDERS: Record<number, number[]> = {
   4: [1, 4, 3, 2],
@@ -1353,7 +1356,7 @@ const WANKEL_FIRING_ORDERS: Record<number, number[]> = {
 /**
  * Returns the canonical 1-based firing order for the given engine layout and unit count.
  */
-export function getEngineFiringOrder(fmt: string, count: number): number[] {
+export function getEngineFiringOrder(fmt: string, count: number, v8Sound?: V8Sound): number[] {
   const n = Math.max(1, Math.round(count));
   if (fmt === 'WANKEL') {
     return WANKEL_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
@@ -1361,6 +1364,7 @@ export function getEngineFiringOrder(fmt: string, count: number): number[] {
   if (fmt === 'B') {
     return BOXER_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
   }
+  if (fmt === 'V' && n === 8 && v8Sound === 'Americano') return V8_CROSS_PLANE_ORDER;
   if (fmt === 'V' || fmt === 'W') {
     return V_FIRING_ORDERS[n] ?? Array.from({ length: n }, (_, i) => i + 1);
   }
@@ -1374,12 +1378,9 @@ export function computeUnitFireAngles(
   fmt: string,
   count: number,
   isTwoStroke = false,
-  v8Sound?: 'Europeu' | 'Americano'
+  v8Sound?: V8Sound
 ): number[] {
-  const order =
-    fmt === 'V' && count === 8 && v8Sound === 'Europeu'
-      ? [1, 8, 3, 6, 4, 5, 2, 7]
-      : getEngineFiringOrder(fmt, count);
+  const order = getEngineFiringOrder(fmt, count, v8Sound);
   const effective2T = fmt === 'WANKEL' ? true : isTwoStroke;
   const cycleLen = effective2T ? Math.PI * 2 : Math.PI * 4;
   const fireAngles = new Array<number>(order.length).fill(0);

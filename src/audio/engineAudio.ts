@@ -303,8 +303,9 @@ class EngineAudioSynthesizer {
         iceShaper.connect(exhLow);
         exhLow.connect(exhPeak);
         exhPeak.connect(exhMid);
-        // Oscillator sound: muted while the pulse voice (V8, V10 and up) plays instead
+        // Oscillator sound: starts muted; only used when explicitly enabled without a pulse recipe
         const iceToneGain = ctx.createGain();
+        iceToneGain.gain.value = 0.0;
         iceToneGain.connect(iceBusGain);
         const pulseVoice = createPulseVoice(ctx, iceBusGain);
         // Dry path
@@ -1353,12 +1354,25 @@ class EngineAudioSynthesizer {
 
     const pulses = pulseRecipe(fmt, cyl, is2T, p.v8_sound);
     this.usePulses(pulses);
-    if (pulses) this.nodes.pulseVoice.update(rpm, idleRpm, thr, uNorm, 1 + (exhBright - 0.55) * 0.5);
-    // The pulses already carry their own loudness and hiss.
-    const noiseAmt = pulses ? 0.25 : 1.0;
-    const busLevel = pulses
-      ? sim.on ? 2.6 - 0.9 * thr : 1.2
-      : sim.on ? 0.44 + 0.48 * decelDrive : 0.20 + 0.22 * uNorm;
+    const boreMm = Math.max(40, Number(p.bore) || 86);
+    const strokeMm = Math.max(40, Number(p.stroke) || 86);
+    const dispLiters = (Math.PI / 4) * (boreMm / 100) * (boreMm / 100) * (strokeMm / 100) * cyl;
+    const dispWarmth = Math.max(0.84, Math.min(1.12, 1.06 - Math.log1p(dispLiters) * 0.08));
+    const dieselTone = isDiesel ? 0.68 : 1.0;
+    this.nodes.pulseVoice.update(
+      rpm,
+      idleRpm,
+      thr,
+      uNorm,
+      (1 + (exhBright - 0.55) * 0.48) * dispWarmth * dieselTone
+    );
+    // Keep harsh treble static suppressed, while retaining physical sub-bass chest rumble and throttle intake suction
+    const noiseAmt = 0.14;
+    const subBodyScale = 0.68;
+    const intakeScale = isCarb || String(p.intake_type || '').includes('ITB') || String(p.intake_type || '').includes('Velocity') ? 0.95 : 0.72;
+    const busLevel = sim.on
+      ? 1.38 + 0.92 * Math.pow(thr, 0.72) + 0.32 * decelDepth
+      : 0.85;
     this.ramp(this.nodes.iceBusGain.gain, busLevel, 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
@@ -1368,8 +1382,8 @@ class EngineAudioSynthesizer {
     const exhBass =
       (0.045 + 0.15 * thr + decelBurble + (exh === 'Straight Pipe' ? 0.08 : 0.02)) *
       (0.35 + 0.65 * uNorm);
-    this.ramp(this.nodes.jetSubFilter.frequency, 90 + uNorm * 82, 0.04);
-    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.32, exhBass) * noiseAmt, 0.04);
+    this.ramp(this.nodes.jetSubFilter.frequency, 82 + uNorm * 72, 0.04);
+    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.28, exhBass) * subBodyScale, 0.04);
 
     const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(adm);
     const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
@@ -1389,16 +1403,16 @@ class EngineAudioSynthesizer {
 
     const turboAirWhoosh = hasTurbo ? 1.0 + spool * 0.35 : 1.0;
     const intakeGulp =
-      (0.015 + 0.13 * Math.pow(thr, 1.15)) *
+      (0.012 + 0.12 * Math.pow(thr, 1.1)) *
       (0.25 + 0.75 * uNorm) *
       (isCarb ? 1.35 : 1.0) *
       turboAirWhoosh;
     this.ramp(
       this.nodes.intakeFilter.frequency,
-      340 + uNorm * 1150 + thr * 340 + (hasTurbo ? spool * 550 : 0),
+      300 + uNorm * 880 + thr * 320 + (hasTurbo ? spool * 480 : 0),
       0.03
     );
-    this.ramp(this.nodes.intakeGain.gain, Math.min(0.30, intakeGulp) * noiseAmt, 0.03);
+    this.ramp(this.nodes.intakeGain.gain, Math.min(0.22, intakeGulp) * intakeScale, 0.03);
 
     const dieselKnock = isDiesel
       ? 0.14 + 0.17 * thr + (1.0 - Math.min(1, uNorm * 2.2)) * 0.11
@@ -1430,17 +1444,17 @@ class EngineAudioSynthesizer {
 
     if (hasSc) {
       const scHz = this.compressPitch(
-        380 + (rpm / 7500) * 1450 * (1.0 + Math.min(2.5, scB * 0.14)),
-        2400,
-        4800
+        520 + (rpm / 7500) * 1850 * (1.0 + Math.min(2.5, scB * 0.14)),
+        2600,
+        5200
       );
-      this.nodes.scOsc.type = 'triangle';
+      this.nodes.scOsc.type = 'sine';
       this.ramp(this.nodes.scOsc.frequency, scHz, 0.02);
       // Supercharger Bypass Valve softens blower pressure whine under light cruise/vacuum
-      const bypassCruiseScale = isBypassSc && thr < 0.22 ? 0.48 : 1.0;
+      const bypassCruiseScale = isBypassSc && thr < 0.22 ? 0.42 : 1.0;
       this.ramp(
         this.nodes.scGain.gain,
-        Math.min(0.24, (0.045 + 0.075 * thr) * (0.65 + Math.min(2.0, scB * 0.2)) * bypassCruiseScale),
+        Math.min(0.11, (0.022 + 0.048 * thr) * (0.65 + Math.min(2.0, scB * 0.2)) * bypassCruiseScale),
         0.03
       );
     } else {

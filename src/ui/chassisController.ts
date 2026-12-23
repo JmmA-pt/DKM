@@ -552,6 +552,22 @@ export function createChassisController(hooks: {
           const thr = inShiftCut ? 0.05 : effectiveThr;
           const coolRate = (metrics.thermalFadeResistancePct / 100) * 0.55;
 
+          const applyBraking = (stepDt: number) => {
+            if (wheelSpeedKmh > 0.5) {
+              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * stepDt);
+              brakeHeat = Math.min(
+                1,
+                brakeHeat +
+                  stepDt *
+                    (wheelSpeedKmh > 10 ? 0.95 : 0.25) *
+                    (1.2 - metrics.thermalFadeResistancePct / 150)
+              );
+            } else {
+              wheelSpeedKmh = 0;
+              brakeHeat = Math.max(0, brakeHeat - stepDt * (0.28 + coolRate));
+            }
+          };
+
           if (engineOn) {
             const ratioIdx = Math.max(0, Math.min(ptCache.gearRatios.length - 1, currentGear - 1));
             const activeRatio = currentGear >= 1 ? (ptCache.gearRatios[ratioIdx] ?? 1.0) : 0;
@@ -582,12 +598,7 @@ export function createChassisController(hooks: {
                 const blend = Math.min(1, dt * (startStep.phase === 'crank' ? 28 : 16));
                 currentRpm += (startStep.rpm - currentRpm) * blend;
                 if (brakingActive) {
-                  wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
-                  brakeHeat = Math.min(
-                    1,
-                    brakeHeat +
-                      dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
-                  );
+                  applyBraking(dt);
                 } else {
                   wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
                   brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
@@ -599,12 +610,7 @@ export function createChassisController(hooks: {
               if (spaceHeld || isEv) starterStartAt = 0;
 
               if (brakingActive) {
-                wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
-                brakeHeat = Math.min(
-                  1,
-                  brakeHeat +
-                    dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
-                );
+                applyBraking(dt);
                 if (currentGear === 0) {
                   // In Neutral the engine is disconnected from the wheels/brakes and revs freely
                   const targetFreeRpm =
@@ -716,12 +722,7 @@ export function createChassisController(hooks: {
             currentRpm = Math.max(0, currentRpm - dt * 2600);
             engineAudio.silence();
             if (brakingActive) {
-              wheelSpeedKmh = Math.max(0, wheelSpeedKmh - metrics.brakeDecelG * 35.3 * dt);
-              brakeHeat = Math.min(
-                1,
-                brakeHeat +
-                  dt * (wheelSpeedKmh > 10 ? 0.95 : 0.25) * (1.2 - metrics.thermalFadeResistancePct / 150)
-              );
+              applyBraking(dt);
             } else {
               wheelSpeedKmh = Math.max(0, wheelSpeedKmh - dt * 22);
               brakeHeat = Math.max(0, brakeHeat - dt * (0.28 + coolRate));
@@ -1197,9 +1198,6 @@ export function createChassisController(hooks: {
 
   btnBrake?.addEventListener('click', () => {
     brakingActive = !brakingActive;
-    if (brakingActive) {
-      wheelSpeedKmh = Math.max(wheelSpeedKmh, 130);
-    }
     syncTelemetryAndCards();
   });
 

@@ -57,7 +57,10 @@ describe('pulseRecipe', () => {
     expect(pulseRecipe('V', 8, true)).not.toBeNull();
     expect(pulseRecipe('V', 6, false)).toBe(pulseRecipe('V', 6, false));
     expect(pulseRecipe('I', 4, false)).toBe(pulseRecipe('I', 4, false));
+    expect(pulseRecipe('I', 5, false)).not.toBe(pulseRecipe('I', 4, false));
     expect(pulseRecipe('VR', 6, false)).not.toBe(pulseRecipe('I', 6, false));
     expect(pulseRecipe('BOXER', 4, false)).toBe(pulseRecipe('BOXER', 4, false));
+    expect(pulseRecipe('B', 4, false)).toBe(pulseRecipe('BOXER', 4, false));
+    expect(pulseRecipe('W', 12, false)).not.toBe(pulseRecipe('V', 12, false));
   });
 });

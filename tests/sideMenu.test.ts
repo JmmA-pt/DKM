@@ -17,11 +17,12 @@ describe('menuItemIds', () => {
         },
         { id: 'c2', icon: 'crank', label: text, groups: [{ items: ['a'] }] },
       ],
+      pinnedBottom: { label: text, items: ['p'] },
       footer: [{ id: 'f', icon: 'saved', label: text }],
       tools: [{ id: 't', icon: 'cut', label: text }],
       back: { id: 'k', icon: 'back', label: text },
     };
-    expect(menuItemIds(config)).toEqual(['a', 'b', 'c', 'd', 'a']);
+    expect(menuItemIds(config)).toEqual(['a', 'b', 'c', 'd', 'a', 'p']);
   });
 });
 

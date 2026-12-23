@@ -2053,7 +2053,8 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
         colorHub: [0.80, 0.84, 0.88, 1.0]
     });
     const px = pulleyX - 0.04;
-    this.addTimingDrive([
+    const addDrive = this.config.formato === 'WANKEL' ? this.addAccessoryBelt.bind(this) : this.addTimingDrive.bind(this);
+    addDrive([
         [px, y, z - 0.18],
         [px, 0, -0.25],
         [px, -0.25, 0],
@@ -2062,6 +2063,13 @@ addSuperchargerUnit(x: number, y: number, z: number, lenX: number, widthZ: numbe
         [px, y + 0.19, z],
         [px, y, z - 0.18]
     ], 0.030, C_BELT, [0.15, 10]);
+}
+
+/** Draws a smooth rubber accessory V-belt / blower belt without timing-chain links or pins. */
+private addAccessoryBelt(pts: Vec3[], radius: number, beltColor: Color4, beltSpec: Spec2): void {
+    const first = this.staticOpaque.length;
+    this.addPipe(this.staticOpaque, pts, radius, beltColor, beltSpec);
+    this.staticOpaque.slice(first).forEach((item) => this.driveParts.add(item));
 }
 
 addTimingDrive(pts: Vec3[], radius: number, beltColor: Color4, beltSpec: Spec2) {
@@ -2299,12 +2307,12 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
         },
         timing: {
             id: 'ice-timing',
-            namePt: `Distribuição & Acessórios`,
-            nameEn: `Timing & Accessory Drive`,
+            namePt: fmt === 'WANKEL' ? `Correia de Acessórios (Alternador / Bomba Água)` : `Distribuição & Acessórios`,
+            nameEn: fmt === 'WANKEL' ? `Accessory Belt (Alternator / Water Pump)` : `Timing & Accessory Drive`,
             sizePt: `Polias Ø ~${Math.round(stroke * 1.4)} mm`,
             sizeEn: `Pulleys Ø ~${Math.round(stroke * 1.4)} mm`,
-            matPt: `Aço Temperado / Elastómero`,
-            matEn: `Tempered Steel / Elastomer`,
+            matPt: fmt === 'WANKEL' ? `Borracha EPDM / Alumínio` : `Aço Temperado / Elastómero`,
+            matEn: fmt === 'WANKEL' ? `EPDM Rubber / Aluminum` : `Tempered Steel / Elastomer`,
             explode: [-1.75, 0.65, 0],
         },
         intake: {
@@ -3751,25 +3759,6 @@ rebuildScene() {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.65, 1.41 * rotorR, 0.16, 0, 0, 0, 0.088, 0.06, 0.088), C_BOLT, [0.72, 54]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.35, -0.35 * rotorR, 1.18 * rotorR, 0.45, 0, 0, 0.11, 0.24, 0.11), C_FILTER, [0.55, 44]);
         this.addStarterMotor(halfLenX * 0.56, -0.78 * rotorR, 1.04 * rotorR);
-
-        // Alternador, bomba de água e correia frontal Wankel
-        this.setInspectMeta(inspectMetas.timing);
-        const tx = -halfLenX - 0.24;
-        const altY = 0.85 * rotorR;
-        const altZ = 0.86 * rotorR;
-        const wpY = 0.42 * rotorR;
-        const wpZ = -0.82 * rotorR;
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.52, altY, altZ, 0, 0, Math.PI * 0.5, 0.17, 0.32, 0.17), C_ALT, [0.6, 48]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.65, wpY, wpZ, 0, 0, Math.PI * 0.5, 0.14, 0.22, 0.14), C_HEAD, [0.55, 44]);
-        this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: altY, cz: altZ, r: 0.12, thick: 0.07, speedMult: 1.8, colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.76, 0.80, 0.86, 1.0] });
-        this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: wpY, cz: wpZ, r: 0.13, thick: 0.07, speedMult: 1.35, colorRim: [0.46, 0.50, 0.56, 1.0], colorHub: [0.68, 0.72, 0.78, 1.0] });
-        this.addTimingDrive([
-            [tx, -0.25, 0],
-            [tx, wpY, wpZ - 0.12],
-            [tx, altY + 0.08, altZ],
-            [tx, altY - 0.08, altZ],
-            [tx, -0.25, 0]
-        ], 0.026, C_BELT, [0.15, 10]);
 
         // Coletores de escape (-Z inferior), runners de admissão (topo / -Z superior) e rampa de injeção
         this.setInspectMeta(inspectMetas.exhaust);

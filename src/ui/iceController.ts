@@ -1325,6 +1325,7 @@ export function createIceController(
         ciclo: p.ciclo,
         combustivel: p.combustivel,
         vAngle: p.v_angle,
+        v8Sound: p.v8_sound,
         material: p.material,
         pistonMaterial: p.piston_material,
         camshaft: p.camshaft,

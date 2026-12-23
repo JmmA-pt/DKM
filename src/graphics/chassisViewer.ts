@@ -1149,14 +1149,16 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       );
     }
 
-    // Front timing chain/belt housing cover
-    pushOp(
-      'bevelBox',
-      this.matTRS(engX - lenX * 0.49, railY + crankH * 0.25, 0, 0, 0, 0, 0.045, crankH * 0.92 + deckH * 0.65, dims.blockWidthZ * 0.72),
-      C_FRAME_ALUM,
-      S_CNC,
-      M.engineUnit
-    );
+    // Front timing chain/belt housing cover (piston engines only; Wankels have no timing chain)
+    if (fmt !== 'WANKEL') {
+      pushOp(
+        'bevelBox',
+        this.matTRS(engX - lenX * 0.49, railY + crankH * 0.25, 0, 0, 0, 0, 0.045, crankH * 0.92 + deckH * 0.65, dims.blockWidthZ * 0.72),
+        C_FRAME_ALUM,
+        S_CNC,
+        M.engineUnit
+      );
+    }
 
     // Single, Twin (Biturbo), or Quad Turbochargers / Supercompressor blower
     if (hasTurbo) {

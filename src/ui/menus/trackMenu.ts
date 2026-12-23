@@ -16,14 +16,11 @@ export const TRACK_MENU: SideMenuConfig = {
       groups: [{ items: ['track-engine-mode-pill', 'trk-lap-controls', 'widget-track-sim'] }],
       wide: true,
     },
-    {
-      id: 'results',
-      icon: 'chart',
-      label: { pt: 'Resultados', en: 'Results' },
-      groups: [{ items: ['trk-results-data'] }],
-      bottomBar: true,
-    },
   ],
+  pinnedBottom: {
+    label: { pt: 'Resultados', en: 'Results' },
+    items: ['trk-results-data'],
+  },
   footer: [
     { id: 'chassis-garage-app-track', icon: 'garage', label: { pt: 'Garagem de chassis', en: 'Chassis garage' } },
   ],

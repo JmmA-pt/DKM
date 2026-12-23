@@ -24,8 +24,13 @@ export interface MenuButton {
   icon: IconName;
   label: Text;
 }
+export interface PinnedBottomSpec {
+  label: Text;
+  items: string[];
+}
 export interface SideMenuConfig {
   categories: MenuCategory[];
+  pinnedBottom?: PinnedBottomSpec;
   footer: MenuButton[];
   tools: MenuButton[];
   back: MenuButton;
@@ -59,10 +64,13 @@ const CLOSE_LABEL: Text = { pt: 'Fechar', en: 'Close' };
 const MENU_LABEL: Text = { pt: 'Menu do motor', en: 'Engine menu' };
 
 export function menuItemIds(config: SideMenuConfig): string[] {
-  return config.categories.flatMap((c) => [
-    ...c.groups.flatMap((g) => g.items),
-    ...(c.bottomItems ?? []),
-  ]);
+  return [
+    ...config.categories.flatMap((c) => [
+      ...c.groups.flatMap((g) => g.items),
+      ...(c.bottomItems ?? []),
+    ]),
+    ...(config.pinnedBottom?.items ?? []),
+  ];
 }
 
 export function mountSideMenu(
@@ -123,20 +131,22 @@ export function mountSideMenu(
     }
   >();
 
-  function buildBottomHeader(panel: HTMLDivElement, labelText: Text, categoryId: string) {
+  function buildBottomHeader(panel: HTMLDivElement, labelText: Text, closable = true) {
     const head = el('div', 'side-bottom-head');
     const title = el('span', 'ficha-titulo');
     relabel.push((l) => (title.textContent = labelText[l]));
-    const closeBottomBtn = el('button', 'side-bottom-close');
-    closeBottomBtn.type = 'button';
-    dress(closeBottomBtn, 'close', CLOSE_LABEL);
-    closeBottomBtn.addEventListener('click', () => {
-      const last = current;
-      open(null);
-      if (last) entries.get(last)?.button.focus();
-      void categoryId;
-    });
-    head.append(title, closeBottomBtn);
+    head.append(title);
+    if (closable) {
+      const closeBottomBtn = el('button', 'side-bottom-close');
+      closeBottomBtn.type = 'button';
+      dress(closeBottomBtn, 'close', CLOSE_LABEL);
+      closeBottomBtn.addEventListener('click', () => {
+        const last = current;
+        open(null);
+        if (last) entries.get(last)?.button.focus();
+      });
+      head.append(closeBottomBtn);
+    }
     panel.append(head);
   }
 
@@ -156,7 +166,7 @@ export function mountSideMenu(
     button.addEventListener('click', () => open(current === category.id ? null : category.id));
 
     if (category.bottomBar) {
-      buildBottomHeader(panel, category.label, category.id);
+      buildBottomHeader(panel, category.label);
     }
 
     for (const group of category.groups) {
@@ -180,7 +190,7 @@ export function mountSideMenu(
       bottomPanel = el('div', 'side-bottom-bar');
       bottomPanel.id = `${shell.id}-bottom-${category.id}`;
       bottomPanel.hidden = true;
-      buildBottomHeader(bottomPanel, category.label, category.id);
+      buildBottomHeader(bottomPanel, category.label);
       const grid = el('div', 'side-grid');
       for (const id of category.bottomItems) {
         const node = find(id);
@@ -198,6 +208,22 @@ export function mountSideMenu(
       scroll.append(button, panel);
     }
     entries.set(category.id, { category, button, panel, bottomPanel });
+  }
+
+  let pinnedPanel: HTMLDivElement | null = null;
+  if (config.pinnedBottom && config.pinnedBottom.items.length > 0) {
+    pinnedPanel = el('div', 'side-bottom-bar is-pinned');
+    pinnedPanel.id = `${shell.id}-pinned-bottom`;
+    buildBottomHeader(pinnedPanel, config.pinnedBottom.label, false);
+    const grid = el('div', 'side-grid');
+    for (const id of config.pinnedBottom.items) {
+      const node = find(id);
+      if (!node) continue;
+      grid.append(node.matches(CONTROLS) ? node.closest<HTMLElement>('.campo-grupo') ?? node : node);
+    }
+    pinnedPanel.append(grid);
+    bottomHost.append(pinnedPanel);
+    bottomHost.hidden = false;
   }
 
   const footer = el('div', 'side-footer');
@@ -282,10 +308,12 @@ export function mountSideMenu(
       button.setAttribute('aria-expanded', String(active));
     });
     const isSidePanel = next !== null && entry !== undefined && !entry.category.bottomBar;
-    const isBottomBar =
+    const isCategoryBottomBar =
       next !== null &&
       entry !== undefined &&
       (Boolean(entry.category.bottomBar) || entry.bottomPanel !== null);
+    if (pinnedPanel) pinnedPanel.hidden = isCategoryBottomBar;
+    const isBottomBar = isCategoryBottomBar || pinnedPanel !== null;
     aside.classList.toggle('is-open', isSidePanel);
     bottomHost.hidden = !isBottomBar;
     if (next !== null && entry) {
