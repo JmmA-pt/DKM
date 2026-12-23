@@ -110,6 +110,7 @@ export function createIceController(
   const inputRpm = byId<HTMLInputElement>('input-rpm');
   const selectCombustivel = byId<HTMLSelectElement>('select-combustivel');
   const selectVAngle = byId<HTMLSelectElement>('select-v-angle');
+  const selectV8Sound = byId<HTMLSelectElement>('select-v8-sound');
   const selectMaterial = byId<HTMLSelectElement>('select-material');
   const selectPistonMaterial = byId<HTMLSelectElement>('select-piston-material');
   const selectCamshaft = byId<HTMLSelectElement>('select-camshaft');
@@ -378,6 +379,7 @@ export function createIceController(
         : 63,
       formato: fmtVal,
       v_angle: selectVAngle ? selectVAngle.value : '60',
+      v8_sound: (selectV8Sound ? selectV8Sound.value : 'Europeu') as 'Europeu' | 'Americano',
       material: selectMaterial ? selectMaterial.value : 'Alumínio',
       piston_material: selectPistonMaterial ? selectPistonMaterial.value : 'Alumínio',
       camshaft: selectCamshaft ? selectCamshaft.value : 'DOHC',
@@ -927,6 +929,23 @@ export function createIceController(
     }
     const lblVAngle = byId('lbl-v-angle');
     if (lblVAngle) lblVAngle.style.opacity = vAngleEnabled ? '' : '0.5';
+
+    const cylCount = selectCilindros ? parseInt(selectCilindros.value, 10) : 4;
+    const v8SoundEnabled = fmt === 'V' && cylCount === 8;
+    if (selectV8Sound) {
+      selectV8Sound.disabled = !v8SoundEnabled;
+      selectV8Sound.setAttribute('aria-disabled', v8SoundEnabled ? 'false' : 'true');
+      selectV8Sound.title = v8SoundEnabled
+        ? ''
+        : currentLang === 'en'
+          ? 'Only available for V8 engines'
+          : 'Disponível apenas para motores V8';
+      if (!v8SoundEnabled && document.activeElement === selectV8Sound) {
+        selectV8Sound.blur();
+      }
+    }
+    const lblV8Sound = byId('lbl-v8-sound');
+    if (lblV8Sound) lblV8Sound.style.opacity = v8SoundEnabled ? '' : '0.5';
     syncCycleAndValvetrainUI();
   }
 
@@ -2135,6 +2154,7 @@ export function createIceController(
 
   [
     selectVAngle,
+    selectV8Sound,
     selectMaterial,
     selectPistonMaterial,
     selectCamshaft,
@@ -2334,6 +2354,7 @@ export function createIceController(
       }
       syncFuelSystemUI();
       if (selectVAngle && cfg.v_angle !== undefined) selectVAngle.value = String(cfg.v_angle);
+      if (selectV8Sound && cfg.v8_sound !== undefined) selectV8Sound.value = String(cfg.v8_sound);
       if (selectMaterial && cfg.material) {
         const nextMat = cfg.material === 'Billet' ? 'Alumínio Billet' : String(cfg.material);
         selectMaterial.value = nextMat;

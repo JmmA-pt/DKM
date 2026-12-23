@@ -1,3 +1,4 @@
+import { createPulseVoice, pulseRecipe, type PulseRecipe, type PulseVoice } from './pulseVoice';
 import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
@@ -33,6 +34,8 @@ interface AudioNodesGraph {
   exhPipeWet: GainNode;
   iceShaper: WaveShaperNode;
   iceBusGain: GainNode;
+  iceToneGain: GainNode;
+  pulseVoice: PulseVoice;
   oscMain: OscillatorNode;
   oscMainG: GainNode;
   oscSub: OscillatorNode;
@@ -300,15 +303,19 @@ class EngineAudioSynthesizer {
         iceShaper.connect(exhLow);
         exhLow.connect(exhPeak);
         exhPeak.connect(exhMid);
+        // Oscillator sound: muted while the pulse voice (V8, V10 and up) plays instead
+        const iceToneGain = ctx.createGain();
+        iceToneGain.connect(iceBusGain);
+        const pulseVoice = createPulseVoice(ctx, iceBusGain);
         // Dry path
-        exhMid.connect(iceBusGain);
+        exhMid.connect(iceToneGain);
         // Resonant exhaust pipe feedback path
         exhMid.connect(exhPipeDelay);
         exhPipeDelay.connect(exhPipeDamp);
         exhPipeDamp.connect(exhPipeFb);
         exhPipeFb.connect(exhPipeDelay);
         exhPipeDamp.connect(exhPipeWet);
-        exhPipeWet.connect(iceBusGain);
+        exhPipeWet.connect(iceToneGain);
 
         iceBusGain.connect(masterGain);
 
@@ -540,6 +547,8 @@ class EngineAudioSynthesizer {
           exhPipeWet,
           iceShaper,
           iceBusGain,
+          iceToneGain,
+          pulseVoice,
           oscMain,
           oscMainG,
           oscSub,
@@ -600,6 +609,12 @@ class EngineAudioSynthesizer {
     } catch {
       // Ignore AudioParam scheduling edge cases
     }
+  }
+
+  /** Plays the engine with combustion pulses, or with the oscillators when there is no recipe. */
+  private usePulses(recipe: PulseRecipe | null): void {
+    this.nodes?.pulseVoice.use(recipe);
+    this.ramp(this.nodes?.iceToneGain.gain, recipe ? 0 : 1, 0.03);
   }
 
   private compressPitch(rawHz: number, kneeHz: number, maxHz: number): number {
@@ -1336,7 +1351,15 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.exhPipeDamp.frequency, 1100 + exhBright * 1050, 0.05);
     this.ramp(this.nodes.exhPipeWet.gain, Math.min(0.60, pipeWet), 0.05);
 
-    this.ramp(this.nodes.iceBusGain.gain, sim.on ? 0.44 + 0.48 * decelDrive : 0.20 + 0.22 * uNorm, 0.03);
+    const pulses = pulseRecipe(fmt, cyl, is2T, p.v8_sound);
+    this.usePulses(pulses);
+    if (pulses) this.nodes.pulseVoice.update(rpm, idleRpm, thr, uNorm, 1 + (exhBright - 0.55) * 0.5);
+    // The pulses already carry their own loudness and hiss.
+    const noiseAmt = pulses ? 0.25 : 1.0;
+    const busLevel = pulses
+      ? sim.on ? 2.6 - 0.9 * thr : 1.2
+      : sim.on ? 0.44 + 0.48 * decelDrive : 0.20 + 0.22 * uNorm;
+    this.ramp(this.nodes.iceBusGain.gain, busLevel, 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel
@@ -1346,7 +1369,7 @@ class EngineAudioSynthesizer {
       (0.045 + 0.15 * thr + decelBurble + (exh === 'Straight Pipe' ? 0.08 : 0.02)) *
       (0.35 + 0.65 * uNorm);
     this.ramp(this.nodes.jetSubFilter.frequency, 90 + uNorm * 82, 0.04);
-    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.32, exhBass), 0.04);
+    this.ramp(this.nodes.jetSubGain.gain, Math.min(0.32, exhBass) * noiseAmt, 0.04);
 
     const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(adm);
     const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
@@ -1375,11 +1398,11 @@ class EngineAudioSynthesizer {
       340 + uNorm * 1150 + thr * 340 + (hasTurbo ? spool * 550 : 0),
       0.03
     );
-    this.ramp(this.nodes.intakeGain.gain, Math.min(0.30, intakeGulp), 0.03);
+    this.ramp(this.nodes.intakeGain.gain, Math.min(0.30, intakeGulp) * noiseAmt, 0.03);
 
     const dieselKnock = isDiesel
       ? 0.14 + 0.17 * thr + (1.0 - Math.min(1, uNorm * 2.2)) * 0.11
-      : 0.01 + 0.025 * uNorm;
+      : (0.01 + 0.025 * uNorm) * noiseAmt;
     this.ramp(this.nodes.knockFilter.frequency, isDiesel ? 950 + uNorm * 700 : 2200 + uNorm * 1400, 0.03);
     this.ramp(this.nodes.knockGain.gain, dieselKnock, 0.03);
 
@@ -1875,6 +1898,7 @@ class EngineAudioSynthesizer {
     if (isAnyProp) {
       this.ramp(this.nodes.fanBuzzGain.gain, 0.0001, 0.03);
       const bladePassHz = Math.max(36, (38 + u * 115) * (cycle === 'Propfan' ? 1.45 : 1.0));
+      this.usePulses(null);
       this.ramp(this.nodes.iceBusGain.gain, 0.34 + 0.40 * thr, 0.03);
       this.nodes.oscMain.setPeriodicWave(this.nodes.propSlapWave);
       this.nodes.oscHarm.setPeriodicWave(this.nodes.propSlapWave);
