@@ -9,6 +9,8 @@ import {
   getEvGearboxBehavior,
   getEvMaxGears,
   getGearLoadMultiplier,
+  getRevUpLimit,
+  getRevUpLoad,
   getOutputDriveScale,
   resolveGearRatios,
 } from '../physics/gearboxSim';
@@ -406,14 +408,15 @@ export function createEvController(
           Math.max(0, engineSim.currentRpm),
           false
         );
-        const rotJ = Math.max(0.04, (engineSim.rotInertia || 0.14 * inertiaMult) * gearLoad);
+        const inNeutral = engineSim.currentGear <= 0;
+        const rotJ = Math.max(inNeutral ? 0.01 : 0.04, (engineSim.rotInertia || 0.14 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
         const rawDrive = (inst.torqueNm * 2.55 + inst.powerKw * 3.25) / rotJ;
         const thrGain = 0.2 + 0.8 * thr;
         const climbRate =
-          Math.max(120, Math.min(Math.max(34000, maxR * 0.75), rawDrive)) * thrGain;
+          Math.max(120, Math.min(getRevUpLimit(engineSim.currentGear, maxR, Math.max(34000, maxR * 0.75)), rawDrive)) * thrGain;
         const gap = targetRpm - engineSim.currentRpm;
         const rawStep = Math.min(gap, climbRate * dt);
-        const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * 11.5));
+        const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * (inNeutral ? 25 : 11.5)));
         engineSim.currentRpm += step;
       } else if (engineSim.currentRpm > targetRpm) {
         const decelDrop =
@@ -878,6 +881,8 @@ export function createEvController(
         selectGearboxSpeeds.disabled = true;
         selectGearboxSpeeds.title = '';
       }
+      const grp = selectGearboxSpeeds.closest('.campo-grupo') as HTMLElement | null;
+      if (grp) grp.hidden = isEcvt;
     }
 
     const gbShort = (t.gbTypeShort as Record<string, string>)[gb] || gb;
@@ -968,6 +973,10 @@ export function createEvController(
     if (cfgPageTitle && t.pageTitles[currentPageIdx]) {
       cfgPageTitle.textContent = t.pageTitles[currentPageIdx];
     }
+    t.tabLabels?.forEach((lbl, idx) => {
+      const dot = byId(`ev-page-dot-${idx}`);
+      if (dot) dot.textContent = lbl;
+    });
     if (btnPagePrev) {
       btnPagePrev.title = t.pagePrevTitle;
       btnPagePrev.setAttribute('aria-label', t.pagePrevTitle);

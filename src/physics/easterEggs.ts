@@ -35,6 +35,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 104,
       stroke: 91,
@@ -58,7 +59,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Automática',
       gearbox_speeds: 8,
       clutch_type: 'Conversor de Binário',
-      final_drive: 2.92,
+      final_drive: 3.09,
+      gear_ratios: [4.71, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67],
       exhaust_type: 'Sport Cat-Back',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'H-Pipe',
@@ -82,6 +84,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 92,
       stroke: 95,
@@ -108,6 +111,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 9,
       clutch_type: 'Carbono Multi-Disco',
       final_drive: 3.42,
+      gear_ratios: [4.72, 3.64, 2.81, 2.17, 1.68, 1.3, 1.0, 0.77, 0.6],
       exhaust_type: 'Inconel 4-1',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'X-Pipe',
@@ -132,6 +136,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     config: {
       formato: 'V',
       v_angle: '90',
+      v8_sound: 'Americano',
       cilindros: 8,
       bore: 92,
       stroke: 95,
@@ -155,8 +160,10 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       flywheel: 'Carbono Multi-Disco',
       damper: 'ATI Super Damper',
       gearbox_type: 'E-CVT',
+      gearbox_speeds: 1,
       clutch_type: 'Conversor de Binário',
-      final_drive: 2.92,
+      final_drive: 2.73,
+      gear_ratios: [1.0],
       exhaust_type: 'Inconel 4-1',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'X-Pipe',
@@ -218,6 +225,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 9,
       clutch_type: 'Carbono Multi-Disco',
       final_drive: 3.42,
+      gear_ratios: [4.72, 3.64, 2.81, 2.17, 1.68, 1.3, 1.0, 0.77, 0.6],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'Sem União',
@@ -266,6 +274,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 6,
       clutch_type: 'Cerâmica Racing',
       final_drive: 4.56,
+      gear_ratios: [2.8, 2.14, 1.69, 1.36, 1.12, 0.93],
       exhaust_type: 'Straight Pipe',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -314,6 +323,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 6,
       clutch_type: 'Duplo Disco Aço',
       final_drive: 3.42,
+      gear_ratios: [3.23, 2.19, 1.61, 1.23, 0.97, 0.8],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Quádrupla',
       exhaust_junction: 'X-Pipe',
@@ -361,7 +371,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Manual',
       gearbox_speeds: 5,
       clutch_type: 'Duplo Disco Aço',
-      final_drive: 4.1,
+      final_drive: 4.11,
+      gear_ratios: [3.21, 1.93, 1.3, 1.0, 0.75],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -409,6 +420,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 8,
       clutch_type: 'Carbono Multi-Disco',
       final_drive: 3.42,
+      gear_ratios: [3.91, 2.68, 1.96, 1.48, 1.15, 0.92, 0.75, 0.62],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Quádrupla',
       exhaust_junction: 'X-Pipe',
@@ -456,7 +468,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Manual',
       gearbox_speeds: 6,
       clutch_type: 'Duplo Disco Aço',
-      final_drive: 3.42,
+      final_drive: 3.13,
+      gear_ratios: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79],
       exhaust_type: 'Sport Cat-Back',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -505,6 +518,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 5,
       clutch_type: 'Cerâmica Racing',
       final_drive: 4.1,
+      gear_ratios: [3.48, 2.02, 1.39, 1.0, 0.72],
       exhaust_type: 'Straight Pipe',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -552,6 +566,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 5,
       clutch_type: 'Carbono Multi-Disco',
       final_drive: 3.73,
+      gear_ratios: [2.71, 1.94, 1.45, 1.15, 0.93],
       exhaust_type: 'Inconel 4-1',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -598,6 +613,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 5,
       clutch_type: 'Duplo Disco Aço',
       final_drive: 3.42,
+      gear_ratios: [3.14, 2.01, 1.42, 1.07, 0.81],
       exhaust_type: 'Sport Cat-Back',
       exhaust_tips: 'Quádrupla',
       exhaust_junction: 'X-Pipe',
@@ -645,7 +661,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Manual',
       gearbox_speeds: 5,
       clutch_type: 'Duplo Disco Aço',
-      final_drive: 4.1,
+      final_drive: 4.11,
+      gear_ratios: [3.21, 1.93, 1.3, 1.0, 0.75],
       exhaust_type: 'Sport Cat-Back',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -693,7 +710,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'Manual',
       gearbox_speeds: 6,
       clutch_type: 'Duplo Disco Aço',
-      final_drive: 3.73,
+      final_drive: 3.55,
+      gear_ratios: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Simples',
       exhaust_junction: 'Sem União',
@@ -743,7 +761,8 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_type: 'DCT',
       gearbox_speeds: 6,
       clutch_type: 'Duplo Disco Aço',
-      final_drive: 3.73,
+      final_drive: 3.7,
+      gear_ratios: [4.06, 2.3, 1.6, 1.25, 1.0, 0.8],
       exhaust_type: 'Titânio Valvetronic',
       exhaust_tips: 'Quádrupla',
       exhaust_junction: 'Y-Pipe',
@@ -855,6 +874,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       gearbox_speeds: 6,
       clutch_type: 'Monodisco Orgânica',
       final_drive: 3.38,
+      gear_ratios: [3.77, 2.09, 1.32, 0.98, 0.78, 0.65],
       exhaust_type: 'Straight Pipe',
       exhaust_tips: 'Dupla',
       exhaust_junction: 'Sem União',
@@ -893,14 +913,37 @@ export function matchEngineEasterEgg(rawText: string): EngineEasterEgg | null {
 
 const DISCOVERED_EGGS_KEY = 'dkm_discovered_secrets_v2';
 
+const LOCALHOST_STARTER_EGGS = [
+  'freedom_v8',
+  'yamahas_revenge',
+  'le_mans_1991',
+  'forbidden_v16',
+  'f1_v10_screaming',
+];
+
+function isLocalhost(): boolean {
+  try {
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
 export function getDiscoveredEasterEggIds(): string[] {
   try {
     const raw = window.localStorage.getItem(DISCOVERED_EGGS_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      if (isLocalhost()) {
+        window.localStorage.setItem(DISCOVERED_EGGS_KEY, JSON.stringify(LOCALHOST_STARTER_EGGS));
+        return [...LOCALHOST_STARTER_EGGS];
+      }
+      return [];
+    }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
-    return [];
+    return isLocalhost() ? [...LOCALHOST_STARTER_EGGS] : [];
   }
 }
 

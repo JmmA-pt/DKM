@@ -104,11 +104,11 @@ function applyReadonlyLock(enabled: boolean, shellRootId: string): void {
 export function bindExplodedAndHoverControls(
   opts: ExplodedInspectOptions
 ): ExplodedInspectHandle {
-  const { viewer, btnExploded, shellRootId, getLang, getLabels, alwaysAllowExploded = false } = opts;
+  const { viewer, btnExploded, shellRootId, getLang, getLabels, alwaysAllowExploded = true } = opts;
   const isAllowed = () => alwaysAllowExploded || appState.isFineTunerEnabled();
 
   viewer.setHoverInspectHandler((meta, x, y) => {
-    if (!isAllowed()) {
+    if (!appState.isFineTunerEnabled()) {
       renderPartTooltip(null, x, y, getLang());
       return;
     }

@@ -158,6 +158,9 @@ export type BoostControlType =
   | 'diverter'
   | 'wastegate';
 
+/** Kind of V8: sets its sound, firing order and crankshaft. European when missing. */
+export type V8Sound = 'Europeu' | 'Americano';
+
 export interface IceConfig {
   bore: number;
   stroke: number;
@@ -188,6 +191,7 @@ export interface IceConfig {
   exhaust_diameter: number;
   formato: string;
   v_angle: string;
+  v8_sound?: V8Sound;
   material: string;
   piston_material: string;
   camshaft: string;

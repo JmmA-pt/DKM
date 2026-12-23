@@ -580,7 +580,9 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       engineAudio.playJetIgnitionCue();
       screenLauncher?.classList.add('is-launching');
     } else {
-      engineAudio.playLauncherCue(mode);
+      if (mode === 'track') {
+        engineAudio.playLauncherCue(mode);
+      }
       screenLauncher?.classList.add('is-launching');
       launcherCards.forEach((card) => {
         if (card === selectedCard) {

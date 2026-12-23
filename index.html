@@ -987,129 +987,6 @@
                     <button type="button" class="btn-3d-ctrl" id="btn-top-all" aria-pressed="false" title="Ver Combustão, Caixa, Escape, Motor Elétrico e Bateria ligados em 3D">Ver Tudo Junto</button>
                 </nav>
 
-                <div class="subsystem-popover" id="popover-gearbox" role="region" aria-label="Caixa de Velocidades">
-                    <div class="subsystem-popover-header">
-                        <span class="ficha-titulo" id="gb-panel-title">CAIXA DE VELOCIDADES</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
-                    </div>
-                    <div class="grid-2-col">
-                        <div class="campo-grupo campo-span-2">
-                            <label for="select-gearbox-type" id="lbl-gb-type">TIPO DE CAIXA</label>
-                            <select id="select-gearbox-type" class="input-cyber">
-                                <option value="Manual" selected>Manual (Sincronizada)</option>
-                                <option value="Gated Manual">Manual Gated (Grelha H)</option>
-                                <option value="Sequencial">Sequencial (Dog-Box)</option>
-                                <option value="DCT">Dupla Embraiagem (DCT)</option>
-                                <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
-                                <option value="Automática">Automática (Epicíclica)</option>
-                                <option value="AMT">AMT (Automática Avançada)</option>
-                                <option value="E-CVT">E-CVT (Híbrido Planetário)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="select-gearbox-speeds" id="lbl-gb-speeds">N.º DE MUDANÇAS</label>
-                            <select id="select-gearbox-speeds" class="input-cyber">
-                                <option value="4">4 Mudanças</option>
-                                <option value="5">5 Mudanças</option>
-                                <option value="6" selected>6 Mudanças</option>
-                                <option value="7">7 Mudanças</option>
-                                <option value="8">8 Mudanças</option>
-                                <option value="9">9 Mudanças</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="select-clutch-type" id="lbl-clutch-type">TIPO DE EMBRAIAGEM</label>
-                            <select id="select-clutch-type" class="input-cyber">
-                                <option value="Monodisco Orgânica" selected>Monodisco Orgânica</option>
-                                <option value="Cerâmica Racing">Cerâmica (Racing)</option>
-                                <option value="Duplo Disco Aço">Duplo Disco Aço</option>
-                                <option value="Carbono Multi-Disco">Carbono Multi-Disco</option>
-                                <option value="Multi-Discos">Multi-Discos (5 Discos)</option>
-                                <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
-                                <option value="Dupla Embraiagem">Dupla Embraiagem (K1+K2)</option>
-                                <option value="Conversor de Binário">Conversor de Binário</option>
-                                <option value="Sem Embraiagem (E-CVT)">Planetário Direto (E-CVT)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo campo-span-2" id="wrap-clutch-count" hidden>
-                            <label for="select-clutch-count" id="lbl-clutch-count">N.º DE EMBRAIAGENS (3 – 6)</label>
-                            <select id="select-clutch-count" class="input-cyber">
-                                <option value="3" selected>3 Embraiagens</option>
-                                <option value="4">4 Embraiagens</option>
-                                <option value="5">5 Embraiagens</option>
-                                <option value="6">6 Embraiagens</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo campo-span-2">
-                            <label for="input-final-drive" id="lbl-gb-final">RELAÇÃO FINAL (2 – 5)</label>
-                            <div class="diam-control-row">
-                                <input type="range" id="range-final-drive" min="2.00" max="5.00" step="0.01" value="3.73" aria-label="Relação final do diferencial entre 2 e 5">
-                                <input type="number" id="input-final-drive" class="input-cyber" min="2.00" max="5.00" step="0.01" value="3.73">
-                            </div>
-                        </div>
-                        <div class="campo-grupo campo-span-2 gear-ratios-section" id="gear-ratios-section">
-                            <div class="gear-ratios-head">
-                                <label id="lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
-                                <button type="button" class="btn-gear-reset" id="btn-gear-ratios-reset">Repor</button>
-                            </div>
-                            <div class="gear-ratios-list" id="gear-ratios-list"></div>
-                            <div class="gear-ratios-warning" id="gear-ratios-warning" hidden></div>
-                        </div>
-                    </div>
-                    <div class="subsystem-footer-row">
-                        <span class="subsystem-readout-pill" id="gearbox-summary-info">Manual · 6M · Monodisco · 3.73:1</span>
-                        <button type="button" class="btn-3d-ctrl" id="btn-gb-back-engine">Ver Motor</button>
-                    </div>
-                </div>
-
-                <div class="subsystem-popover" id="popover-exhaust" role="region" aria-label="Sistema de Escape">
-                    <div class="subsystem-popover-header">
-                        <span class="ficha-titulo" id="exh-panel-title">PERCURSO &amp; ESCAPE</span>
-                        <button type="button" class="btn-popover-close" id="btn-close-exhaust" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
-                    </div>
-                    <div class="grid-2-col">
-                        <div class="campo-grupo">
-                            <label for="select-exhaust-type" id="lbl-exh-type">TIPO DE ESCAPE</label>
-                            <select id="select-exhaust-type" class="input-cyber">
-                                <option value="OEM Catalisador" selected>OEM c/ Catalisador</option>
-                                <option value="Sport Cat-Back">Sport Cat-Back</option>
-                                <option value="Inconel 4-1">Inconel Competição 4-1</option>
-                                <option value="Titânio Valvetronic">Titânio Valvetronic</option>
-                                <option value="Straight Pipe">Linha Direta (Straight)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="select-exhaust-tips" id="lbl-exh-tips">SAÍDA / PONTEIRAS</label>
-                            <select id="select-exhaust-tips" class="input-cyber">
-                                <option value="Simples" selected>Simples</option>
-                                <option value="Dupla">Dupla</option>
-                                <option value="Quádrupla">Quádrupla</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo campo-span-2">
-                            <label for="select-exhaust-junction" id="lbl-exh-junction">UNIÃO / JUNÇÃO DO ESCAPE</label>
-                            <select id="select-exhaust-junction" class="input-cyber">
-                                <option value="X-Pipe" selected>X-Pipe Junction (Cruzado)</option>
-                                <option value="H-Pipe">H-Pipe (Tubo Compensador)</option>
-                                <option value="Y-Pipe">Y-Pipe (Junção 2-em-1)</option>
-                                <option value="Coletor Merge">Coletor Merge (Cone Venturi)</option>
-                                <option value="Sem União">Direto / Dual Independente</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo campo-span-2">
-                            <label for="input-exhaust-diameter" id="lbl-exh-diam">DIÂMETRO DO TUBO (mm)</label>
-                            <div class="diam-control-row">
-                                <input type="range" id="range-exhaust-diameter" min="35" max="140" step="1" value="63" aria-label="Tamanho do tubo de escape em milímetros">
-                                <input type="number" id="input-exhaust-diameter" class="input-cyber" min="35" max="140" step="1" value="63">
-                            </div>
-                        </div>
-                    </div>
-                    <div class="subsystem-footer-row">
-                        <span class="subsystem-readout-pill" id="exhaust-sound-note">Pressão de retorno padrão · 63 mm</span>
-                        <button type="button" class="btn-3d-ctrl" id="btn-exh-back-engine">Ver Motor</button>
-                    </div>
-                </div>
-
                 <div class="subsystem-popover popover-electric" id="popover-electric" role="region" aria-label="Parte Elétrica e Híbrida">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="el-panel-title">PARTE ELÉTRICA &amp; HÍBRIDA</span>
@@ -1339,6 +1216,129 @@
             </div>
         </main>
 
+        <div class="subsystem-popover subsystem-bottom-dock" id="popover-gearbox" role="region" aria-label="Caixa de Velocidades">
+            <div class="subsystem-popover-header">
+                <span class="ficha-titulo" id="gb-panel-title">CAIXA DE VELOCIDADES</span>
+                <button type="button" class="btn-popover-close" id="btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
+            </div>
+            <div class="grid-2-col">
+                <div class="campo-grupo campo-span-2">
+                    <label for="select-gearbox-type" id="lbl-gb-type">TIPO DE CAIXA</label>
+                    <select id="select-gearbox-type" class="input-cyber">
+                        <option value="Manual" selected>Manual (Sincronizada)</option>
+                        <option value="Gated Manual">Manual Gated (Grelha H)</option>
+                        <option value="Sequencial">Sequencial (Dog-Box)</option>
+                        <option value="DCT">Dupla Embraiagem (DCT)</option>
+                        <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
+                        <option value="Automática">Automática (Epicíclica)</option>
+                        <option value="AMT">AMT (Automática Avançada)</option>
+                        <option value="E-CVT">E-CVT (Híbrido Planetário)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="select-gearbox-speeds" id="lbl-gb-speeds">N.º DE MUDANÇAS</label>
+                    <select id="select-gearbox-speeds" class="input-cyber">
+                        <option value="4">4 Mudanças</option>
+                        <option value="5">5 Mudanças</option>
+                        <option value="6" selected>6 Mudanças</option>
+                        <option value="7">7 Mudanças</option>
+                        <option value="8">8 Mudanças</option>
+                        <option value="9">9 Mudanças</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="select-clutch-type" id="lbl-clutch-type">TIPO DE EMBRAIAGEM</label>
+                    <select id="select-clutch-type" class="input-cyber">
+                        <option value="Monodisco Orgânica" selected>Monodisco Orgânica</option>
+                        <option value="Cerâmica Racing">Cerâmica (Racing)</option>
+                        <option value="Duplo Disco Aço">Duplo Disco Aço</option>
+                        <option value="Carbono Multi-Disco">Carbono Multi-Disco</option>
+                        <option value="Multi-Discos">Multi-Discos (5 Discos)</option>
+                        <option value="Multi-Embraiagem">Multi-Embraiagem (3–6)</option>
+                        <option value="Dupla Embraiagem">Dupla Embraiagem (K1+K2)</option>
+                        <option value="Conversor de Binário">Conversor de Binário</option>
+                        <option value="Sem Embraiagem (E-CVT)">Planetário Direto (E-CVT)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2" id="wrap-clutch-count" hidden>
+                    <label for="select-clutch-count" id="lbl-clutch-count">N.º DE EMBRAIAGENS (3 – 6)</label>
+                    <select id="select-clutch-count" class="input-cyber">
+                        <option value="3" selected>3 Embraiagens</option>
+                        <option value="4">4 Embraiagens</option>
+                        <option value="5">5 Embraiagens</option>
+                        <option value="6">6 Embraiagens</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2">
+                    <label for="input-final-drive" id="lbl-gb-final">RELAÇÃO FINAL (2 – 5)</label>
+                    <div class="diam-control-row">
+                        <input type="range" id="range-final-drive" min="2.00" max="5.00" step="0.01" value="3.73" aria-label="Relação final do diferencial entre 2 e 5">
+                        <input type="number" id="input-final-drive" class="input-cyber" min="2.00" max="5.00" step="0.01" value="3.73">
+                    </div>
+                </div>
+                <div class="campo-grupo campo-span-2 gear-ratios-section" id="gear-ratios-section">
+                    <div class="gear-ratios-head">
+                        <label id="lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
+                        <button type="button" class="btn-gear-reset" id="btn-gear-ratios-reset">Repor</button>
+                    </div>
+                    <div class="gear-ratios-list" id="gear-ratios-list"></div>
+                    <div class="gear-ratios-warning" id="gear-ratios-warning" hidden></div>
+                </div>
+            </div>
+            <div class="subsystem-footer-row">
+                <span class="subsystem-readout-pill" id="gearbox-summary-info">Manual · 6M · Monodisco · 3.73:1</span>
+                <button type="button" class="btn-3d-ctrl" id="btn-gb-back-engine">Ver Motor</button>
+            </div>
+        </div>
+
+        <div class="subsystem-popover subsystem-bottom-dock" id="popover-exhaust" role="region" aria-label="Sistema de Escape">
+            <div class="subsystem-popover-header">
+                <span class="ficha-titulo" id="exh-panel-title">PERCURSO &amp; ESCAPE</span>
+                <button type="button" class="btn-popover-close" id="btn-close-exhaust" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
+            </div>
+            <div class="grid-2-col">
+                <div class="campo-grupo">
+                    <label for="select-exhaust-type" id="lbl-exh-type">TIPO DE ESCAPE</label>
+                    <select id="select-exhaust-type" class="input-cyber">
+                        <option value="OEM Catalisador" selected>OEM c/ Catalisador</option>
+                        <option value="Sport Cat-Back">Sport Cat-Back</option>
+                        <option value="Inconel 4-1">Inconel Competição 4-1</option>
+                        <option value="Titânio Valvetronic">Titânio Valvetronic</option>
+                        <option value="Straight Pipe">Linha Direta (Straight)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="select-exhaust-tips" id="lbl-exh-tips">SAÍDA / PONTEIRAS</label>
+                    <select id="select-exhaust-tips" class="input-cyber">
+                        <option value="Simples" selected>Simples</option>
+                        <option value="Dupla">Dupla</option>
+                        <option value="Quádrupla">Quádrupla</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2">
+                    <label for="select-exhaust-junction" id="lbl-exh-junction">UNIÃO / JUNÇÃO DO ESCAPE</label>
+                    <select id="select-exhaust-junction" class="input-cyber">
+                        <option value="X-Pipe" selected>X-Pipe Junction (Cruzado)</option>
+                        <option value="H-Pipe">H-Pipe (Tubo Compensador)</option>
+                        <option value="Y-Pipe">Y-Pipe (Junção 2-em-1)</option>
+                        <option value="Coletor Merge">Coletor Merge (Cone Venturi)</option>
+                        <option value="Sem União">Direto / Dual Independente</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2">
+                    <label for="input-exhaust-diameter" id="lbl-exh-diam">DIÂMETRO DO TUBO (mm)</label>
+                    <div class="diam-control-row">
+                        <input type="range" id="range-exhaust-diameter" min="35" max="140" step="1" value="63" aria-label="Tamanho do tubo de escape em milímetros">
+                        <input type="number" id="input-exhaust-diameter" class="input-cyber" min="35" max="140" step="1" value="63">
+                    </div>
+                </div>
+            </div>
+            <div class="subsystem-footer-row">
+                <span class="subsystem-readout-pill" id="exhaust-sound-note">Pressão de retorno padrão · 63 mm</span>
+                <button type="button" class="btn-3d-ctrl" id="btn-exh-back-engine">Ver Motor</button>
+            </div>
+        </div>
+
         <!-- Barra inferior compacta paginada (1: Bloco, 2: Válvulas, 3: Admissão, 4: Dados + Dyno) -->
 
 
@@ -1352,11 +1352,11 @@
                     <div class="page-nav" role="navigation" aria-label="Páginas do configurador">
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
                         <div class="page-dots" id="page-dots">
-                            <button type="button" class="btn-page-num ativo" id="page-dot-0" data-page-target="0" aria-current="page">1</button>
-                            <button type="button" class="btn-page-num" id="page-dot-1" data-page-target="1">2</button>
-                            <button type="button" class="btn-page-num" id="page-dot-2" data-page-target="2">3</button>
-                            <button type="button" class="btn-page-num" id="page-dot-3" data-page-target="3">4</button>
-                            <button type="button" class="btn-page-num" id="page-dot-4" data-page-target="4">5</button>
+                            <button type="button" class="btn-page-num ativo" id="page-dot-0" data-page-target="0" aria-current="page">Bloco</button>
+                            <button type="button" class="btn-page-num" id="page-dot-1" data-page-target="1">Válvulas</button>
+                            <button type="button" class="btn-page-num" id="page-dot-2" data-page-target="2">Admissão</button>
+                            <button type="button" class="btn-page-num" id="page-dot-3" data-page-target="3">Resultados</button>
+                            <button type="button" class="btn-page-num" id="page-dot-4" data-page-target="4">Fine Tuner</button>
                         </div>
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                     </div>
@@ -1399,6 +1399,13 @@
                         <select id="select-v-angle" class="input-cyber" disabled>
                             <option value="60" selected>60° (Apertado)</option>
                             <option value="90">90° (Aberto)</option>
+                        </select>
+                    </div>
+                    <div class="campo-grupo">
+                        <label for="select-v8-sound" id="lbl-v8-sound">SOM DO V8</label>
+                        <select id="select-v8-sound" class="input-cyber" disabled>
+                            <option value="Europeu" selected>Europeu (Flat-Plane)</option>
+                            <option value="Americano">Americano (Cross-Plane)</option>
                         </select>
                     </div>
                     <div class="campo-grupo">
@@ -1653,62 +1660,6 @@
                     <button type="button" class="btn-3d-ctrl" id="ev-btn-top-all" aria-pressed="false" title="Ver Motor Elétrico, Redutor EV e Pack de Bateria HV juntos em 3D">Ver Tudo Junto</button>
                 </nav>
 
-                <div class="subsystem-popover" id="ev-popover-gearbox" role="region" aria-label="Redutor e Caixa EV">
-                    <div class="subsystem-popover-header">
-                        <span class="ficha-titulo" id="ev-gb-panel-title">REDUTOR &amp; CAIXA EV</span>
-                        <button type="button" class="btn-popover-close" id="ev-btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
-                    </div>
-                    <div class="grid-2-col">
-                        <div class="campo-grupo">
-                            <label for="ev-select-gearbox-type" id="ev-lbl-gb-type">TIPO DE REDUTOR</label>
-                            <select id="ev-select-gearbox-type" class="input-cyber">
-                                <option value="Redutor 1V Direto" selected>Redutor 1V Direto</option>
-                                <option value="Caixa EV 2V">Caixa EV 2V (Tipo Taycan)</option>
-                                <option value="E-CVT Planetária">Planetária (E-CVT)</option>
-                                <option value="Coaxial Direto">Coaxial Concêntrico</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="ev-select-gearbox-speeds" id="ev-lbl-gb-speeds">ESTÁGIOS / VEL.</label>
-                            <select id="ev-select-gearbox-speeds" class="input-cyber">
-                                <option value="1" selected>1 Velocidade (Direta)</option>
-                                <option value="2">2 Velocidades (Baixa/Alta)</option>
-                                <option value="Contínua">Contínua (Planetária)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="ev-select-diff-type" id="ev-lbl-diff-type">DIFERENCIAL / VETOR.</label>
-                            <select id="ev-select-diff-type" class="input-cyber">
-                                <option value="Diferencial Aberto" selected>Diferencial Aberto</option>
-                                <option value="LSD Mecânico">LSD Mecânico</option>
-                                <option value="e-LSD Vetorizado">e-LSD Vetorizado</option>
-                                <option value="Spool Direto">Bloqueio Direto (Spool)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo">
-                            <label for="ev-select-final-drive" id="ev-lbl-gb-final">REDUÇÃO FINAL</label>
-                            <select id="ev-select-final-drive" class="input-cyber">
-                                <option value="6.80">6.80:1 (Alta Vel.)</option>
-                                <option value="8.20">8.20:1 (Equilibrada)</option>
-                                <option value="9.73" selected>9.73:1 (Padrão EV)</option>
-                                <option value="11.20">11.20:1 (Arranque)</option>
-                                <option value="13.50">13.50:1 (Torque Máx.)</option>
-                            </select>
-                        </div>
-                        <div class="campo-grupo campo-span-2 gear-ratios-section" id="ev-gear-ratios-section">
-                            <div class="gear-ratios-head">
-                                <label id="ev-lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
-                                <button type="button" class="btn-gear-reset" id="ev-btn-gear-ratios-reset">Repor</button>
-                            </div>
-                            <div class="gear-ratios-list" id="ev-gear-ratios-list"></div>
-                        </div>
-                    </div>
-                    <div class="subsystem-footer-row">
-                        <span class="subsystem-readout-pill" id="ev-gearbox-summary-info">Redutor 1V · 1V · Aberto · 9.73:1</span>
-                        <button type="button" class="btn-3d-ctrl" id="ev-btn-gb-back-engine">Ver Motor</button>
-                    </div>
-                </div>
-
                 <div class="subsystem-popover" id="ev-popover-battery" role="region" aria-label="Pack de Bateria HV">
                     <div class="subsystem-popover-header">
                         <span class="ficha-titulo" id="ev-bat-panel-title">PACK DE BATERIA HV</span>
@@ -1839,6 +1790,62 @@
             </div>
         </main>
 
+        <div class="subsystem-popover subsystem-bottom-dock" id="ev-popover-gearbox" role="region" aria-label="Redutor e Caixa EV">
+            <div class="subsystem-popover-header">
+                <span class="ficha-titulo" id="ev-gb-panel-title">REDUTOR &amp; CAIXA EV</span>
+                <button type="button" class="btn-popover-close" id="ev-btn-close-gearbox" aria-label="Colapsar" title="Colapsar painel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg></button>
+            </div>
+            <div class="grid-2-col">
+                <div class="campo-grupo">
+                    <label for="ev-select-gearbox-type" id="ev-lbl-gb-type">TIPO DE REDUTOR</label>
+                    <select id="ev-select-gearbox-type" class="input-cyber">
+                        <option value="Redutor 1V Direto" selected>Redutor 1V Direto</option>
+                        <option value="Caixa EV 2V">Caixa EV 2V (Tipo Taycan)</option>
+                        <option value="E-CVT Planetária">Planetária (E-CVT)</option>
+                        <option value="Coaxial Direto">Coaxial Concêntrico</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="ev-select-gearbox-speeds" id="ev-lbl-gb-speeds">ESTÁGIOS / VEL.</label>
+                    <select id="ev-select-gearbox-speeds" class="input-cyber">
+                        <option value="1" selected>1 Velocidade (Direta)</option>
+                        <option value="2">2 Velocidades (Baixa/Alta)</option>
+                        <option value="Contínua">Contínua (Planetária)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="ev-select-diff-type" id="ev-lbl-diff-type">DIFERENCIAL / VETOR.</label>
+                    <select id="ev-select-diff-type" class="input-cyber">
+                        <option value="Diferencial Aberto" selected>Diferencial Aberto</option>
+                        <option value="LSD Mecânico">LSD Mecânico</option>
+                        <option value="e-LSD Vetorizado">e-LSD Vetorizado</option>
+                        <option value="Spool Direto">Bloqueio Direto (Spool)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo">
+                    <label for="ev-select-final-drive" id="ev-lbl-gb-final">REDUÇÃO FINAL</label>
+                    <select id="ev-select-final-drive" class="input-cyber">
+                        <option value="6.80">6.80:1 (Alta Vel.)</option>
+                        <option value="8.20">8.20:1 (Equilibrada)</option>
+                        <option value="9.73" selected>9.73:1 (Padrão EV)</option>
+                        <option value="11.20">11.20:1 (Arranque)</option>
+                        <option value="13.50">13.50:1 (Torque Máx.)</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2 gear-ratios-section" id="ev-gear-ratios-section">
+                    <div class="gear-ratios-head">
+                        <label id="ev-lbl-gear-ratios">TAMANHO DAS MUDANÇAS (0.4 – 5)</label>
+                        <button type="button" class="btn-gear-reset" id="ev-btn-gear-ratios-reset">Repor</button>
+                    </div>
+                    <div class="gear-ratios-list" id="ev-gear-ratios-list"></div>
+                </div>
+            </div>
+            <div class="subsystem-footer-row">
+                <span class="subsystem-readout-pill" id="ev-gearbox-summary-info">Redutor 1V · 1V · Aberto · 9.73:1</span>
+                <button type="button" class="btn-3d-ctrl" id="ev-btn-gb-back-engine">Ver Motor</button>
+            </div>
+        </div>
+
         <!-- Barra inferior compacta paginada (1: Arquitetura & Estator, 2: Rotor & Arrefecimento, 3: Inversor & Bateria, 4: Dados + Dyno) -->
         <section class="widget-card widget-configs config-bar-inferior" id="ev-widget-3">
             <div class="widget-header config-bar-header">
@@ -1848,11 +1855,11 @@
                     <div class="page-nav" role="navigation" aria-label="Páginas do configurador">
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="ev-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
                         <div class="page-dots" id="ev-page-dots">
-                            <button type="button" class="btn-page-num ativo" id="ev-page-dot-0" data-page-target="0" aria-current="page">1</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-1" data-page-target="1">2</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-2" data-page-target="2">3</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-3" data-page-target="3">4</button>
-                            <button type="button" class="btn-page-num" id="ev-page-dot-4" data-page-target="4">5</button>
+                            <button type="button" class="btn-page-num ativo" id="ev-page-dot-0" data-page-target="0" aria-current="page">Estator</button>
+                            <button type="button" class="btn-page-num" id="ev-page-dot-1" data-page-target="1">Rotor</button>
+                            <button type="button" class="btn-page-num" id="ev-page-dot-2" data-page-target="2">Inversor &amp; Bat.</button>
+                            <button type="button" class="btn-page-num" id="ev-page-dot-3" data-page-target="3">Resultados</button>
+                            <button type="button" class="btn-page-num" id="ev-page-dot-4" data-page-target="4">Fine Tuner</button>
                         </div>
                         <button type="button" class="btn-3d-ctrl btn-page-arrow" id="ev-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                     </div>
@@ -2627,13 +2634,13 @@
                         <div class="page-nav" role="navigation" aria-label="Páginas da Garagem de Chassis">
                             <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-prev" title="Página anterior" aria-label="Página anterior" disabled>&#9664;</button>
                             <div class="page-dots" id="chassis-page-dots">
-                                <button type="button" class="btn-page-num ativo" id="chassis-page-dot-0" data-chassis-page="0" aria-current="page">1</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-1" data-chassis-page="1">2</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-2" data-chassis-page="2">3</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-3" data-chassis-page="3">4</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-4" data-chassis-page="4">5</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-5" data-chassis-page="5">6</button>
-                                <button type="button" class="btn-page-num" id="chassis-page-dot-6" data-chassis-page="6">7</button>
+                                <button type="button" class="btn-page-num ativo" id="chassis-page-dot-0" data-chassis-page="0" aria-current="page">Carroçaria</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-1" data-chassis-page="1">Tração</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-2" data-chassis-page="2">Diferencial</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-3" data-chassis-page="3">Travões</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-4" data-chassis-page="4">Suspensão</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-5" data-chassis-page="5">Resultados</button>
+                                <button type="button" class="btn-page-num" id="chassis-page-dot-6" data-chassis-page="6">Fine Tuner</button>
                             </div>
                             <button type="button" class="btn-3d-ctrl btn-page-arrow" id="chassis-btn-page-next" title="Próxima página" aria-label="Próxima página">&#9654;</button>
                         </div>
