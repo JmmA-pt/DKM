@@ -13,11 +13,14 @@ import {
   buildTrackGeometry,
   createTrackRunState,
   estimateTrackLap,
+  F1_2026_CIRCUITS,
   formatLapTime,
   stepTrackSimulation,
   TRACK_CIRCUIT_LIST,
   TRACK_CIRCUITS,
+  type TrackCarSpec,
   type TrackCircuitId,
+  type TrackCircuitSpec,
   type TrackGeometry,
   type TrackProfileEstimate,
   type TrackRunState,
@@ -99,6 +102,8 @@ const TRK_I18N = {
     cardDynamicsTitle: 'MOTOR & FORÇAS G',
     cardEnergyTitle: 'CONSUMO & STINT',
     statusIdle: 'Pronto na grelha',
+    circuitsF1: 'Fórmula 1 · 2026',
+    circuitsOther: 'Outras pistas',
     statusRunning: 'Em pista',
     statusPaused: 'Pausado',
     statusFinished: '🏁 Volta concluída!',
@@ -165,6 +170,8 @@ const TRK_I18N = {
     cardDynamicsTitle: 'POWERTRAIN & G-FORCE',
     cardEnergyTitle: 'ENERGY & STINT',
     statusIdle: 'Ready on grid',
+    circuitsF1: 'Formula 1 · 2026',
+    circuitsOther: 'Other tracks',
     statusRunning: 'On track',
     statusPaused: 'Paused',
     statusFinished: '🏁 Lap finished!',
@@ -544,6 +551,7 @@ export function createTrackModeController(hooks: {
     chassis_config?: ChassisConfig;
     archetypeId?: VehicleArchetypeId;
     vehicleWeightTonnes?: number;
+    carSpec?: TrackCarSpec;
   }) {
     hasSavedEngine = true;
     activeMode = entry.mode;
@@ -586,6 +594,7 @@ export function createTrackModeController(hooks: {
         evConfig: activeEvConfig,
         evEffPct: evDyno.effPct,
         customGearRatios: activeEvConfig.gear_ratios,
+        rotInertia: evDyno.rotInertia,
         ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
         ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
         ...(chassisForEntry ? { chassisConfig: chassisForEntry } : {}),
@@ -640,6 +649,8 @@ export function createTrackModeController(hooks: {
         dynoPoints: iceDyno.points,
         iceConfig: activeIceConfig,
         customGearRatios: activeIceConfig.gear_ratios,
+        rotInertia: iceDyno.rotInertia,
+        ...(entry.carSpec ? { carSpec: entry.carSpec } : {}),
         ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
         ...(entry.vehicleWeightTonnes ? { vehicleWeightTonnes: entry.vehicleWeightTonnes } : {}),
         ...(chassisForEntry ? { chassisConfig: chassisForEntry } : {}),
@@ -715,6 +726,7 @@ export function createTrackModeController(hooks: {
     chassis_config?: ChassisConfig;
     archetypeId?: VehicleArchetypeId;
     vehicleWeightTonnes?: number;
+    carSpec?: TrackCarSpec;
   } | null {
     const preset = getTrackPresetByKey(key);
     if (preset) {
@@ -738,6 +750,7 @@ export function createTrackModeController(hooks: {
         config: egg.config as unknown as Record<string, unknown>,
         archetypeId: egg.archetypeId,
         vehicleWeightTonnes: egg.weightT,
+        ...(egg.carSpec ? { carSpec: egg.carSpec } : {}),
       };
     }
     if (!key.startsWith('saved:')) return null;
@@ -1078,10 +1091,15 @@ export function createTrackModeController(hooks: {
   function populateCircuitOptions() {
     if (!selectCircuit) return;
     const prev = selectCircuit.value || circuitId;
-    selectCircuit.innerHTML = TRACK_CIRCUIT_LIST.map((c) => {
+    const option = (c: TrackCircuitSpec) => {
       const km = (c.lengthMeters / 1000).toFixed(2);
       return `<option value="${c.id}">${c.shortName} (${c.countryCode} · ${km} km)</option>`;
-    }).join('');
+    };
+    const isF1 = (c: TrackCircuitSpec) => (F1_2026_CIRCUITS as readonly string[]).includes(c.id);
+    const t = TRK_I18N[currentLang];
+    selectCircuit.innerHTML =
+      `<optgroup label="${t.circuitsF1}">${TRACK_CIRCUIT_LIST.filter(isF1).map(option).join('')}</optgroup>` +
+      `<optgroup label="${t.circuitsOther}">${TRACK_CIRCUIT_LIST.filter((c) => !isF1(c)).map(option).join('')}</optgroup>`;
     selectCircuit.value = TRACK_CIRCUITS[prev as TrackCircuitId] ? prev : circuitId;
   }
 

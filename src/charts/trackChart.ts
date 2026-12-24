@@ -64,8 +64,10 @@ export function drawTrackChart(
     ctx.stroke();
   }
 
-  const mapX = (rx: number) => padX + rx * drawW;
-  const mapY = (ry: number) => padY + ry * drawH;
+  // One scale for both axes, so the circuit keeps its real shape
+  const scale = Math.min(drawW / geom.width, geom.height > 0 ? drawH / geom.height : Infinity);
+  const mapX = (rx: number) => cw / 2 + (rx - geom.width / 2) * scale;
+  const mapY = (ry: number) => ch / 2 + (ry - geom.height / 2) * scale;
   const samples = geom.samples;
   if (!samples.length) {
     ctx.restore();
@@ -206,18 +208,25 @@ export function drawTrackChart(
       ? '600 7.5px "JetBrains Mono", monospace'
       : '600 8.5px "JetBrains Mono", monospace';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.68)';
+    const labels: Array<{ x: number; y: number; w: number }> = [];
     for (const c of geom.spec.corners) {
       const ci = Math.min(samples.length - 1, Math.max(0, Math.floor(c.frac * samples.length)));
       const cp = samples[ci];
       const cx = mapX(cp.rx);
       const cy = mapY(cp.ry);
-      // Offset outward slightly from track tangent
-      const offX = -cp.ty * (compact ? 9 : 11);
-      const offY = cp.tx * (compact ? 9 : 11);
-      const txPos = Math.max(24, Math.min(cw - 24, cx + offX));
-      const tyPos = Math.max(11, Math.min(ch - 6, cy + offY));
-      ctx.textAlign = 'center';
-      ctx.fillText(c.name, txPos, tyPos);
+      // Beside the track, on the side away from the middle of the map
+      const outward = -cp.ty * (cp.rx - geom.width / 2) + cp.tx * (cp.ry - geom.height / 2) < 0 ? -1 : 1;
+      const nx = -cp.ty * outward;
+      const w = ctx.measureText(c.name).width;
+      const gap = compact ? 9 : 11;
+      const left = cx + nx * gap - (w * (1 - nx)) / 2;
+      const x = Math.max(4, Math.min(cw - w - 4, left));
+      const y = Math.max(11, Math.min(ch - 6, cy + cp.tx * outward * gap + 3));
+      // A name that would cover another one is left out
+      if (labels.some((l) => x < l.x + l.w + 3 && l.x < x + w + 3 && Math.abs(y - l.y) < 9)) continue;
+      labels.push({ x, y, w });
+      ctx.textAlign = 'left';
+      ctx.fillText(c.name, x, y);
     }
   }
 

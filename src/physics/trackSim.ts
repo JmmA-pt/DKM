@@ -26,17 +26,41 @@ import {
   getIceMaxGears,
   resolveGearRatios,
 } from './gearboxSim';
+import { TRACK_OUTLINES } from './trackOutlines';
 import { sampleDynoAtRpm } from './units';
 
+/** Races of the 2026 Formula 1 season, in calendar order. */
+export const F1_2026_CIRCUITS = [
+  'albert_park',
+  'shanghai',
+  'suzuka',
+  'miami',
+  'montreal',
+  'monaco',
+  'barcelona',
+  'red_bull_ring',
+  'silverstone',
+  'spa',
+  'hungaroring',
+  'zandvoort',
+  'monza',
+  'madring',
+  'baku',
+  'sepang',
+  'marina_bay',
+  'cota',
+  'mexico_city',
+  'interlagos',
+  'las_vegas',
+  'lusail',
+  'yas_marina',
+] as const;
+
 export type TrackCircuitId =
-  | 'monza'
-  | 'spa'
+  | (typeof F1_2026_CIRCUITS)[number]
   | 'nordschleife'
-  | 'suzuka'
-  | 'silverstone'
-  | 'laguna_seca'
-  | 'interlagos'
   | 'le_mans'
+  | 'laguna_seca'
   | 'road_america'
   | 'daytona_nascar'
   | 'rally_portugal'
@@ -61,7 +85,8 @@ export interface TrackCircuitSpec {
   hasOverpass?: boolean;
   isDragStrip?: boolean;
   corners: TrackCornerMarker[];
-  controlPoints: ReadonlyArray<readonly [number, number]>;
+  /** Only for a layout without a real outline in TRACK_OUTLINES. */
+  controlPoints?: ReadonlyArray<readonly [number, number]>;
 }
 
 export interface TrackSample {
@@ -78,6 +103,9 @@ export interface TrackGeometry {
   spec: TrackCircuitSpec;
   samples: TrackSample[];
   totalLengthMeters: number;
+  /** Extent of rx and ry. Both use the same scale, so the layout keeps its real shape. */
+  width: number;
+  height: number;
 }
 
 export interface TrackVehicleInput {
@@ -94,6 +122,10 @@ export interface TrackVehicleInput {
   chassisConfig?: ChassisConfig;
   evEffPct?: number;
   customGearRatios?: number[];
+  /** Only with archetypeId and no chassisConfig. */
+  carSpec?: TrackCarSpec;
+  /** Inertia of the engine's turning parts (kg·m²), from its dyno. */
+  rotInertia?: number;
 }
 
 export interface TrackProfileEstimate {
@@ -174,6 +206,11 @@ interface ArchetypeTrackDynamics {
   brakeG: number;
 }
 
+/** A car unlike any archetype, such as a Formula 1 car. Replaces the archetype's figures. */
+export interface TrackCarSpec extends ArchetypeTrackDynamics {
+  cdA: number;
+}
+
 const ARCHETYPE_TRACK_DYNAMICS: Record<VehicleArchetypeId, ArchetypeTrackDynamics> = {
   city: { muBase: 0.96, downforceClA: 0.05, brakeG: 0.95 },
   compact_hatch: { muBase: 1.08, downforceClA: 0.14, brakeG: 1.08 },
@@ -199,38 +236,12 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'Temple of Speed · Long straights & heavy chicanes',
     sectorSplits: [0.34, 0.68],
     corners: [
-      { frac: 0.14, name: 'Rettifilo' },
-      { frac: 0.25, name: 'Curva Grande' },
-      { frac: 0.37, name: 'Roggia' },
-      { frac: 0.51, name: 'Lesmo' },
-      { frac: 0.72, name: 'Ascari' },
-      { frac: 0.89, name: 'Parabolica' },
-    ],
-    controlPoints: [
-      [0.24, 0.82],
-      [0.48, 0.82],
-      [0.74, 0.82],
-      [0.79, 0.81],
-      [0.80, 0.77],
-      [0.83, 0.76],
-      [0.88, 0.69],
-      [0.91, 0.58],
-      [0.88, 0.46],
-      [0.80, 0.38],
-      [0.76, 0.38],
-      [0.74, 0.34],
-      [0.68, 0.31],
-      [0.64, 0.20],
-      [0.54, 0.16],
-      [0.45, 0.23],
-      [0.39, 0.36],
-      [0.34, 0.45],
-      [0.28, 0.46],
-      [0.25, 0.50],
-      [0.21, 0.48],
-      [0.14, 0.56],
-      [0.10, 0.68],
-      [0.13, 0.79],
+      { frac: 0.11, name: 'Rettifilo' },
+      { frac: 0.18, name: 'Curva Grande' },
+      { frac: 0.321, name: 'Roggia' },
+      { frac: 0.418, name: 'Lesmo' },
+      { frac: 0.645, name: 'Ascari' },
+      { frac: 0.85, name: 'Parabolica' },
     ],
   },
   spa: {
@@ -245,38 +256,15 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'High-speed sweepers, Eau Rouge & Kemmel Straight',
     sectorSplits: [0.32, 0.69],
     corners: [
-      { frac: 0.08, name: 'La Source' },
-      { frac: 0.17, name: 'Eau Rouge' },
-      { frac: 0.28, name: 'Kemmel' },
-      { frac: 0.40, name: 'Bruxelles' },
-      { frac: 0.55, name: 'Pouhon' },
-      { frac: 0.82, name: 'Blanchimont' },
-      { frac: 0.94, name: 'Bus Stop' },
-    ],
-    controlPoints: [
-      [0.20, 0.25],
-      [0.11, 0.17],
-      [0.14, 0.12],
-      [0.24, 0.22],
-      [0.33, 0.31],
-      [0.36, 0.30],
-      [0.50, 0.20],
-      [0.68, 0.15],
-      [0.74, 0.22],
-      [0.71, 0.28],
-      [0.78, 0.38],
-      [0.88, 0.44],
-      [0.84, 0.53],
-      [0.72, 0.48],
-      [0.64, 0.57],
-      [0.75, 0.70],
-      [0.84, 0.78],
-      [0.74, 0.86],
-      [0.58, 0.80],
-      [0.45, 0.69],
-      [0.33, 0.55],
-      [0.24, 0.39],
-      [0.26, 0.32],
+      { frac: 0.034, name: 'La Source' },
+      { frac: 0.14, name: 'Eau Rouge' },
+      { frac: 0.24, name: 'Kemmel' },
+      { frac: 0.335, name: 'Les Combes' },
+      { frac: 0.415, name: 'Bruxelles' },
+      { frac: 0.535, name: 'Pouhon' },
+      { frac: 0.691, name: 'Stavelot' },
+      { frac: 0.825, name: 'Blanchimont' },
+      { frac: 0.947, name: 'Bus Stop' },
     ],
   },
   nordschleife: {
@@ -291,38 +279,13 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'Green Hell · 20.8 km technical coaster & long straight',
     sectorSplits: [0.34, 0.68],
     corners: [
-      { frac: 0.12, name: 'Flugplatz' },
-      { frac: 0.27, name: 'Adenauer Forst' },
-      { frac: 0.52, name: 'Karussell' },
-      { frac: 0.73, name: 'Pflanzgarten' },
-      { frac: 0.89, name: 'Döttinger Höhe' },
-    ],
-    controlPoints: [
-      [0.30, 0.80],
-      [0.18, 0.86],
-      [0.11, 0.80],
-      [0.16, 0.70],
-      [0.12, 0.58],
-      [0.18, 0.48],
-      [0.24, 0.42],
-      [0.20, 0.30],
-      [0.29, 0.22],
-      [0.38, 0.27],
-      [0.44, 0.18],
-      [0.55, 0.14],
-      [0.65, 0.20],
-      [0.61, 0.30],
-      [0.70, 0.34],
-      [0.78, 0.24],
-      [0.87, 0.28],
-      [0.89, 0.40],
-      [0.80, 0.47],
-      [0.84, 0.58],
-      [0.76, 0.66],
-      [0.64, 0.60],
-      [0.56, 0.67],
-      [0.46, 0.73],
-      [0.37, 0.77],
+      { frac: 0.075, name: 'Hocheichen' },
+      { frac: 0.126, name: 'Flugplatz' },
+      { frac: 0.253, name: 'Adenauer Forst' },
+      { frac: 0.434, name: 'Bergwerk' },
+      { frac: 0.581, name: 'Karussell' },
+      { frac: 0.737, name: 'Pflanzgarten' },
+      { frac: 0.887, name: 'Döttinger Höhe' },
     ],
   },
   suzuka: {
@@ -338,37 +301,13 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     sectorSplits: [0.35, 0.67],
     hasOverpass: true,
     corners: [
-      { frac: 0.12, name: 'Turn 1' },
-      { frac: 0.24, name: 'Esses' },
-      { frac: 0.40, name: 'Degner' },
-      { frac: 0.52, name: 'Hairpin' },
-      { frac: 0.68, name: 'Spoon' },
-      { frac: 0.84, name: '130R' },
-      { frac: 0.93, name: 'Casio' },
-    ],
-    controlPoints: [
-      [0.54, 0.64],
-      [0.74, 0.56],
-      [0.88, 0.48],
-      [0.91, 0.38],
-      [0.83, 0.33],
-      [0.77, 0.40],
-      [0.72, 0.30],
-      [0.65, 0.36],
-      [0.60, 0.24],
-      [0.52, 0.22],
-      [0.46, 0.34],
-      [0.42, 0.44],
-      [0.49, 0.49],
-      [0.45, 0.56],
-      [0.37, 0.46],
-      [0.32, 0.52],
-      [0.24, 0.68],
-      [0.14, 0.72],
-      [0.11, 0.82],
-      [0.22, 0.84],
-      [0.37, 0.74],
-      [0.46, 0.68],
+      { frac: 0.09, name: 'Turn 1' },
+      { frac: 0.2, name: 'Esses' },
+      { frac: 0.37, name: 'Degner' },
+      { frac: 0.462, name: 'Hairpin' },
+      { frac: 0.64, name: 'Spoon' },
+      { frac: 0.817, name: '130R' },
+      { frac: 0.894, name: 'Casio' },
     ],
   },
   silverstone: {
@@ -383,32 +322,14 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'High-downforce flow · Maggotts-Becketts & Hangar Straight',
     sectorSplits: [0.33, 0.68],
     corners: [
-      { frac: 0.14, name: 'Village' },
-      { frac: 0.30, name: 'Brooklands' },
-      { frac: 0.44, name: 'Copse' },
-      { frac: 0.56, name: 'Maggotts-Becketts' },
-      { frac: 0.76, name: 'Stowe' },
-      { frac: 0.90, name: 'Club' },
-    ],
-    controlPoints: [
-      [0.35, 0.82],
-      [0.50, 0.84],
-      [0.60, 0.76],
-      [0.56, 0.66],
-      [0.64, 0.60],
-      [0.68, 0.46],
-      [0.64, 0.34],
-      [0.72, 0.28],
-      [0.78, 0.20],
-      [0.68, 0.14],
-      [0.52, 0.18],
-      [0.44, 0.28],
-      [0.36, 0.24],
-      [0.28, 0.30],
-      [0.22, 0.44],
-      [0.14, 0.56],
-      [0.12, 0.68],
-      [0.22, 0.76],
+      { frac: 0.05, name: 'Abbey' },
+      { frac: 0.156, name: 'The Loop' },
+      { frac: 0.314, name: 'Brooklands' },
+      { frac: 0.35, name: 'Luffield' },
+      { frac: 0.504, name: 'Copse' },
+      { frac: 0.63, name: 'Maggotts-Becketts' },
+      { frac: 0.836, name: 'Stowe' },
+      { frac: 0.93, name: 'Club' },
     ],
   },
   laguna_seca: {
@@ -423,31 +344,12 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'Compact braking & traction test · Iconic Corkscrew',
     sectorSplits: [0.34, 0.68],
     corners: [
-      { frac: 0.16, name: 'Andretti' },
-      { frac: 0.36, name: 'Turn 4' },
-      { frac: 0.56, name: 'Rahal' },
-      { frac: 0.68, name: 'Corkscrew' },
-      { frac: 0.82, name: 'Rainey' },
-      { frac: 0.93, name: 'Turn 11' },
-    ],
-    controlPoints: [
-      [0.28, 0.78],
-      [0.56, 0.80],
-      [0.82, 0.78],
-      [0.88, 0.72],
-      [0.82, 0.66],
-      [0.70, 0.62],
-      [0.62, 0.52],
-      [0.64, 0.38],
-      [0.52, 0.26],
-      [0.36, 0.20],
-      [0.24, 0.22],
-      [0.22, 0.30],
-      [0.27, 0.36],
-      [0.20, 0.46],
-      [0.14, 0.58],
-      [0.16, 0.72],
-      [0.20, 0.78],
+      { frac: 0.17, name: 'Andretti' },
+      { frac: 0.325, name: 'Turn 4' },
+      { frac: 0.572, name: 'Turn 6' },
+      { frac: 0.72, name: 'Corkscrew' },
+      { frac: 0.798, name: 'Rainey' },
+      { frac: 0.943, name: 'Turn 11' },
     ],
   },
   interlagos: {
@@ -462,33 +364,12 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'Flowing elevation changes, Senna S & Subida dos Boxes climb',
     sectorSplits: [0.30, 0.72],
     corners: [
-      { frac: 0.11, name: 'S do Senna' },
-      { frac: 0.25, name: 'Curva do Sol' },
-      { frac: 0.39, name: 'Lago' },
-      { frac: 0.56, name: 'Ferradura' },
-      { frac: 0.69, name: 'Pinheirinho' },
-      { frac: 0.85, name: 'Junção' },
-    ],
-    controlPoints: [
-      [0.26, 0.80],
-      [0.54, 0.74],
-      [0.80, 0.64],
-      [0.86, 0.56],
-      [0.78, 0.52],
-      [0.82, 0.44],
-      [0.74, 0.30],
-      [0.56, 0.22],
-      [0.34, 0.20],
-      [0.16, 0.28],
-      [0.18, 0.42],
-      [0.34, 0.42],
-      [0.44, 0.36],
-      [0.54, 0.42],
-      [0.48, 0.54],
-      [0.34, 0.50],
-      [0.24, 0.58],
-      [0.14, 0.70],
-      [0.18, 0.80],
+      { frac: 0.087, name: 'S do Senna' },
+      { frac: 0.145, name: 'Curva do Sol' },
+      { frac: 0.34, name: 'Lago' },
+      { frac: 0.475, name: 'Ferradura' },
+      { frac: 0.57, name: 'Pinheirinho' },
+      { frac: 0.748, name: 'Junção' },
     ],
   },
   le_mans: {
@@ -503,36 +384,13 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: '24h endurance icon · Mulsanne Straights & Porsche Curves',
     sectorSplits: [0.33, 0.68],
     corners: [
-      { frac: 0.10, name: 'Dunlop' },
-      { frac: 0.22, name: 'Tertre Rouge' },
-      { frac: 0.40, name: 'Hunaudières' },
-      { frac: 0.59, name: 'Mulsanne' },
-      { frac: 0.73, name: 'Arnage' },
-      { frac: 0.86, name: 'Porsche' },
-    ],
-    controlPoints: [
-      [0.16, 0.66],
-      [0.16, 0.44],
-      [0.22, 0.34],
-      [0.18, 0.24],
-      [0.26, 0.18],
-      [0.44, 0.20],
-      [0.47, 0.24],
-      [0.50, 0.20],
-      [0.66, 0.20],
-      [0.69, 0.24],
-      [0.72, 0.20],
-      [0.88, 0.22],
-      [0.91, 0.28],
-      [0.84, 0.44],
-      [0.78, 0.62],
-      [0.72, 0.70],
-      [0.75, 0.78],
-      [0.68, 0.84],
-      [0.50, 0.80],
-      [0.36, 0.76],
-      [0.28, 0.82],
-      [0.20, 0.78],
+      { frac: 0.058, name: 'Dunlop' },
+      { frac: 0.139, name: 'Tertre Rouge' },
+      { frac: 0.37, name: 'Hunaudières' },
+      { frac: 0.567, name: 'Mulsanne' },
+      { frac: 0.745, name: 'Arnage' },
+      { frac: 0.85, name: 'Porsche' },
+      { frac: 0.978, name: 'Ford' },
     ],
   },
   road_america: {
@@ -547,31 +405,13 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     characteristicEn: 'Iconic American Trans-Am road course · High-speed Carousel & Kink',
     sectorSplits: [0.33, 0.67],
     corners: [
-      { frac: 0.12, name: 'Turn 1' },
-      { frac: 0.28, name: 'Moraine Sweep' },
-      { frac: 0.50, name: 'Carousel' },
-      { frac: 0.66, name: 'The Kink' },
-      { frac: 0.80, name: 'Canada Corner' },
-    ],
-    controlPoints: [
-      [0.14, 0.62],
-      [0.14, 0.30],
-      [0.24, 0.20],
-      [0.34, 0.28],
-      [0.30, 0.42],
-      [0.26, 0.54],
-      [0.42, 0.52],
-      [0.54, 0.36],
-      [0.72, 0.30],
-      [0.84, 0.36],
-      [0.86, 0.50],
-      [0.72, 0.56],
-      [0.64, 0.66],
-      [0.76, 0.78],
-      [0.66, 0.84],
-      [0.48, 0.74],
-      [0.32, 0.76],
-      [0.20, 0.74],
+      { frac: 0.1, name: 'Turn 1' },
+      { frac: 0.173, name: 'Turn 3' },
+      { frac: 0.359, name: 'Turn 5' },
+      { frac: 0.57, name: 'Carousel' },
+      { frac: 0.664, name: 'The Kink' },
+      { frac: 0.794, name: 'Canada Corner' },
+      { frac: 0.893, name: 'Turn 14' },
     ],
   },
   daytona_nascar: {
@@ -581,29 +421,382 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
     countryCode: 'US',
     lengthMeters: 4023,
     turns: 4,
-    gripMultiplier: 1.38,
+    // 31° banking: the track itself holds the car in the turns
+    gripMultiplier: 3.2,
     characteristicPt: 'Oval NASCAR com inclinação de 31° · Velocidade máxima em vácuo',
     characteristicEn: '31° banked NASCAR superspeedway · Flat-out drafting speeds',
     sectorSplits: [0.34, 0.67],
     corners: [
-      { frac: 0.10, name: 'Tri-Oval' },
-      { frac: 0.26, name: 'Turn 1' },
-      { frac: 0.42, name: 'Turn 2' },
-      { frac: 0.60, name: 'Backstretch' },
-      { frac: 0.78, name: 'Turn 3' },
-      { frac: 0.90, name: 'Turn 4' },
+      { frac: 0.18, name: 'Turn 1' },
+      { frac: 0.31, name: 'Turn 2' },
+      { frac: 0.47, name: 'Backstretch' },
+      { frac: 0.64, name: 'Turn 3' },
+      { frac: 0.77, name: 'Turn 4' },
+      { frac: 0.97, name: 'Tri-Oval' },
     ],
-    controlPoints: [
-      [0.50, 0.76],
-      [0.72, 0.71],
-      [0.88, 0.58],
-      [0.89, 0.40],
-      [0.76, 0.24],
-      [0.50, 0.22],
-      [0.24, 0.24],
-      [0.11, 0.40],
-      [0.12, 0.58],
-      [0.28, 0.71],
+  },
+  albert_park: {
+    id: 'albert_park',
+    name: 'Albert Park Circuit (Melbourne)',
+    shortName: 'Albert Park',
+    countryCode: 'AU',
+    lengthMeters: 5278,
+    turns: 14,
+    gripMultiplier: 1.0,
+    characteristicPt: 'Parque citadino rápido · Asfalto semi-permanente à volta do lago',
+    characteristicEn: 'Fast parkland track · Semi-permanent asphalt around the lake',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.064, name: 'Turn 1' },
+      { frac: 0.202, name: 'Turn 3' },
+      { frac: 0.353, name: 'Turn 6' },
+      { frac: 0.632, name: 'Turn 9' },
+      { frac: 0.776, name: 'Turn 11' },
+      { frac: 0.902, name: 'Turn 14' },
+    ],
+  },
+  shanghai: {
+    id: 'shanghai',
+    name: 'Shanghai International Circuit',
+    shortName: 'Shanghai',
+    countryCode: 'CN',
+    lengthMeters: 5451,
+    turns: 16,
+    gripMultiplier: 1.02,
+    characteristicPt: 'Caracol da curva 1 & reta traseira de 1.2 km',
+    characteristicEn: 'Snail-shaped Turn 1 & 1.2 km back straight',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.068, name: 'Turn 1' },
+      { frac: 0.252, name: 'Turn 6' },
+      { frac: 0.429, name: 'Turn 9' },
+      { frac: 0.598, name: 'Turn 13' },
+      { frac: 0.843, name: 'Turn 14' },
+      { frac: 0.91, name: 'Turn 16' },
+    ],
+  },
+  miami: {
+    id: 'miami',
+    name: 'Miami International Autodrome',
+    shortName: 'Miami',
+    countryCode: 'US',
+    lengthMeters: 5412,
+    turns: 19,
+    gripMultiplier: 0.99,
+    characteristicPt: 'Circuito à volta do estádio · Três retas longas',
+    characteristicEn: 'Stadium loop · Three long straights',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.045, name: 'Turn 1' },
+      { frac: 0.181, name: 'Turn 4' },
+      { frac: 0.284, name: 'Turn 7' },
+      { frac: 0.553, name: 'Turn 11' },
+      { frac: 0.615, name: 'Turn 14' },
+      { frac: 0.88, name: 'Turn 17' },
+    ],
+  },
+  montreal: {
+    id: 'montreal',
+    name: 'Circuit Gilles-Villeneuve (Montréal)',
+    shortName: 'Montréal',
+    countryCode: 'CA',
+    lengthMeters: 4361,
+    turns: 14,
+    gripMultiplier: 0.99,
+    characteristicPt: 'Retas, travagens fortes & Muro dos Campeões',
+    characteristicEn: 'Straights, heavy braking & the Wall of Champions',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.112, name: 'Senna' },
+      { frac: 0.22, name: 'Turn 3' },
+      { frac: 0.34, name: 'Turn 6' },
+      { frac: 0.511, name: 'Turn 8' },
+      { frac: 0.663, name: 'Hairpin' },
+      { frac: 0.945, name: 'Wall of Champions' },
+    ],
+  },
+  monaco: {
+    id: 'monaco',
+    name: 'Circuit de Monaco',
+    shortName: 'Monaco',
+    countryCode: 'MC',
+    lengthMeters: 3337,
+    turns: 19,
+    gripMultiplier: 0.97,
+    characteristicPt: 'Ruas estreitas do Mónaco · A pista mais lenta da F1',
+    characteristicEn: 'Narrow streets of Monaco · The slowest track in F1',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.076, name: 'Ste Dévote' },
+      { frac: 0.284, name: 'Casino' },
+      { frac: 0.39, name: 'Hairpin' },
+      { frac: 0.53, name: 'Tunnel' },
+      { frac: 0.727, name: 'Tabac' },
+      { frac: 0.8, name: 'Piscine' },
+      { frac: 0.892, name: 'Rascasse' },
+    ],
+  },
+  barcelona: {
+    id: 'barcelona',
+    name: 'Circuit de Barcelona-Catalunya',
+    shortName: 'Barcelona-Catalunya',
+    countryCode: 'ES',
+    lengthMeters: 4657,
+    turns: 14,
+    gripMultiplier: 1.03,
+    characteristicPt: 'Pista de testes completa · Curvas longas & reta de 1 km',
+    characteristicEn: 'All-round test track · Long corners & 1 km straight',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.152, name: 'Elf' },
+      { frac: 0.245, name: 'Renault' },
+      { frac: 0.35, name: 'Repsol' },
+      { frac: 0.433, name: 'Seat' },
+      { frac: 0.598, name: 'Campsa' },
+      { frac: 0.724, name: 'La Caixa' },
+      { frac: 0.918, name: 'New Holland' },
+    ],
+  },
+  red_bull_ring: {
+    id: 'red_bull_ring',
+    name: 'Red Bull Ring (Spielberg)',
+    shortName: 'Red Bull Ring',
+    countryCode: 'AT',
+    lengthMeters: 4326,
+    turns: 10,
+    gripMultiplier: 1.01,
+    characteristicPt: 'Volta curta na montanha · Três subidas & travagens',
+    characteristicEn: 'Short mountain lap · Uphill straights & big stops',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.076, name: 'Niki Lauda' },
+      { frac: 0.294, name: 'Remus' },
+      { frac: 0.48, name: 'Schlossgold' },
+      { frac: 0.603, name: 'Rauch' },
+      { frac: 0.84, name: 'Rindt' },
+      { frac: 0.896, name: 'Red Bull Mobile' },
+    ],
+  },
+  hungaroring: {
+    id: 'hungaroring',
+    name: 'Hungaroring (Budapeste)',
+    shortName: 'Hungaroring',
+    countryCode: 'HU',
+    lengthMeters: 4381,
+    turns: 14,
+    gripMultiplier: 1.0,
+    characteristicPt: 'Sinuosa & lenta · Quase sem retas',
+    characteristicEn: 'Twisty & slow · Hardly any straights',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.081, name: 'Turn 1' },
+      { frac: 0.201, name: 'Turn 2' },
+      { frac: 0.352, name: 'Turn 4' },
+      { frac: 0.487, name: 'Chicane' },
+      { frac: 0.65, name: 'Turn 11' },
+      { frac: 0.745, name: 'Turn 12' },
+      { frac: 0.873, name: 'Turn 14' },
+    ],
+  },
+  zandvoort: {
+    id: 'zandvoort',
+    name: 'Circuit Zandvoort',
+    shortName: 'Zandvoort',
+    countryCode: 'NL',
+    lengthMeters: 4259,
+    turns: 14,
+    gripMultiplier: 1.05,
+    characteristicPt: 'Dunas à beira-mar · Curvas inclinadas',
+    characteristicEn: 'Seaside dunes · Banked corners',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.105, name: 'Tarzan' },
+      { frac: 0.212, name: 'Hugenholtz' },
+      { frac: 0.417, name: 'Scheivlak' },
+      { frac: 0.492, name: 'Masters' },
+      { frac: 0.75, name: 'Hans Ernst' },
+      { frac: 0.9, name: 'Luyendyk' },
+    ],
+  },
+  madring: {
+    id: 'madring',
+    name: 'Madring (Madrid)',
+    shortName: 'Madring',
+    countryCode: 'ES',
+    lengthMeters: 5414,
+    turns: 22,
+    gripMultiplier: 0.99,
+    characteristicPt: 'Estreia em 2026 · La Monumental, curva inclinada a 24%',
+    characteristicEn: 'New for 2026 · La Monumental, a 24% banked corner',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.037, name: 'Turn 1' },
+      { frac: 0.241, name: 'Turn 5' },
+      { frac: 0.465, name: 'La Monumental' },
+      { frac: 0.565, name: 'Turn 13' },
+      { frac: 0.921, name: 'Turn 22' },
+    ],
+  },
+  baku: {
+    id: 'baku',
+    name: 'Baku City Circuit',
+    shortName: 'Baku',
+    countryCode: 'AZ',
+    lengthMeters: 6003,
+    turns: 20,
+    gripMultiplier: 0.97,
+    characteristicPt: 'Castelo apertado & reta de 2.2 km junto ao mar',
+    characteristicEn: 'Tight castle section & 2.2 km seafront straight',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.03, name: 'Turn 1' },
+      { frac: 0.231, name: 'Turn 3' },
+      { frac: 0.445, name: 'Castle' },
+      { frac: 0.604, name: 'Turn 15' },
+      { frac: 0.663, name: 'Turn 16' },
+      { frac: 0.763, name: 'Turn 20' },
+    ],
+  },
+  sepang: {
+    id: 'sepang',
+    name: 'Sepang International Circuit',
+    shortName: 'Sepang',
+    countryCode: 'MY',
+    lengthMeters: 5543,
+    turns: 15,
+    gripMultiplier: 1.02,
+    characteristicPt: 'Duas retas longas & curvas largas de alta velocidade',
+    characteristicEn: 'Two long straights & wide high-speed corners',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.065, name: 'Turn 1' },
+      { frac: 0.235, name: 'Turn 4' },
+      { frac: 0.345, name: 'Turn 6' },
+      { frac: 0.521, name: 'Turn 9' },
+      { frac: 0.71, name: 'Turn 14' },
+      { frac: 0.878, name: 'Turn 15' },
+    ],
+  },
+  marina_bay: {
+    id: 'marina_bay',
+    name: 'Marina Bay Street Circuit (Singapura)',
+    shortName: 'Singapore',
+    countryCode: 'SG',
+    lengthMeters: 4927,
+    turns: 19,
+    gripMultiplier: 0.97,
+    characteristicPt: 'Ruas de Singapura à noite · Muitas travagens',
+    characteristicEn: 'Singapore streets at night · Lots of braking',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.061, name: 'Turn 1' },
+      { frac: 0.173, name: 'Turn 5' },
+      { frac: 0.339, name: 'Turn 7' },
+      { frac: 0.509, name: 'Turn 10' },
+      { frac: 0.71, name: 'Turn 14' },
+      { frac: 0.862, name: 'Turn 16' },
+      { frac: 0.94, name: 'Turn 18' },
+    ],
+  },
+  cota: {
+    id: 'cota',
+    name: 'Circuit of the Americas (Austin)',
+    shortName: 'COTA',
+    countryCode: 'US',
+    lengthMeters: 5513,
+    turns: 20,
+    gripMultiplier: 1.02,
+    characteristicPt: 'Subida para a curva 1, esses rápidos & reta de 1 km',
+    characteristicEn: 'Uphill Turn 1, fast esses & 1 km straight',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.061, name: 'Turn 1' },
+      { frac: 0.2, name: 'Esses' },
+      { frac: 0.411, name: 'Turn 11' },
+      { frac: 0.629, name: 'Turn 12' },
+      { frac: 0.723, name: 'Turn 15' },
+      { frac: 0.859, name: 'Turn 19' },
+      { frac: 0.914, name: 'Turn 20' },
+    ],
+  },
+  mexico_city: {
+    id: 'mexico_city',
+    name: 'Autódromo Hermanos Rodríguez',
+    shortName: 'Mexico City',
+    countryCode: 'MX',
+    lengthMeters: 4304,
+    turns: 17,
+    gripMultiplier: 0.98,
+    characteristicPt: 'Reta de 1.2 km & estádio Foro Sol',
+    characteristicEn: '1.2 km straight & the Foro Sol stadium',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.21, name: 'Turn 1' },
+      { frac: 0.42, name: 'Turn 4' },
+      { frac: 0.58, name: 'Esses' },
+      { frac: 0.779, name: 'Turn 12' },
+      { frac: 0.836, name: 'Foro Sol' },
+      { frac: 0.89, name: 'Peraltada' },
+    ],
+  },
+  las_vegas: {
+    id: 'las_vegas',
+    name: 'Las Vegas Strip Circuit',
+    shortName: 'Las Vegas',
+    countryCode: 'US',
+    lengthMeters: 6201,
+    turns: 17,
+    gripMultiplier: 0.96,
+    characteristicPt: 'Reta de 1.9 km na Strip · Velocidade máxima à noite',
+    characteristicEn: '1.9 km blast down the Strip · Top speed at night',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.021, name: 'Turn 1' },
+      { frac: 0.229, name: 'Turn 5' },
+      { frac: 0.3, name: 'Sphere' },
+      { frac: 0.497, name: 'Turn 12' },
+      { frac: 0.65, name: 'The Strip' },
+      { frac: 0.811, name: 'Turn 14' },
+    ],
+  },
+  lusail: {
+    id: 'lusail',
+    name: 'Lusail International Circuit (Catar)',
+    shortName: 'Lusail',
+    countryCode: 'QA',
+    lengthMeters: 5419,
+    turns: 16,
+    gripMultiplier: 1.03,
+    characteristicPt: 'Curvas rápidas encadeadas · Muita carga lateral',
+    characteristicEn: 'Flowing fast corners · High lateral load',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.09, name: 'Turn 1' },
+      { frac: 0.266, name: 'Turn 4' },
+      { frac: 0.358, name: 'Turn 6' },
+      { frac: 0.538, name: 'Turn 10' },
+      { frac: 0.69, name: 'Turn 13' },
+      { frac: 0.873, name: 'Turn 16' },
+    ],
+  },
+  yas_marina: {
+    id: 'yas_marina',
+    name: 'Yas Marina Circuit (Abu Dhabi)',
+    shortName: 'Yas Marina',
+    countryCode: 'AE',
+    lengthMeters: 5281,
+    turns: 16,
+    gripMultiplier: 1.01,
+    characteristicPt: 'Duas retas longas & setor final junto à marina',
+    characteristicEn: 'Two long straights & a marina-side final sector',
+    sectorSplits: [0.33, 0.67],
+    corners: [
+      { frac: 0.052, name: 'Turn 1' },
+      { frac: 0.249, name: 'Turn 5' },
+      { frac: 0.484, name: 'Turn 6' },
+      { frac: 0.685, name: 'Turn 9' },
+      { frac: 0.803, name: 'Turn 12' },
+      { frac: 0.945, name: 'Turn 16' },
     ],
   },
   rally_portugal: {
@@ -664,40 +857,70 @@ export const TRACK_CIRCUITS: Record<TrackCircuitId, TrackCircuitSpec> = {
       { frac: 0.8, name: '2.4 km' },
       { frac: 0.99, name: '3 km' },
     ],
-    controlPoints: [
-      [0.08, 0.52],
-      [0.92, 0.52],
-    ],
   },
 };
 
 export const TRACK_CIRCUIT_LIST: TrackCircuitSpec[] = [
-  TRACK_CIRCUITS.monza,
-  TRACK_CIRCUITS.spa,
+  ...F1_2026_CIRCUITS.map((id) => TRACK_CIRCUITS[id]),
   TRACK_CIRCUITS.nordschleife,
-  TRACK_CIRCUITS.suzuka,
-  TRACK_CIRCUITS.silverstone,
-  TRACK_CIRCUITS.laguna_seca,
-  TRACK_CIRCUITS.interlagos,
   TRACK_CIRCUITS.le_mans,
+  TRACK_CIRCUITS.laguna_seca,
   TRACK_CIRCUITS.road_america,
   TRACK_CIRCUITS.daytona_nascar,
   TRACK_CIRCUITS.rally_portugal,
   TRACK_CIRCUITS.drag_strip,
 ];
 
+/** Degrees clockwise from north up to the way each circuit is usually shown. */
+const MAP_ROTATION: Partial<Record<TrackCircuitId, number>> = {
+  albert_park: -40,
+  shanghai: 124,
+  suzuka: 125,
+  miami: 180,
+  montreal: 115,
+  monaco: 32,
+  barcelona: 57,
+  silverstone: -77,
+  spa: -90,
+  hungaroring: -38,
+  monza: -90,
+  madring: 90,
+  interlagos: -90,
+  las_vegas: -90,
+  lusail: -61,
+  yas_marina: 90,
+  le_mans: -100,
+  laguna_seca: -127,
+  road_america: 90,
+  daytona_nascar: -129,
+};
+
 const geometryCache = new Map<TrackCircuitId, TrackGeometry>();
 
-function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (
-    0.5 *
-    (2 * p1 +
-      (-p0 + p2) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-  );
+/** Smooth closed curve through the points: centripetal Catmull-Rom, which does not overshoot. */
+function smoothClosedCurve(pts: Array<[number, number]>, stepsPerSegment: number): Array<[number, number]> {
+  const n = pts.length;
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    const p = [pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
+    const k = [0];
+    for (let j = 0; j < 3; j++) {
+      k.push(k[j] + Math.max(1e-6, Math.sqrt(Math.hypot(p[j + 1][0] - p[j][0], p[j + 1][1] - p[j][1]))));
+    }
+    for (let step = 0; step < stepsPerSegment; step++) {
+      const t = k[1] + ((k[2] - k[1]) * step) / stepsPerSegment;
+      const mix = (a: number, b: number, from: number, to: number) =>
+        (a * (to - t) + b * (t - from)) / (to - from);
+      const axis = (d: 0 | 1) => {
+        const a1 = mix(p[0][d], p[1][d], k[0], k[1]);
+        const a2 = mix(p[1][d], p[2][d], k[1], k[2]);
+        const a3 = mix(p[2][d], p[3][d], k[2], k[3]);
+        return mix(mix(a1, a2, k[0], k[2]), mix(a2, a3, k[1], k[3]), k[1], k[2]);
+      };
+      out.push([axis(0), axis(1)]);
+    }
+  }
+  return out;
 }
 
 export function buildTrackGeometry(circuitId: TrackCircuitId): TrackGeometry {
@@ -705,136 +928,94 @@ export function buildTrackGeometry(circuitId: TrackCircuitId): TrackGeometry {
   if (cached) return cached;
 
   const spec = TRACK_CIRCUITS[circuitId] || TRACK_CIRCUITS.monza;
+  const length = spec.lengthMeters;
   if (spec.isDragStrip) {
     const count = 180;
-    const ds = spec.lengthMeters / count;
-    const samples: TrackSample[] = [];
-    for (let i = 0; i < count; i++) {
-      const frac = i / count;
-      samples.push({
-        s: i * ds,
-        ds,
-        rx: 0.08 + frac * 0.84,
-        ry: 0.52,
-        tx: 1,
-        ty: 0,
-        kappa: 0,
-      });
-    }
-    const geom: TrackGeometry = {
-      spec,
-      samples,
-      totalLengthMeters: spec.lengthMeters,
-    };
+    const ds = length / count;
+    const samples = Array.from({ length: count }, (_, i) => ({
+      s: i * ds,
+      ds,
+      rx: i / count,
+      ry: 0,
+      tx: 1,
+      ty: 0,
+      kappa: 0,
+    }));
+    const geom: TrackGeometry = { spec, samples, totalLengthMeters: length, width: 1, height: 0 };
     geometryCache.set(circuitId, geom);
     return geom;
   }
 
-  const pts = spec.controlPoints;
-  const nCtrl = pts.length;
-  const subDivs = spec.id === 'nordschleife' ? 24 : 18;
-  const rawPts: Array<{ x: number; y: number }> = [];
-
-  for (let i = 0; i < nCtrl; i++) {
-    const p0 = pts[(i - 1 + nCtrl) % nCtrl];
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % nCtrl];
-    const p3 = pts[(i + 2) % nCtrl];
-    for (let s = 0; s < subDivs; s++) {
-      const t = s / subDivs;
-      rawPts.push({
-        x: catmullRom(p0[0], p1[0], p2[0], p3[0], t),
-        y: catmullRom(p0[1], p1[1], p2[1], p3[1], t),
-      });
-    }
+  const turn = ((MAP_ROTATION[spec.id] ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const flat = (TRACK_OUTLINES as Record<string, readonly number[]>)[spec.id];
+  const points: Array<[number, number]> = flat
+    ? Array.from({ length: flat.length / 2 }, (_, i) => {
+        const [x, y] = [flat[i * 2], flat[i * 2 + 1]];
+        return [x * cos - y * sin, x * sin + y * cos];
+      })
+    : (spec.controlPoints ?? []).map(([x, y]) => [x, y]);
+  const curve = smoothClosedCurve(points, 12);
+  const m = curve.length;
+  const cum = [0];
+  for (let i = 0; i < m; i++) {
+    const a = curve[i];
+    const b = curve[(i + 1) % m];
+    cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
 
-  const count = rawPts.length;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const p of rawPts) {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-  const span = Math.max(1e-4, maxX - minX, maxY - minY);
-  const padX = (1 - (maxX - minX) / span) * 0.5;
-  const padY = (1 - (maxY - minY) / span) * 0.5;
-
-  const normPts = rawPts.map((p) => ({
-    x: 0.08 + ((p.x - minX) / span + padX) * 0.84,
-    y: 0.1 + ((p.y - minY) / span + padY) * 0.8,
-  }));
-
-  let normPerimeter = 0;
-  const rawSegLen: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const a = normPts[i];
-    const b = normPts[(i + 1) % count];
-    const d = Math.hypot(b.x - a.x, b.y - a.y);
-    rawSegLen.push(d);
-    normPerimeter += d;
+  // Evenly spaced samples, scaled to the official length of the lap
+  const count = Math.min(2000, Math.max(180, Math.round(length / 6)));
+  const ds = length / count;
+  const metres = length / cum[m];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0, seg = 0; i < count; i++) {
+    const at = (i / count) * cum[m];
+    while (cum[seg + 1] < at) seg++;
+    const t = (at - cum[seg]) / Math.max(1e-9, cum[seg + 1] - cum[seg]);
+    const a = curve[seg];
+    const b = curve[(seg + 1) % m];
+    xs.push((a[0] + (b[0] - a[0]) * t) * metres);
+    ys.push((a[1] + (b[1] - a[1]) * t) * metres);
   }
 
-  const meterScale = spec.lengthMeters / Math.max(1e-4, normPerimeter);
-
-  // Compute raw curvature at each point in 1/m, then smooth locally to avoid spline quantization spikes.
-  const rawKappa: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const prev = normPts[(i - 2 + count) % count];
-    const curr = normPts[i];
-    const next = normPts[(i + 2) % count];
-    const ax = (curr.x - prev.x) * meterScale;
-    const ay = (curr.y - prev.y) * meterScale;
-    const bx = (next.x - curr.x) * meterScale;
-    const by = (next.y - curr.y) * meterScale;
-    const la = Math.hypot(ax, ay);
-    const lb = Math.hypot(bx, by);
-    const lc = Math.hypot(ax + bx, ay + by);
-    if (la < 0.5 || lb < 0.5 || lc < 0.5) {
-      rawKappa.push(0);
-    } else {
-      const cross = ax * by - ay * bx;
-      const k = (2 * cross) / (la * lb * lc);
-      rawKappa.push(Math.max(-0.085, Math.min(0.085, k)));
-    }
-  }
-
-  const samples: TrackSample[] = [];
-  let accumS = 0;
-  for (let i = 0; i < count; i++) {
-    const curr = normPts[i];
-    const next = normPts[(i + 1) % count];
-    const ds = rawSegLen[i] * meterScale;
-    const dx = next.x - curr.x;
-    const dy = next.y - curr.y;
-    const len = Math.max(1e-6, Math.hypot(dx, dy));
-
-    // Smooth curvature over +-2 neighbor window
-    let kSum = 0;
-    for (let o = -2; o <= 2; o++) {
-      kSum += rawKappa[(i + o + count) % count];
-    }
-
-    samples.push({
-      s: accumS,
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const spanX = Math.max(...xs) - minX;
+  const spanY = Math.max(...ys) - minY;
+  const span = Math.max(spanX, spanY);
+  // A car cuts the corner using the width of the track, so the bend is measured over 25 m to each
+  // side. ponytail: tuned against real GT lap times, a true racing line if they must match closer
+  const reach = Math.max(1, Math.round(25 / ds));
+  const samples: TrackSample[] = xs.map((x, i) => {
+    const next = (i + 1) % count;
+    const len = Math.max(1e-6, Math.hypot(xs[next] - x, ys[next] - ys[i]));
+    const before = (i - reach + count) % count;
+    const after = (i + reach) % count;
+    const inX = x - xs[before];
+    const inY = ys[i] - ys[before];
+    const outX = xs[after] - x;
+    const outY = ys[after] - ys[i];
+    const bend = Math.atan2(inX * outY - inY * outX, inX * outX + inY * outY);
+    return {
+      s: i * ds,
       ds,
-      rx: curr.x,
-      ry: curr.y,
-      tx: dx / len,
-      ty: dy / len,
-      kappa: kSum / 5,
-    });
-    accumS += ds;
-  }
+      rx: (x - minX) / span,
+      ry: (ys[i] - minY) / span,
+      tx: (xs[next] - x) / len,
+      ty: (ys[next] - ys[i]) / len,
+      kappa: bend / (reach * ds),
+    };
+  });
 
   const geom: TrackGeometry = {
     spec,
     samples,
-    totalLengthMeters: accumS,
+    totalLengthMeters: length,
+    width: spanX / span,
+    height: spanY / span,
   };
   geometryCache.set(circuitId, geom);
   return geom;
@@ -884,7 +1065,7 @@ function computeEquilibriumTopSpeedMs(
     const targetRpm = Math.min(params.maxRpm * 0.96, Math.max(params.idleRpm + 400, params.maxRpm * 0.88));
     const sample = dynoPoints.length > 0 ? sampleDynoAtRpm(dynoPoints, targetRpm, !params.isEv) : null;
     const rawPeakKw = sample && sample.powerKw > 0 ? sample.powerKw : params.peakPowerKw;
-    const effPowerW = Math.max(15000, rawPeakKw * 1000 * params.drivetrainEff);
+    const effPowerW = Math.max(2000, rawPeakKw * 1000 * params.drivetrainEff);
     const topGear = Math.max(0.35, params.gearRatios[params.gearRatios.length - 1] || 1.0);
     const vGearTopMs = ((params.maxRpm / (topGear * params.finalDrive)) * 2 * Math.PI * params.wheelRadiusM) / 60;
     const vHiLimit = Math.min(maxPhysicalMs, Math.max(20, vGearTopMs));
@@ -987,12 +1168,12 @@ function resolveVehicleParams(input: TrackVehicleInput) {
 
   const archId: VehicleArchetypeId = input.archetypeId || chassisDyn.archetypeHint;
   const archBase = VEHICLE_ARCHETYPES[archId] || VEHICLE_ARCHETYPES.track;
-  const baseDyn = ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track;
+  const baseDyn = input.carSpec ?? (ARCHETYPE_TRACK_DYNAMICS[archId] || ARCHETYPE_TRACK_DYNAMICS.track);
 
   // When a vehicle chassis is configured (or no special non-chassis archetype overrides it),
   // drive aero, rolling resistance, downforce, tires, wheel radius, and tank size from that chassis type.
   const arch = hasExplicitArchetypeOnly
-    ? archBase
+    ? { ...archBase, cdA: input.carSpec?.cdA ?? archBase.cdA }
     : {
         ...archBase,
         cdA: chassisDyn.cdA,
@@ -1026,6 +1207,12 @@ function resolveVehicleParams(input: TrackVehicleInput) {
     weightT = Math.max(0.75, weightT + chassisM.totalWeightDeltaKg / 1000);
   }
   weightT = Math.max(0.65, Math.min(30, weightT));
+  if (!(Number(input.vehicleWeightTonnes) > 0)) {
+    // An engine too small for a car pulls something lighter, such as a motorbike with its rider
+    const pulledT = Math.min(weightT, Math.max(0.1, input.peakPowerKw * 0.04));
+    arch.cdA *= Math.sqrt(pulledT / weightT);
+    weightT = pulledT;
+  }
   const massKg = weightT * 1000;
   const wheelRadiusM =
     weightT >= 8 ? 0.5 : weightT >= 3.5 ? 0.41 : hasExplicitArchetypeOnly ? 0.33 : chassisDyn.wheelRadiusM;
@@ -1041,7 +1228,7 @@ function resolveVehicleParams(input: TrackVehicleInput) {
       );
 
   const gearRatios = resolveGearRatios(maxGears, input.customGearRatios, isEv);
-  const finalDrive = isEv
+  let finalDrive = isEv
     ? Math.max(4.5, Math.min(16.0, Number(input.evConfig?.final_drive) || 9.73))
     : Math.max(2.0, Math.min(5.0, Number(input.iceConfig?.final_drive) || 3.73));
 
@@ -1066,26 +1253,37 @@ function resolveVehicleParams(input: TrackVehicleInput) {
   const idleRpm = Math.max(0, input.idleRpm || (isEv ? 0 : 850));
   const maxRpm = Math.max(1500, input.maxRpm || (isEv ? 16000 : 6500));
 
-  const vMaxStraightMs = computeEquilibriumTopSpeedMs(
-    {
-      massKg,
-      cdA: arch.cdA,
-      crr: arch.crr,
-      downforceClA: dyn.downforceClA,
-      muBase: dyn.muBase,
-      launchGripMult: chassisM.launchGripMult,
-      wheelRadiusM,
-      gearRatios,
-      finalDrive,
-      drivetrainEff,
-      idleRpm,
-      maxRpm,
-      isEv,
-      isContinuous: behavior.isContinuous,
-      peakPowerKw: input.peakPowerKw,
-    },
-    input.dynoPoints
-  );
+  const topSpeedParams = {
+    massKg,
+    cdA: arch.cdA,
+    crr: arch.crr,
+    downforceClA: dyn.downforceClA,
+    muBase: dyn.muBase,
+    launchGripMult: chassisM.launchGripMult,
+    wheelRadiusM,
+    gearRatios,
+    finalDrive,
+    drivetrainEff,
+    idleRpm,
+    maxRpm,
+    isEv,
+    isContinuous: behavior.isContinuous,
+    peakPowerKw: input.peakPowerKw,
+  };
+  if (!isEv && !behavior.isContinuous) {
+    // An engine that revs very high, or a tiny one, has a primary reduction before the gearbox, as in
+    // Formula 1 and motorbikes. Without it the upper gears are for speeds the car can never reach.
+    const powerTopSpeedMs = computeEquilibriumTopSpeedMs(
+      { ...topSpeedParams, isContinuous: true, finalDrive: 0.01 },
+      input.dynoPoints
+    );
+    const topRatio = gearRatios[gearRatios.length - 1] * finalDrive;
+    const excess = (((maxRpm / 60) * 2 * Math.PI * wheelRadiusM) / topRatio) / powerTopSpeedMs;
+    // Road cars stay under 1.5. Full effect from 1.65, where top gear ends 10% above the top speed
+    const share = Math.max(0, Math.min(1, (excess - 1.5) / 0.15));
+    finalDrive *= 1 + share * (excess / 1.1 - 1);
+  }
+  const vMaxStraightMs = computeEquilibriumTopSpeedMs({ ...topSpeedParams, finalDrive }, input.dynoPoints);
 
   return {
     arch,
@@ -1106,6 +1304,17 @@ function resolveVehicleParams(input: TrackVehicleInput) {
     maxRpm,
     vMaxStraightMs,
   };
+}
+
+/** Mass the engine has to speed up in a gear: the car plus its own turning parts, heaviest in 1st. */
+function computeGearMassKg(vp: ReturnType<typeof resolveVehicleParams>, input: TrackVehicleInput, gearRatio: number) {
+  const driveRatio = gearRatio * vp.finalDrive;
+  // A continuous gearbox holds the engine at the same revs while the car speeds up
+  const rotInertia = vp.behavior.isContinuous ? 0 : (input.rotInertia ?? 0);
+  return (
+    computeEffectiveInertialMassKg(vp.massKg, driveRatio, vp.chassisM.unsprungWeightDeltaKg) +
+    rotInertia * (driveRatio / vp.wheelRadiusM) ** 2
+  );
 }
 
 function computeRpmForSpeed(
@@ -1260,11 +1469,7 @@ export function estimateTrackLap(
       downforceClA: vp.dyn.downforceClA,
     });
     const activeGr = vp.gearRatios[Math.max(0, Math.min(vp.gearRatios.length - 1, best.gear - 1))] || 1;
-    const effMassKg = computeEffectiveInertialMassKg(
-      vp.massKg,
-      activeGr * vp.finalDrive,
-      vp.chassisM.unsprungWeightDeltaKg
-    );
+    const effMassKg = computeGearMassKg(vp, input, activeGr);
     const aAccel = (best.wheelForceN - dragN) / effMassKg;
     const vFwd = Math.sqrt(Math.max(1.0, vCurr * vCurr + 2 * aAccel * samples[i].ds));
     vProfileMs[i + 1] = Math.min(vAllowedMs[i + 1], vFwd);
@@ -1529,11 +1734,7 @@ export function stepTrackSimulation(
       speedMs: run.speedMs,
       downforceClA: vp.dyn.downforceClA,
     });
-    const effMassKg = computeEffectiveInertialMassKg(
-      vp.massKg,
-      activeGr * vp.finalDrive,
-      vp.chassisM.unsprungWeightDeltaKg
-    );
+    const effMassKg = computeGearMassKg(vp, input, activeGr);
     const brakeAccel = brake > 0 ? computeBrakeAccelMs2(run.speedMs, vp, gripMult) * brake : 0;
     const netAccel = (wheelForceN - dragN) / effMassKg - brakeAccel;
 

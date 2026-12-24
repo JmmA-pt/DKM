@@ -1495,9 +1495,43 @@ export function computeEffectiveInertialMassKg(
   totalDriveRatio: number,
   unsprungWeightDeltaKg = 0
 ): number {
-  const m = Math.max(400, massKg);
+  const m = Math.max(40, massKg);
   const clampedRatio = Math.max(0, Math.min(20, totalDriveRatio));
   const unsprungAdjust = Math.max(-0.012, Math.min(0.012, unsprungWeightDeltaKg * 0.00025));
   const inertiaAdd = Math.max(0.015, Math.min(0.095, 0.028 + 0.0018 * clampedRatio + unsprungAdjust));
   return m * (1 + inertiaAdd);
+}
+
+/** The car accelerates this many times faster than a real one, so that top gear is not a long wait. */
+const REV_PACE = 3;
+
+/**
+ * How fast the revs climb (rpm per second) while the engine pulls a car in gear. It depends on the
+ * ratio, not on the gear number, so it holds for any gearbox: twice as tall climbs four times slower.
+ */
+export function computeInGearRevRate(p: {
+  torqueNm: number;
+  rpm: number;
+  /** Gear ratio times final drive. */
+  driveRatio: number;
+  rotInertia: number;
+  peakPowerKw: number;
+  vehicleMassKg: number;
+  efficiency: number;
+  dyn: ChassisTrackDynamics;
+}): number {
+  // A small engine pulls something lighter than a car, such as a motorbike
+  const massKg = Math.min(p.vehicleMassKg, Math.max(40, p.peakPowerKw * 20));
+  const turnsPerMetre = p.driveRatio / (2 * Math.PI * p.dyn.wheelRadiusM);
+  const driveN = (p.torqueNm * p.driveRatio * p.efficiency) / p.dyn.wheelRadiusM;
+  const dragN = computeVehicleDragForceN({
+    ...p.dyn,
+    massKg,
+    cdA: p.dyn.cdA * Math.sqrt(massKg / p.vehicleMassKg),
+    speedMs: p.rpm / 60 / turnsPerMetre,
+  });
+  // Drag never takes it all, so every engine reaches its limit in every gear
+  const netN = Math.max(driveN * 0.3, driveN - dragN);
+  const inertiaKg = massKg + p.rotInertia * (p.driveRatio / p.dyn.wheelRadiusM) ** 2;
+  return (netN / inertiaKg) * 60 * turnsPerMetre * REV_PACE;
 }

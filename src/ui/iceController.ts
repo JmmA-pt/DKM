@@ -10,6 +10,7 @@ import {
   formatGearLabel,
   getDefaultGearRatios,
   getGearLoadMultiplier,
+  getGearRatio,
   getRevUpLimit,
   getRevUpLoad,
   getIceGearboxBehavior,
@@ -18,6 +19,12 @@ import {
   resolveClutchForGearbox,
   resolveGearRatios,
 } from '../physics/gearboxSim';
+import {
+  computeChassisMetrics,
+  computeChassisTrackDynamics,
+  computeInGearRevRate,
+} from '../physics/chassisPhysics';
+import { computeIcePhysicalDimensionsAndWeight } from '../physics/fineTunerPhysics';
 import { createGearRatioControls } from './gearRatioControls';
 import {
   computeDamperWeightStats,
@@ -476,6 +483,27 @@ export function createIceController(
     syncGearboxTelemetry(nowMs);
   }
 
+  /** Climb of the revs while the engine pulls the car of the chassis page. */
+  function getInGearRevRate(p: IceConfig, torqueNm: number): number {
+    const chassis = appState.getChassisConfig();
+    const metrics = computeChassisMetrics(chassis);
+    return computeInGearRevRate({
+      torqueNm,
+      rpm: engineSim.currentRpm,
+      driveRatio:
+        getGearRatio(engineSim.currentGear, engineSim.maxGears, false, customGearRatios) *
+        (Number(p.final_drive) || 3.73),
+      rotInertia: engineSim.rotInertia,
+      peakPowerKw: engineSim.peakPowerKw,
+      vehicleMassKg: Math.max(
+        650,
+        metrics.chassisTotalMassKg + computeIcePhysicalDimensionsAndWeight(p).powertrainWeightKg
+      ),
+      efficiency: metrics.drivetrainEfficiency,
+      dyn: computeChassisTrackDynamics(chassis),
+    });
+  }
+
   function tickSimulation(dt: number, now: number) {
     const pNow = lastParams || readEnginePayload();
     const gbBehavior = getIceGearboxBehavior(
@@ -563,10 +591,13 @@ export function createIceController(
           const inNeutral = engineSim.currentGear <= 0;
           const rotJ = Math.max(inNeutral ? 0.01 : 0.04, (engineSim.rotInertia || 0.15 * inertiaMult) * getRevUpLoad(engineSim.currentGear, gearLoad));
           const rawDrive =
-            ((inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ) * (1.0 + converterFlare * 0.85);
+            (inNeutral || gbBehavior.isContinuous
+              ? (inst.torqueNm * 2.15 + inst.powerKw * 3.35) / rotJ
+              : getInGearRevRate(pNow, inst.torqueNm)) *
+            (1.0 + converterFlare * 0.85);
           const thrGain = 0.18 + 0.82 * thr;
           const climbRate =
-            Math.max(65, Math.min(getRevUpLimit(engineSim.currentGear, maxR, Math.max(22000, maxR * 0.65)), rawDrive)) * thrGain;
+            Math.max(20, Math.min(getRevUpLimit(engineSim.currentGear, maxR, Math.max(22000, maxR * 0.65)), rawDrive)) * thrGain;
           const gap = targetRpm - engineSim.currentRpm;
           const rawStep = Math.min(gap, climbRate * dt);
           const step = thr >= 0.98 ? rawStep : Math.min(rawStep, gap * Math.min(1, dt * (inNeutral ? 25 : 11.0)));

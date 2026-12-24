@@ -8,6 +8,7 @@ import {
   buildTrackGeometry,
   createTrackRunState,
   estimateTrackLap,
+  F1_2026_CIRCUITS,
   formatLapTime,
   stepTrackSimulation,
   TRACK_CIRCUIT_LIST,
@@ -18,6 +19,7 @@ import {
   getTrackPresetDynoSummary,
   TRACK_PRESET_ENGINES,
 } from '../src/physics/trackPresets';
+import { TRACK_OUTLINES } from '../src/physics/trackOutlines';
 import type { EvConfig, IceConfig } from '../src/types/powertrain';
 
 function makeIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
@@ -113,6 +115,84 @@ describe('trackSim', () => {
       expect(Math.abs(geom.totalLengthMeters - c.lengthMeters)).toBeLessThan(1);
       expect(c.corners.length).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  it('draws the 23 Formula 1 circuits of 2026 from real outlines, without distortion', () => {
+    expect(new Set(F1_2026_CIRCUITS).size).toBe(23);
+    for (const id of F1_2026_CIRCUITS) {
+      expect(TRACK_OUTLINES[id].length, id).toBeGreaterThan(100);
+      const { samples } = buildTrackGeometry(id);
+      const steps = samples.map((s, i) => {
+        const next = samples[(i + 1) % samples.length];
+        return Math.hypot(next.rx - s.rx, next.ry - s.ry);
+      });
+      // Even steps all the way round, closing on the start line: one scale for x and y, no jumps
+      const longest = Math.max(...steps);
+      expect(steps.filter((d) => d < longest * 0.6).length, id).toBeLessThan(samples.length * 0.02);
+    }
+    // Monza and Spa lie on their side, as usually shown: first corner at the left end
+    for (const id of ['monza', 'spa'] as const) {
+      const geom = buildTrackGeometry(id);
+      expect(geom.width / geom.height, id).toBeGreaterThan(1.4);
+      expect(geom.samples[Math.round(geom.samples.length * 0.034)].rx, id).toBeLessThan(geom.samples[0].rx);
+    }
+  });
+
+  it('takes longer in each higher gear on track, and a heavy flywheel costs most in 1st', () => {
+    const strip = buildTrackGeometry('drag_strip');
+    const gearTimes = (gears: number, rotInertia: number) => {
+      const cfg = makeIceConfig({ cilindros: 4, admissao: 'Atmosférico', turbo_bar: 0, gearbox_speeds: gears });
+      const dyno = computeIceDyno(cfg, false);
+      const input: TrackVehicleInput = {
+        mode: 'ice',
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm: 900,
+        maxRpm: cfg.max_rpm,
+        dynoPoints: dyno.points,
+        iceConfig: cfg,
+        rotInertia,
+      };
+      const est = estimateTrackLap(strip, input);
+      const run = createTrackRunState(strip, est, input, 1, 1);
+      run.running = true;
+      const times: number[] = [];
+      let since = 0;
+      for (let i = 0; i < 20000 && !run.lapFinished; i++) {
+        const gear = run.gear;
+        stepTrackSimulation(run, strip, est, input, 0.02);
+        if (run.gear > gear) {
+          times.push(run.elapsedSec - since);
+          since = run.elapsedSec;
+        }
+      }
+      return times;
+    };
+    for (const gears of [6, 9]) {
+      const times = gearTimes(gears, 0.15);
+      expect(times.length).toBeGreaterThanOrEqual(4);
+      // 1st also holds the launch, so the climb is checked from 2nd on
+      for (let i = 2; i < times.length; i++) expect(times[i]).toBeGreaterThan(times[i - 1]);
+      const heavy = gearTimes(gears, 0.6);
+      const last = times.length - 2;
+      expect(heavy[0] / times[0]).toBeGreaterThan(heavy[last] / times[last]);
+    }
+  });
+
+  it('gives a tiny engine something light to pull', () => {
+    const cfg = makeIceConfig({ cilindros: 1, bore: 40, stroke: 39, admissao: 'Atmosférico', turbo_bar: 0 });
+    const dyno = computeIceDyno(cfg, false);
+    const est = estimateTrackLap(buildTrackGeometry('monza'), {
+      mode: 'ice',
+      peakPowerKw: dyno.peakPowerKw,
+      peakTorqueNm: dyno.peakTorqueNm,
+      idleRpm: 900,
+      maxRpm: cfg.max_rpm,
+      dynoPoints: dyno.points,
+      iceConfig: cfg,
+    });
+    expect(est.resolvedMassKg).toBeLessThan(400);
+    expect(est.estLapTimeSec).toBeLessThan(420);
   });
 
   it('estimates faster Monza lap for a high-power track build than a city build', () => {
@@ -431,6 +511,68 @@ describe('trackSim', () => {
       expect(est.estLapTimeSec).toBeGreaterThan(45);
       expect(est.estTopSpeedKmh).toBeGreaterThan(150);
     }
+  });
+
+  it('uses every gear of the Formula 1 V10 at Spa, and leaves road car gearing alone', () => {
+    const spa = buildTrackGeometry('spa');
+    const topGearShare = (id: string) => {
+      const egg = ENGINE_EASTER_EGGS.find((e) => e.id === id)!;
+      const cfg = { ...DEFAULT_ICE_SAMPLE, ...egg.config } as IceConfig;
+      const dyno = computeIceDyno(cfg, false);
+      const input: TrackVehicleInput = {
+        mode: 'ice',
+        archetypeId: egg.archetypeId,
+        vehicleWeightTonnes: egg.weightT,
+        carSpec: egg.carSpec,
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm: 880,
+        maxRpm: cfg.max_rpm,
+        dynoPoints: dyno.points,
+        iceConfig: cfg,
+        customGearRatios: cfg.gear_ratios,
+      };
+      const est = estimateTrackLap(spa, input);
+      const run = createTrackRunState(spa, est, input, 1, 1);
+      run.running = true;
+      const used = new Set<number>();
+      let rpmIn3rd = 0;
+      for (let i = 0; i < 20000 && !run.lapFinished; i++) {
+        stepTrackSimulation(run, spa, est, input, 0.02);
+        used.add(run.gear);
+        if (run.gear === 3 && !rpmIn3rd && run.speedKmh >= 130) rpmIn3rd = run.rpm / run.speedKmh;
+      }
+      return { used: used.size, maxGears: run.maxGears, rpmIn3rd, cfg };
+    };
+    const v10 = topGearShare('f1_v10_screaming');
+    expect(v10.used).toBe(v10.maxGears);
+    // Rpm per km/h of a road car is still gear ratio times its own final drive (0.33 m wheel)
+    const gtr = topGearShare('nissan_r35_godzilla');
+    const own = (gtr.cfg.gear_ratios![2] * gtr.cfg.final_drive) / 3.6 / (2 * Math.PI * 0.33) * 60;
+    expect(gtr.rpmIn3rd / own).toBeCloseTo(1, 1);
+  });
+
+  it('laps the Formula 1 V10 close to the real lap records', () => {
+    const egg = ENGINE_EASTER_EGGS.find((e) => e.id === 'f1_v10_screaming')!;
+    const cfg = { ...DEFAULT_ICE_SAMPLE, ...egg.config } as IceConfig;
+    const dyno = computeIceDyno(cfg, false);
+    const lap = (id: 'monaco' | 'monza') =>
+      estimateTrackLap(buildTrackGeometry(id), {
+        mode: 'ice',
+        archetypeId: egg.archetypeId,
+        vehicleWeightTonnes: egg.weightT,
+        carSpec: egg.carSpec,
+        peakPowerKw: dyno.peakPowerKw,
+        peakTorqueNm: dyno.peakTorqueNm,
+        idleRpm: 880,
+        maxRpm: cfg.max_rpm,
+        dynoPoints: dyno.points,
+        iceConfig: cfg,
+        customGearRatios: cfg.gear_ratios,
+      }).estLapTimeSec;
+    // 2004 race laps: Monaco 1:14.4, Monza 1:21.0. These start from a standstill
+    expect(Math.abs(lap('monaco') - 74.4)).toBeLessThan(5);
+    expect(Math.abs(lap('monza') - 81)).toBeLessThan(5);
   });
 
   it('uses configured chassis_type aero, weight, grip, and wheel size in Track Sim instead of generic track defaults', () => {
