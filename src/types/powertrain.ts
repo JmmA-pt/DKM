@@ -1,5 +1,19 @@
 export type AppLang = 'pt' | 'en';
 
+export type SimPhysicsMode = 'realistic' | 'free_dyno' | 'vacuum';
+
+export interface SimPhysicsFlags {
+  aeroDrag: boolean;
+  aeroAppendages: boolean;
+  wheelRolling: boolean;
+  tireGripLimit: boolean;
+  drivetrainLosses: boolean;
+  rotationalInertia: boolean;
+  engineBraking: boolean;
+  dynoRollers: boolean;
+  brakeFade: boolean;
+}
+
 export type PowertrainMode =
   | 'launcher'
   | 'ice'
@@ -186,6 +200,7 @@ export interface IceConfig {
   clutch_count?: number;
   final_drive: number;
   exhaust_type: string;
+  exhaust_muffler?: string;
   exhaust_tips: string;
   exhaust_junction: string;
   exhaust_diameter: number;

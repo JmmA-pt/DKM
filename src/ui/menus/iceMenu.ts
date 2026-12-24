@@ -76,6 +76,7 @@ export const ICE_MENU: SideMenuConfig = {
         {
           items: [
             'select-exhaust-type',
+            'select-exhaust-muffler',
             'select-exhaust-tips',
             'select-exhaust-junction',
             'input-exhaust-diameter',

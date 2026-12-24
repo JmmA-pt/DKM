@@ -6,6 +6,8 @@ import {
   evaluateCylinderStrokePhase,
   evaluateWankelStrokeState,
   EXHAUST_JUNCTION_FORMATS,
+  EXHAUST_MUFFLER_SPECS,
+  resolveExhaustMuffler,
 } from '../physics/icePhysics';
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
@@ -134,6 +136,7 @@ export interface IceViewerConfig {
   clutchCount?: number;
   finalDrive: number;
   exhaustType: string;
+  exhaustMuffler?: string;
   exhaustTips: string;
   exhaustJunction: string;
   exhaustDiameter: number;
@@ -201,6 +204,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     clutchCount: 3,
     finalDrive: 3.73,
     exhaustType: 'OEM Catalisador',
+    exhaustMuffler: 'OEM Câmara',
     exhaustTips: 'Simples',
     exhaustJunction: 'X-Pipe',
     exhaustDiameter: 63,
@@ -916,6 +920,8 @@ addGearboxModel(xFront: number, bellR = 0.68) {
 
 getExhaustParams() {
     const exType = this.config.exhaustType || 'OEM Catalisador';
+    const exMuffler = resolveExhaustMuffler(exType, this.config.exhaustMuffler);
+    const mufSpec = EXHAUST_MUFFLER_SPECS[exMuffler];
     const tipsMode = this.config.exhaustTips || 'Simples';
     const exJunc = this.config.exhaustJunction || 'X-Pipe';
     const diamMm = Math.max(35, Math.min(140, Number(this.config.exhaustDiameter) || 63));
@@ -927,10 +933,19 @@ getExhaustParams() {
         'Titânio Valvetronic': { col: [0.64, 0.62, 0.58, 1.0], spec: [0.78, 64], catCol: [0.58, 0.56, 0.54, 1.0], mufCol: [0.52, 0.56, 0.74, 1.0], tipCol: [0.34, 0.44, 0.86, 1.0], hasCat: true, hasMuf: true, valved: true },
         'Straight Pipe':       { col: [0.70, 0.62, 0.52, 1.0], spec: [0.72, 56], catCol: [0.62, 0.54, 0.44, 1.0], mufCol: [0.58, 0.48, 0.40, 1.0], tipCol: [0.36, 0.46, 0.86, 1.0], hasCat: false, hasMuf: false, valved: false }
     };
-    return { exType, tipsMode, exJunc, diamMm, pipeR, st: styles[exType] || styles['OEM Catalisador'] };
+    const baseSt = styles[exType] || styles['OEM Catalisador'];
+    return {
+        exType,
+        exMuffler,
+        tipsMode,
+        exJunc,
+        diamMm,
+        pipeR,
+        st: { ...baseSt, hasMuf: mufSpec.hasMuf, valved: mufSpec.valved }
+    };
 }
 
-addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, tipsMode, exJunc = 'X-Pipe', placeCatBeforeJunc = false }: any) {
+addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, exMuffler = 'OEM Câmara', tipsMode, exJunc = 'X-Pipe', placeCatBeforeJunc = false }: any) {
     const hasDualLanes = lanesZ.length >= 2;
     const zMid = hasDualLanes ? (lanesZ[0] + lanesZ[1]) * 0.5 : lanesZ[0];
     const isMergedJunc = exJunc === 'Y-Pipe' || exJunc === 'Coletor Merge';
@@ -1005,14 +1020,45 @@ addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf,
         }
         if (st.hasMuf) {
             const mufR = Math.max(0.15, trunkR * 1.75);
-            const mufLen = exType === 'Inconel 4-1' ? 0.42 : 0.56;
-            this.addPart(this.staticTrans, 'bevelBox', this.matTRS(xMuf, yLine, lzOut, 0, 0, 0, mufLen, mufR * 1.45, mufR * 1.90), st.mufCol, st.spec);
-            this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 0.88, mufLen * 0.92, trunkR * 0.88), [0.78, 0.82, 0.88, 1.0], [0.65, 52]);
-            this.addPart(this.staticOpaque, 'box', this.matTRS(xMuf - 0.09, yLine, lzOut, 0, 0, 0, 0.024, mufR * 1.32, mufR * 1.70), st.col, [0.5, 36]);
-            this.addPart(this.staticOpaque, 'box', this.matTRS(xMuf + 0.09, yLine, lzOut, 0, 0, 0, 0.024, mufR * 1.32, mufR * 1.70), st.col, [0.5, 36]);
-            if (st.valved) {
-                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf + 0.16, yLine + mufR * 1.05, lzOut, 0, 0, 0, 0.056, 0.12, 0.056), [0.84, 0.64, 0.24, 1.0], [0.78, 62]);
-                this.addPipe(this.staticOpaque, [[xMuf - 0.34, yLine, lzOut], [xMuf, yLine, lzOut + (lzOut <= 0 ? -mufR * 1.12 : mufR * 1.12)], [xTip - 0.28, yLine, lzOut]], trunkR * 0.72, st.tipCol, [0.80, 64]);
+            if (exMuffler === 'Ressonador / Glasspack') {
+                const resR = Math.max(0.115, trunkR * 1.42);
+                const resLen = 0.60;
+                this.addPart(this.staticTrans, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, resR, resLen, resR), st.mufCol, st.spec);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, resR * 0.84, resLen * 0.80, resR * 0.84), [0.80, 0.56, 0.24, 1.0], [0.22, 14]);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 0.92, resLen * 0.98, trunkR * 0.92), [0.82, 0.85, 0.90, 1.0], [0.68, 54]);
+                this.addPart(this.staticOpaque, 'cone', this.matTRS(xMuf - resLen * 0.56, yLine, lzOut, 0, 0, -Math.PI * 0.5, resR * 0.98, 0.10, resR * 0.98), st.col, st.spec);
+                this.addPart(this.staticOpaque, 'cone', this.matTRS(xMuf + resLen * 0.56, yLine, lzOut, 0, 0, Math.PI * 0.5, resR * 0.98, 0.10, resR * 0.98), st.col, st.spec);
+            } else if (exMuffler === 'Straight-Through') {
+                const stLen = exType === 'Inconel 4-1' ? 0.42 : 0.48;
+                this.addPart(this.staticTrans, 'bevelBox', this.matTRS(xMuf, yLine, lzOut, 0, 0, 0, stLen, mufR * 1.24, mufR * 1.56), st.mufCol, st.spec);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 0.96, stLen * 1.06, trunkR * 0.96), [0.84, 0.88, 0.92, 1.0], [0.76, 62]);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf - stLen * 0.51, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 1.28, 0.04, trunkR * 1.28), [0.88, 0.90, 0.94, 1.0], [0.82, 68]);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf + stLen * 0.51, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 1.28, 0.04, trunkR * 1.28), [0.88, 0.90, 0.94, 1.0], [0.82, 68]);
+            } else if (exMuffler === 'Twin-Chamber Muscle') {
+                const tcLen = 0.62;
+                const tcW = mufR * 2.28;
+                const tcH = mufR * 1.48;
+                this.addPart(this.staticTrans, 'bevelBox', this.matTRS(xMuf, yLine, lzOut, 0, 0, 0, tcLen, tcH, tcW), st.mufCol, st.spec);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut - mufR * 0.36, 0, 0, Math.PI * 0.5, trunkR * 0.72, tcLen * 0.84, trunkR * 0.72), [0.74, 0.78, 0.84, 1.0], [0.64, 48]);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut + mufR * 0.36, 0, 0, Math.PI * 0.5, trunkR * 0.72, tcLen * 0.84, trunkR * 0.72), [0.74, 0.78, 0.84, 1.0], [0.64, 48]);
+                for (const bx of [-0.16, 0.0, 0.16]) {
+                    this.addPart(this.staticOpaque, 'box', this.matTRS(xMuf + bx, yLine, lzOut, 0, 0, 0, 0.024, tcH * 0.90, tcW * 0.90), st.col, [0.55, 40]);
+                }
+                for (const rx of [-0.21, 0.21]) {
+                    this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(xMuf + rx, yLine, lzOut, 0, 0, 0, 0.032, tcH * 1.04, tcW * 1.03), [0.28, 0.32, 0.38, 1.0], [0.68, 52]);
+                }
+            } else {
+                const mufLen = exType === 'Inconel 4-1' ? 0.42 : 0.56;
+                this.addPart(this.staticTrans, 'bevelBox', this.matTRS(xMuf, yLine, lzOut, 0, 0, 0, mufLen, mufR * 1.48, mufR * 1.94), st.mufCol, st.spec);
+                this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine, lzOut, 0, 0, Math.PI * 0.5, trunkR * 0.88, mufLen * 0.92, trunkR * 0.88), [0.78, 0.82, 0.88, 1.0], [0.65, 52]);
+                this.addPart(this.staticOpaque, 'box', this.matTRS(xMuf - 0.09, yLine, lzOut, 0, 0, 0, 0.024, mufR * 1.32, mufR * 1.70), st.col, [0.5, 36]);
+                this.addPart(this.staticOpaque, 'box', this.matTRS(xMuf + 0.09, yLine, lzOut, 0, 0, 0, 0.024, mufR * 1.32, mufR * 1.70), st.col, [0.5, 36]);
+                if (st.valved) {
+                    const valveZ = lzOut + (lzOut <= 0 ? -mufR * 1.12 : mufR * 1.12);
+                    this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf + 0.16, yLine + mufR * 1.05, lzOut, 0, 0, 0, 0.056, 0.12, 0.056), [0.84, 0.64, 0.24, 1.0], [0.78, 62]);
+                    this.addPart(this.staticOpaque, 'cyl', this.matTRS(xMuf, yLine + trunkR * 0.96, valveZ, 0, 0, 0, 0.042, 0.09, 0.042), [0.84, 0.64, 0.24, 1.0], [0.78, 62]);
+                    this.addPipe(this.staticOpaque, [[xMuf - 0.34, yLine, lzOut], [xMuf, yLine, valveZ], [xTip - 0.28, yLine, lzOut]], trunkR * 0.72, st.tipCol, [0.80, 64]);
+                }
             }
         }
     }
@@ -1060,7 +1106,7 @@ addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf,
     for (const tp of tipPositions) {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.08, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR, 0.32, tipR), st.tipCol, [0.85, 72]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.25, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR * 0.82, 0.02, tipR * 0.82), [0.06, 0.07, 0.09, 1.0], [0.1, 8]);
-        this.exhaustTips.push({ x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' });
+        this.exhaustTips.push({ x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' || exMuffler === 'Sem Silenciador' });
     }
 
     for (let pi = 0; pi < pathItems.length; pi++) {
@@ -1107,7 +1153,7 @@ buildStandaloneExhaustScene() {
     const n = Math.max(1, Math.min(16, parseInt(String(this.config.cilindros), 10) || 4));
     const fmt = ['I', 'V', 'VR', 'W', 'B', 'WANKEL'].includes(this.config.formato) ? this.config.formato : 'I';
     const supportsJunc = EXHAUST_JUNCTION_FORMATS.includes(fmt);
-    const { exType, tipsMode, exJunc, pipeR, st } = this.getExhaustParams();
+    const { exType, exMuffler, tipsMode, exJunc, pipeR, st } = this.getExhaustParams();
     const effJunc = supportsJunc ? exJunc : 'Sem União';
     const runnerR = Math.max(0.036, Math.min(0.095, pipeR * 0.66));
 
@@ -1146,7 +1192,7 @@ buildStandaloneExhaustScene() {
         this.addPart(this.staticOpaque, 'cone', this.matTRS(xCol + 0.08, yLine, lz, 0, 0, -Math.PI * 0.5, runnerR * 1.85, 0.22, runnerR * 1.85), st.catCol, st.spec);
     }
 
-    this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, tipsMode, exJunc: effJunc, placeCatBeforeJunc: false });
+    this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, exMuffler, tipsMode, exJunc: effJunc, placeCatBeforeJunc: false });
     this.baseDist = 5.4;
 }
 
@@ -2296,6 +2342,7 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
     const dmpType = this.config.damper || 'Elastómero OEM';
     const exDia = Math.round(this.config.exhaustDiameter || 63);
     const exType = this.config.exhaustType || 'Aço Inox';
+    const exMuffler = resolveExhaustMuffler(this.config.exhaustType, this.config.exhaustMuffler);
     const lenMm = Math.round(n * bore * (fmt === 'V' || fmt === 'B' ? 0.65 : 1.15));
     const widMm = Math.round(bore * (fmt === 'B' ? 5.2 : fmt === 'V' || fmt === 'W' ? 3.8 : 2.3));
     return {
@@ -2355,8 +2402,8 @@ private getInspectMetas(): Record<string, PartInspectMeta> {
             nameEn: `Exhaust Manifold & System`,
             sizePt: `Linha Ø ${exDia} mm`,
             sizeEn: `Piping Ø ${exDia} mm`,
-            matPt: exType,
-            matEn: exType,
+            matPt: `${exType} · ${exMuffler}`,
+            matEn: `${exType} · ${exMuffler}`,
             explode: [0, 0.45, -1.95],
         },
         turbo: {
@@ -4208,7 +4255,7 @@ rebuildScene() {
             gbInfo = this.addGearboxModel(gbStartX, Math.max(0.56, fwProf.r * 1.14));
         }
 
-        const { exType, tipsMode, exJunc, pipeR, st } = this.getExhaustParams();
+        const { exType, exMuffler, tipsMode, exJunc, pipeR, st } = this.getExhaustParams();
         const supportsExhJunc = EXHAUST_JUNCTION_FORMATS.includes(fmt);
         const effExJunc = supportsExhJunc ? exJunc : 'Sem União';
         const isDualExhaust = exhaustAnchors.length >= 2;
@@ -4231,7 +4278,7 @@ rebuildScene() {
             pathItems.push({ lz, prefixPts: [src, elbow] });
         }
         this.setInspectMeta(inspectMetas.exhaust);
-        this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, tipsMode, exJunc: effExJunc, placeCatBeforeJunc: true });
+        this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, exMuffler, tipsMode, exJunc: effExJunc, placeCatBeforeJunc: true });
         this.setInspectMeta(null);
 
         const xMinAll = -halfLenX - 1.25;

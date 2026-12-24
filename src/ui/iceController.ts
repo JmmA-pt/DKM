@@ -1,6 +1,7 @@
 import { engineAudio } from '../audio/engineAudio';
 import { bindDynoCanvasHover, drawDynoChart, triggerDynoDrawIn } from '../charts/dynoChart';
 import { IceMotor3DViewer } from '../graphics/iceViewer';
+import { LAUNCHER_I18N } from '../i18n/common';
 import { ICE_I18N } from '../i18n/ice';
 import { getRotatingClue } from '../physics/easterEggs';
 import {
@@ -31,8 +32,10 @@ import {
   computeIceDyno,
   computeIdealDamperKg,
   DEFAULT_BOOST_BY_ADM,
+  defaultExhaustMufflerForType,
   evaluateIceLimits,
   EXHAUST_JUNCTION_FORMATS,
+  resolveExhaustMuffler,
   FORMAT_CYL_LIMITS,
   FOUR_STROKE_CAMSHAFTS,
   FOUR_STROKE_VALVE_COUNTS,
@@ -57,6 +60,7 @@ import type {
   IceConfig,
   IceEngineSim,
   IceViewMode,
+  SimPhysicsMode,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
@@ -177,6 +181,7 @@ export function createIceController(
   const gearRatiosWarning = byId<HTMLElement>('gear-ratios-warning');
   const btnGearRatiosReset = byId<HTMLButtonElement>('btn-gear-ratios-reset');
   const selectExhaustType = byId<HTMLSelectElement>('select-exhaust-type');
+  const selectExhaustMuffler = byId<HTMLSelectElement>('select-exhaust-muffler');
   const selectExhaustTips = byId<HTMLSelectElement>('select-exhaust-tips');
   const selectExhaustJunction = byId<HTMLSelectElement>('select-exhaust-junction');
   const rangeExhaustDiameter = byId<HTMLInputElement>('range-exhaust-diameter');
@@ -194,6 +199,7 @@ export function createIceController(
   const throttlePctValue = byId<HTMLElement>('throttle-pct-value');
   const btnSlowMo = byId<HTMLButtonElement>('btn-slow-mo');
   const btnSlowMoLabel = byId<HTMLElement>('btn-slow-mo-label');
+  const selectPhysicsMode = byId<HTMLSelectElement>('settings-ice-physics-mode');
   const btnCutaway = byId<HTMLButtonElement>('btn-3d-cutaway');
   const btnExploded = byId<HTMLButtonElement>('btn-3d-exploded');
   const btnAutoRotate3D = byId<HTMLButtonElement>('btn-3d-autorotate');
@@ -371,6 +377,10 @@ export function createIceController(
         ? Math.max(2.0, Math.min(5.0, Math.round((parseFloat(inputFinalDrive.value) || 3.73) * 100) / 100))
         : 3.73,
       exhaust_type: selectExhaustType ? selectExhaustType.value : 'OEM Catalisador',
+      exhaust_muffler: resolveExhaustMuffler(
+        selectExhaustType ? selectExhaustType.value : 'OEM Catalisador',
+        selectExhaustMuffler ? selectExhaustMuffler.value : undefined
+      ),
       exhaust_tips: selectExhaustTips ? selectExhaustTips.value : 'Simples',
       exhaust_junction:
         EXHAUST_JUNCTION_FORMATS.includes(fmtVal) && selectExhaustJunction
@@ -501,6 +511,7 @@ export function createIceController(
       ),
       efficiency: metrics.drivetrainEfficiency,
       dyn: computeChassisTrackDynamics(chassis),
+      physicsMode: appState.getSimPhysicsMode(),
     });
   }
 
@@ -1333,6 +1344,7 @@ export function createIceController(
         clutchCount: p.clutch_count,
         finalDrive: p.final_drive,
         exhaustType: p.exhaust_type,
+        exhaustMuffler: p.exhaust_muffler,
         exhaustTips: p.exhaust_tips,
         exhaustJunction: p.exhaust_junction,
         exhaustDiameter: p.exhaust_diameter,
@@ -1490,6 +1502,11 @@ export function createIceController(
     setFieldVisible(selectExhaustJunction, supportsJunc);
 
     const exType = selectExhaustType ? selectExhaustType.value : 'OEM Catalisador';
+    const exMuffler = resolveExhaustMuffler(
+      exType,
+      selectExhaustMuffler ? selectExhaustMuffler.value : undefined
+    );
+    const mufShort = (t.exhMufflerShort as Record<string, string>)[exMuffler] || exMuffler;
     const exJunc = supportsJunc && selectExhaustJunction ? selectExhaustJunction.value : 'Sem União';
     const juncShort = supportsJunc
       ? (t.exhJunctionShort as Record<string, string>)[exJunc] || exJunc
@@ -1498,7 +1515,7 @@ export function createIceController(
       ? Math.max(35, Math.min(140, Math.round(parseFloat(inputExhaustDiameter.value) || 63)))
       : 63;
     const noteTxt = (t.exhFlowNotes as Record<string, string>)[exType] || exType;
-    if (exhaustSoundNote) exhaustSoundNote.textContent = `${noteTxt} · ${juncShort} · ${exDiam} mm`;
+    if (exhaustSoundNote) exhaustSoundNote.textContent = `${noteTxt} · ${mufShort} · ${juncShort} · ${exDiam} mm`;
 
     if (btnElViewBoth) btnElViewBoth.classList.toggle('ativo', viewMode === 'electric');
     if (btnElViewMotor) btnElViewMotor.classList.toggle('ativo', viewMode === 'emotor');
@@ -1517,6 +1534,24 @@ export function createIceController(
     atualizarMotor3D();
   }
 
+  function syncSimPhysicsSelect() {
+    if (!selectPhysicsMode) return;
+    const mode = appState.getSimPhysicsMode();
+    const ct = LAUNCHER_I18N[currentLang];
+    Array.from(selectPhysicsMode.options).forEach((opt) => {
+      const k = opt.value as SimPhysicsMode;
+      if (ct.simPhysicsOpts[k]) opt.textContent = ct.simPhysicsOpts[k];
+    });
+    selectPhysicsMode.value = mode;
+    selectPhysicsMode.title = ct.simPhysicsTitles[mode] || '';
+    selectPhysicsMode.classList.toggle('is-custom-mode', mode !== 'realistic');
+  }
+
+  selectPhysicsMode?.addEventListener('change', () => {
+    appState.setSimPhysicsMode(selectPhysicsMode.value as SimPhysicsMode);
+  });
+  appState.onSimPhysicsModeChange(() => syncSimPhysicsSelect());
+
   function applyLanguage() {
     const t = ICE_I18N[currentLang];
     if (
@@ -1533,6 +1568,7 @@ export function createIceController(
     setTxt('btn-3d-reset', t.resetView);
     setTxt('btn-top-all', t.topAll);
     if (btnTopAll) btnTopAll.title = t.topAllTitle;
+    syncSimPhysicsSelect();
     setTxt('lbl-throttle-pos', t.throttleLabel);
     setTxt('lbl-tel-rpm', t.telRpm);
     setTxt('lbl-tel-gear', t.telGear);
@@ -1639,6 +1675,7 @@ export function createIceController(
     mapOpts(selectClutchType, t.clutchOpts as Record<string, string>);
     mapOpts(selectClutchCount, t.clutchCountOpts as Record<string, string>);
     mapOpts(selectExhaustType, t.exhTypeOpts as Record<string, string>);
+    mapOpts(selectExhaustMuffler, t.exhMufflerOpts as Record<string, string>);
     mapOpts(selectExhaustTips, t.exhTipsOpts as Record<string, string>);
     mapOpts(selectExhaustJunction, t.exhJunctionOpts as Record<string, string>);
     mapOpts(selectHybridType, t.hybridTypeOpts as Record<string, string>);
@@ -1660,6 +1697,7 @@ export function createIceController(
     setTxt('lbl-gear-ratios', t.lblGearRatios);
     setTxt('btn-gear-ratios-reset', t.btnGearReset);
     setTxt('lbl-exh-type', t.lblExhType);
+    setTxt('lbl-exh-muffler', t.lblExhMuffler);
     setTxt('lbl-exh-tips', t.lblExhTips);
     setTxt('lbl-exh-junction', t.lblExhJunction);
     if (selectExhaustJunction) selectExhaustJunction.title = t.exhJuncTitle;
@@ -1965,12 +2003,19 @@ export function createIceController(
     });
   }
 
+  if (selectExhaustType && selectExhaustMuffler) {
+    selectExhaustType.addEventListener('change', () => {
+      selectExhaustMuffler.value = defaultExhaustMufflerForType(selectExhaustType.value);
+    });
+  }
+
   [
     selectGearboxType,
     selectGearboxSpeeds,
     selectClutchType,
     selectClutchCount,
     selectExhaustType,
+    selectExhaustMuffler,
     selectExhaustTips,
     selectExhaustJunction,
     selectEmotorArch,
@@ -2341,6 +2386,12 @@ export function createIceController(
       }
 
       if (selectExhaustType && cfg.exhaust_type) selectExhaustType.value = String(cfg.exhaust_type);
+      if (selectExhaustMuffler) {
+        selectExhaustMuffler.value = resolveExhaustMuffler(
+          selectExhaustType ? selectExhaustType.value : cfg.exhaust_type ? String(cfg.exhaust_type) : undefined,
+          cfg.exhaust_muffler ? String(cfg.exhaust_muffler) : undefined
+        );
+      }
       if (selectExhaustTips && cfg.exhaust_tips) selectExhaustTips.value = String(cfg.exhaust_tips);
       if (selectExhaustJunction && cfg.exhaust_junction) {
         if (EXHAUST_JUNCTION_FORMATS.includes(selectFormato ? selectFormato.value : 'I')) {

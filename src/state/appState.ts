@@ -1,5 +1,5 @@
 import { DEFAULT_CHASSIS_CONFIG, sanitizeChassisConfig } from '../physics/chassisPhysics';
-import type { AppLang, ChassisConfig, PowertrainMode, TachometerMode } from '../types/powertrain';
+import type { AppLang, ChassisConfig, PowertrainMode, SimPhysicsMode, TachometerMode } from '../types/powertrain';
 
 type BoolListener = (enabled: boolean) => void;
 
@@ -10,6 +10,7 @@ const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
 const TACH_MODE_STORAGE_KEY = 'dkm_tachometer_mode';
 const CHASSIS_CONFIG_STORAGE_KEY = 'dkm_chassis_config';
+const SIM_PHYSICS_MODE_STORAGE_KEY = 'dkm_sim_physics_mode';
 export const DEFAULT_GARAGE_RGB = '#73777d';
 
 export interface GaragePalette {
@@ -77,6 +78,7 @@ class AppStateStore {
   private cadRealismEnabled = false;
   private garageRgb = '';
   private tachMode: TachometerMode = 'digital';
+  private simPhysicsMode: SimPhysicsMode = 'realistic';
   private chassisConfig: ChassisConfig = { ...DEFAULT_CHASSIS_CONFIG };
   private perfListeners = new Set<BoolListener>();
   private studioListeners = new Set<BoolListener>();
@@ -84,6 +86,7 @@ class AppStateStore {
   private cadRealismListeners = new Set<BoolListener>();
   private garageRgbListeners = new Set<() => void>();
   private tachListeners = new Set<(mode: TachometerMode) => void>();
+  private simPhysicsListeners = new Set<(mode: SimPhysicsMode) => void>();
   private chassisListeners = new Set<(cfg: ChassisConfig) => void>();
 
   constructor() {
@@ -99,6 +102,13 @@ class AppStateStore {
         savedTach === 'analog' || savedTach === 'mix' || savedTach === 'digital'
           ? savedTach
           : 'digital';
+      const savedSimPhysics = localStorage.getItem(SIM_PHYSICS_MODE_STORAGE_KEY);
+      this.simPhysicsMode =
+        savedSimPhysics === 'realistic' ||
+        savedSimPhysics === 'free_dyno' ||
+        savedSimPhysics === 'vacuum'
+          ? savedSimPhysics
+          : 'realistic';
       const savedChassis = localStorage.getItem(CHASSIS_CONFIG_STORAGE_KEY);
       if (savedChassis) {
         this.chassisConfig = sanitizeChassisConfig(JSON.parse(savedChassis) as Partial<ChassisConfig>);
@@ -110,6 +120,7 @@ class AppStateStore {
       this.cadRealismEnabled = false;
       this.garageRgb = '';
       this.tachMode = 'digital';
+      this.simPhysicsMode = 'realistic';
       this.chassisConfig = { ...DEFAULT_CHASSIS_CONFIG };
     }
   }
@@ -382,6 +393,27 @@ class AppStateStore {
   public onChassisConfigChange(cb: (cfg: ChassisConfig) => void): () => void {
     this.chassisListeners.add(cb);
     return () => this.chassisListeners.delete(cb);
+  }
+
+  public getSimPhysicsMode(): SimPhysicsMode {
+    return this.simPhysicsMode;
+  }
+
+  public setSimPhysicsMode(next: SimPhysicsMode): void {
+    const clean: SimPhysicsMode =
+      next === 'realistic' || next === 'free_dyno' || next === 'vacuum' ? next : 'realistic';
+    this.simPhysicsMode = clean;
+    try {
+      localStorage.setItem(SIM_PHYSICS_MODE_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage errors
+    }
+    for (const cb of this.simPhysicsListeners) cb(clean);
+  }
+
+  public onSimPhysicsModeChange(cb: (mode: SimPhysicsMode) => void): () => void {
+    this.simPhysicsListeners.add(cb);
+    return () => this.simPhysicsListeners.delete(cb);
   }
 }
 

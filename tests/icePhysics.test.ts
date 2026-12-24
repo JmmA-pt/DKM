@@ -5,11 +5,15 @@ import {
   computeIceDyno,
   computeIdealDamperKg,
   computeUnitFireAngles,
+  defaultExhaustMufflerForType,
   evaluateCylinderStrokePhase,
   evaluateIceLimits,
   evaluateWankelStrokeState,
+  EXHAUST_MUFFLERS,
+  EXHAUST_MUFFLER_SPECS,
   FORMAT_CYL_LIMITS,
   getEngineFiringOrder,
+  resolveExhaustMuffler,
   WANKEL_APEX_SEALS,
   WANKEL_PORTING_TYPES,
 } from '../src/physics/icePhysics';
@@ -536,5 +540,37 @@ describe('icePhysics', () => {
       makeBaseIceConfig({ admissao: 'Supercompressor', sc_bar: 1.0, boost_control: 'bypass_sc' })
     );
     expect(scBypass.peakPowerKw).toBeGreaterThan(scBase.peakPowerKw);
+  });
+
+  it('resolves exhaust muffler defaults and applies muffler dyno trade-offs', () => {
+    expect(defaultExhaustMufflerForType('OEM Catalisador')).toBe('OEM Câmara');
+    expect(defaultExhaustMufflerForType('Sport Cat-Back')).toBe('Straight-Through');
+    expect(defaultExhaustMufflerForType('Inconel 4-1')).toBe('Straight-Through');
+    expect(defaultExhaustMufflerForType('Titânio Valvetronic')).toBe('Valvetronic');
+    expect(defaultExhaustMufflerForType('Straight Pipe')).toBe('Sem Silenciador');
+
+    expect(resolveExhaustMuffler('Straight Pipe', undefined)).toBe('Sem Silenciador');
+    expect(resolveExhaustMuffler('Straight Pipe', 'Ressonador / Glasspack')).toBe(
+      'Ressonador / Glasspack'
+    );
+    expect(resolveExhaustMuffler('OEM Catalisador', 'Unknown')).toBe('OEM Câmara');
+
+    const oem = computeIceDyno(makeBaseIceConfig({ exhaust_muffler: 'OEM Câmara' }));
+    const muscle = computeIceDyno(makeBaseIceConfig({ exhaust_muffler: 'Twin-Chamber Muscle' }));
+    const straightThru = computeIceDyno(makeBaseIceConfig({ exhaust_muffler: 'Straight-Through' }));
+    const mufDelete = computeIceDyno(makeBaseIceConfig({ exhaust_muffler: 'Sem Silenciador' }));
+
+    expect(mufDelete.peakPowerKw).toBeGreaterThan(oem.peakPowerKw);
+    expect(straightThru.peakPowerKw).toBeGreaterThan(oem.peakPowerKw);
+    expect(muscle.peakTorqueNm).toBeGreaterThan(oem.peakTorqueNm);
+    expect(EXHAUST_MUFFLER_SPECS['Sem Silenciador'].hasMuf).toBe(false);
+    expect(EXHAUST_MUFFLER_SPECS.Valvetronic.valved).toBe(true);
+
+    for (const muf of EXHAUST_MUFFLERS) {
+      expect(ICE_I18N.pt.exhMufflerOpts[muf]).toBeTruthy();
+      expect(ICE_I18N.en.exhMufflerOpts[muf]).toBeTruthy();
+      expect(ICE_I18N.pt.exhMufflerShort[muf]).toBeTruthy();
+      expect(ICE_I18N.en.exhMufflerShort[muf]).toBeTruthy();
+    }
   });
 });

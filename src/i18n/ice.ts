@@ -84,6 +84,7 @@ export const ICE_I18N = {
         btnGearReset: 'Repor',
         exhPanelTitle: 'ESCAPE',
         lblExhType: 'TIPO DE ESCAPE',
+        lblExhMuffler: 'SILENCIADOR / PANELA',
         lblExhTips: 'SAÍDA / PONTEIRAS',
         lblExhJunction: 'UNIÃO / JUNÇÃO (B · VR · V · W)',
         exhJuncTitle: 'Disponível para motores Boxer (B), VR, V e W',
@@ -156,6 +157,22 @@ export const ICE_I18N = {
             'Inconel 4-1': 'Inconel Competição 4-1',
             'Titânio Valvetronic': 'Titânio Valvetronic',
             'Straight Pipe': 'Linha Direta (Straight)'
+        },
+        exhMufflerOpts: {
+            'OEM Câmara': 'Câmara OEM (Silencioso)',
+            'Ressonador / Glasspack': 'Ressonador / Glasspack',
+            'Straight-Through': 'Straight-Through (Desportivo)',
+            'Twin-Chamber Muscle': 'Twin-Chamber (Grave Muscle)',
+            'Valvetronic': 'Valvetronic (Válvula Ativa)',
+            'Sem Silenciador': 'Sem Silenciador (Muffler Delete)'
+        },
+        exhMufflerShort: {
+            'OEM Câmara': 'OEM Câmara',
+            'Ressonador / Glasspack': 'Glasspack',
+            'Straight-Through': 'Straight-Thru',
+            'Twin-Chamber Muscle': 'Twin-Chamber',
+            'Valvetronic': 'Valvetronic',
+            'Sem Silenciador': 'S/ Silenciador'
         },
         exhTipsOpts: {
             'Simples': 'Simples',
@@ -586,6 +603,7 @@ export const ICE_I18N = {
         btnGearReset: 'Reset',
         exhPanelTitle: 'EXHAUST',
         lblExhType: 'EXHAUST TYPE',
+        lblExhMuffler: 'MUFFLER / SILENCER',
         lblExhTips: 'TIPS / OUTLET',
         lblExhJunction: 'EXHAUST JUNCTION (B · VR · V · W)',
         exhJuncTitle: 'Available only for Boxer (B), VR, V, and W engines',
@@ -658,6 +676,22 @@ export const ICE_I18N = {
             'Inconel 4-1': 'Inconel 4-1 Race',
             'Titânio Valvetronic': 'Titanium Valvetronic',
             'Straight Pipe': 'Straight Pipe (Decat)'
+        },
+        exhMufflerOpts: {
+            'OEM Câmara': 'OEM Chambered (Quiet)',
+            'Ressonador / Glasspack': 'Resonator / Glasspack',
+            'Straight-Through': 'Straight-Through (Sport)',
+            'Twin-Chamber Muscle': 'Twin-Chamber (Deep Muscle)',
+            'Valvetronic': 'Valvetronic (Active Valve)',
+            'Sem Silenciador': 'Muffler Delete (No Muffler)'
+        },
+        exhMufflerShort: {
+            'OEM Câmara': 'Chambered',
+            'Ressonador / Glasspack': 'Glasspack',
+            'Straight-Through': 'Straight-Thru',
+            'Twin-Chamber Muscle': 'Twin-Chamber',
+            'Valvetronic': 'Valvetronic',
+            'Sem Silenciador': 'No Muffler'
         },
         exhTipsOpts: {
             'Simples': 'Single',

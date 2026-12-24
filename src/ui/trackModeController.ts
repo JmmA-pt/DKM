@@ -685,6 +685,7 @@ export function createTrackModeController(hooks: {
         clutchType: activeIceConfig.clutch_type,
         finalDrive: activeIceConfig.final_drive,
         exhaustType: activeIceConfig.exhaust_type,
+        exhaustMuffler: activeIceConfig.exhaust_muffler,
         exhaustTips: activeIceConfig.exhaust_tips,
         exhaustJunction: activeIceConfig.exhaust_junction,
         exhaustDiameter: activeIceConfig.exhaust_diameter,

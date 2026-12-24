@@ -1,5 +1,6 @@
 import { engineAudio } from '../audio/engineAudio';
 import { Chassis3DViewer } from '../graphics/chassisViewer';
+import { LAUNCHER_I18N } from '../i18n/common';
 import {
   BRAKE_MATERIAL_SPECS,
   BRAKE_PISTON_OPTIONS,
@@ -17,6 +18,7 @@ import {
   DRIVETRAIN_TYPE_SPECS,
   ENGINE_POSITION_SPECS,
   getOptionLabel,
+  resolveSimPhysicsFlags,
   SUSPENSION_MATERIAL_SPECS,
   SUSPENSION_TYPE_SPECS,
   type ChassisOptionSpec,
@@ -61,6 +63,7 @@ import type {
   EvEngineSim,
   IceConfig,
   IceEngineSim,
+  SimPhysicsMode,
   SuspensionMaterial,
   SuspensionType,
 } from '../types/powertrain';
@@ -242,6 +245,7 @@ export function createChassisController(hooks: {
   const canvas = byId<HTMLCanvasElement>('chassis-3d-canvas');
   const btnBackMotorTop = byId<HTMLButtonElement>('chassis-btn-back-motor');
   const btnBackLauncher = byId<HTMLButtonElement>('chassis-btn-back-launcher');
+  const selectPhysicsMode = byId<HTMLSelectElement>('settings-chassis-physics-mode');
   const btnCutaway = byId<HTMLButtonElement>('chassis-btn-3d-cutaway');
   const btnExploded = byId<HTMLButtonElement>('chassis-btn-3d-exploded');
   const btnAutoRotate = byId<HTMLButtonElement>('chassis-btn-3d-autorotate');
@@ -598,9 +602,10 @@ export function createChassisController(hooks: {
           const chassisDyn = computeChassisTrackDynamics(cfgNow);
           const wheelRadiusM = chassisDyn.wheelRadiusM;
           const vehicleMassKg = Math.max(650, metrics.chassisTotalMassKg + ptCache.powertrainWeightKg);
+          const simFlags = resolveSimPhysicsFlags(appState.getSimPhysicsMode());
+          const effDrivetrain = simFlags.drivetrainLosses ? metrics.drivetrainEfficiency : 1.0;
 
-          // Road-load dyno resistance: realistic aero drag, tire rolling resistance, and roller load
-          // without aggressive artificial eddy-current braking so the car's brakes still do most of the stopping work.
+          // Road-load dyno resistance driven by the active simulation physics preset's 9 flags
           const computeRoadAndRollerDragN = (speedMs: number) =>
             computeVehicleDragForceN({
               massKg: vehicleMassKg,
@@ -608,8 +613,9 @@ export function createChassisController(hooks: {
               crr: chassisDyn.crr,
               speedMs,
               downforceClA: chassisDyn.downforceClA,
+              flags: simFlags,
             }) +
-            vehicleMassKg * (0.36 + 0.0024 * speedMs);
+            (simFlags.dynoRollers ? vehicleMassKg * (0.09 + 0.0008 * speedMs) : 0);
 
           const applyCoastResistance = (stepDt: number, extraEngineBrakeForceN = 0, massRef = vehicleMassKg) => {
             if (wheelSpeedKmh > 0.1) {
@@ -624,7 +630,9 @@ export function createChassisController(hooks: {
 
           const applyBraking = (stepDt: number) => {
             if (wheelSpeedKmh > 0.25) {
-              const fadePenalty = brakeHeat * (1 - metrics.thermalFadeResistancePct / 135) * 0.22;
+              const fadePenalty = simFlags.brakeFade
+                ? brakeHeat * (1 - metrics.thermalFadeResistancePct / 135) * 0.22
+                : 0;
               const effBrakeG = Math.max(0.45, metrics.brakeDecelG * (1 - fadePenalty));
               const speedMs = wheelSpeedKmh / 3.6;
               const roadDragMs2 = computeRoadAndRollerDragN(speedMs) / vehicleMassKg;
@@ -733,14 +741,18 @@ export function createChassisController(hooks: {
                       ? Math.max(0, Math.min(1, 1 - (gearRpmNow - ptCache.maxRpm) / (ptCache.maxRpm * 0.015)))
                       : 1;
                   const rawWheelForceN =
-                    (sample.torqueNm * totalDriveRatio * metrics.drivetrainEfficiency * thr * revCutFactor) /
+                    (sample.torqueNm * totalDriveRatio * effDrivetrain * thr * revCutFactor) /
                     wheelRadiusM;
-                  // Downforce + launch grip limit tire traction dynamically without artificial top-speed cutoffs
-                  const downforceN = 0.5 * 1.225 * chassisDyn.downforceClA * speedMs * speedMs;
+                  // Downforce + launch grip limit tire traction dynamically when enabled
+                  const downforceN = simFlags.aeroAppendages
+                    ? 0.5 * 1.225 * chassisDyn.downforceClA * speedMs * speedMs
+                    : 0;
                   const launchGrip = speedMs < 24 ? Math.max(0.82, metrics.launchGripMult) : 1.0;
                   const maxTractionForceN =
                     (vehicleMassKg * 9.81 + downforceN) * Math.min(2.25, chassisDyn.muBase * 1.05 * launchGrip);
-                  const wheelForceN = Math.min(rawWheelForceN, maxTractionForceN);
+                  const wheelForceN = simFlags.tireGripLimit
+                    ? Math.min(rawWheelForceN, maxTractionForceN)
+                    : rawWheelForceN;
 
                   // Freewheel dyno torque/power measurement at the hubs/rollers (reflects drivetrain efficiency & grip)
                   measuredDynoTorqueNm = Math.max(0, (wheelForceN * wheelRadiusM) / Math.max(0.4, totalDriveRatio));
@@ -749,11 +761,13 @@ export function createChassisController(hooks: {
                   if (measuredDynoPowerKw > peakDynoPowerKw) peakDynoPowerKw = measuredDynoPowerKw;
 
                   const dragN = computeRoadAndRollerDragN(speedMs);
-                  const effectiveMassKg = computeEffectiveInertialMassKg(
-                    vehicleMassKg,
-                    totalDriveRatio,
-                    metrics.unsprungWeightDeltaKg
-                  );
+                  const effectiveMassKg = simFlags.rotationalInertia
+                    ? computeEffectiveInertialMassKg(
+                        vehicleMassKg,
+                        totalDriveRatio,
+                        metrics.unsprungWeightDeltaKg
+                      )
+                    : vehicleMassKg;
                   const accelMs2 = Math.max(-4.5, Math.min(26, (wheelForceN - dragN) / effectiveMassKg));
                   const vCurGearTopKmh = Math.max(
                     30,
@@ -772,18 +786,20 @@ export function createChassisController(hooks: {
                       wheelSpeedKmh + (idleCreepKmh - wheelSpeedKmh) * Math.min(1, dt * 1.4)
                     );
                   } else {
-                    const effectiveMassKg = computeEffectiveInertialMassKg(
-                      vehicleMassKg,
-                      totalDriveRatio,
-                      metrics.unsprungWeightDeltaKg
-                    );
+                    const effectiveMassKg = simFlags.rotationalInertia
+                      ? computeEffectiveInertialMassKg(
+                          vehicleMassKg,
+                          totalDriveRatio,
+                          metrics.unsprungWeightDeltaKg
+                        )
+                      : vehicleMassKg;
                     const coupledRpmNow = (speedMs / wheelCircM) * 60 * totalDriveRatio;
                     const rpmLoadFrac = Math.max(0.22, Math.min(1.15, coupledRpmNow / Math.max(1500, ptCache.maxRpm)));
                     const engBrakeFrac = isEv ? 0.16 : 0.18;
                     const engBrakeTorqueNm = Math.max(14, ptCache.peakTorqueNm * engBrakeFrac * rpmLoadFrac);
                     const engBrakeForceN =
-                      speedMs > 1.0
-                        ? (engBrakeTorqueNm * totalDriveRatio * (2 - metrics.drivetrainEfficiency)) / wheelRadiusM
+                      simFlags.engineBraking && speedMs > 1.0
+                        ? (engBrakeTorqueNm * totalDriveRatio * (2 - effDrivetrain)) / wheelRadiusM
                         : 0;
                     applyCoastResistance(dt, engBrakeForceN, effectiveMassKg);
                   }
@@ -1183,12 +1199,31 @@ export function createChassisController(hooks: {
     if (btnCutaway && viewer) {
       btnCutaway.textContent = viewer.cutaway ? t.cutawayOn : t.cutawayOff;
     }
+    syncSimPhysicsSelect();
     explodedHandle?.syncUI();
     populateAllSelects(appState.getChassisConfig());
     syncTelemetryAndCards();
     // After the selects are filled: the bar measures their options.
     menu.setLang(currentLang);
   }
+
+  function syncSimPhysicsSelect() {
+    if (!selectPhysicsMode) return;
+    const mode = appState.getSimPhysicsMode();
+    const ct = LAUNCHER_I18N[currentLang];
+    Array.from(selectPhysicsMode.options).forEach((opt) => {
+      const k = opt.value as SimPhysicsMode;
+      if (ct.simPhysicsOpts[k]) opt.textContent = ct.simPhysicsOpts[k];
+    });
+    selectPhysicsMode.value = mode;
+    selectPhysicsMode.title = ct.simPhysicsTitles[mode] || '';
+    selectPhysicsMode.classList.toggle('is-custom-mode', mode !== 'realistic');
+  }
+
+  selectPhysicsMode?.addEventListener('change', () => {
+    appState.setSimPhysicsMode(selectPhysicsMode.value as SimPhysicsMode);
+  });
+  appState.onSimPhysicsModeChange(() => syncSimPhysicsSelect());
 
   function applyConfigUpdate(patch: Partial<ChassisConfig>) {
     const next = appState.setChassisConfig(patch);

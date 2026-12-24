@@ -5,6 +5,7 @@ import {
   getDiscoveredSecretModes,
   markSecretModeDiscovered,
 } from '../src/physics/easterEggs';
+import { EXHAUST_MUFFLERS } from '../src/physics/icePhysics';
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const store = new Map<string, string>(Object.entries(initial));
@@ -56,5 +57,15 @@ describe('getDiscoveredEasterEggIds and secret modes', () => {
     expect(getDiscoveredSecretModes()).toEqual([]);
     expect(markSecretModeDiscovered('steam')).toBe(true);
     expect(getDiscoveredSecretModes()).toEqual(['steam']);
+  });
+
+  it('assigns an explicit valid exhaust_muffler to every secret engine', () => {
+    const valid = new Set<string>(EXHAUST_MUFFLERS);
+    for (const egg of ENGINE_EASTER_EGGS) {
+      expect(egg.config.exhaust_muffler, egg.id).toBeTruthy();
+      expect(valid.has(egg.config.exhaust_muffler!), `${egg.id}: ${egg.config.exhaust_muffler}`).toBe(
+        true
+      );
+    }
   });
 });

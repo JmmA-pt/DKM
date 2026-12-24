@@ -14,6 +14,8 @@ import type {
   DrivetrainType,
   EnginePosition,
   IceConfig,
+  SimPhysicsFlags,
+  SimPhysicsMode,
   SuspensionMaterial,
   SuspensionType,
   VehicleArchetypeId,
@@ -1464,9 +1466,50 @@ export function computeChassisTrackDynamics(raw: ChassisConfig): ChassisTrackDyn
   };
 }
 
+export const SIM_PHYSICS_PRESETS: Record<SimPhysicsMode, SimPhysicsFlags> = {
+  realistic: {
+    aeroDrag: true,
+    aeroAppendages: true,
+    wheelRolling: true,
+    tireGripLimit: true,
+    drivetrainLosses: true,
+    rotationalInertia: true,
+    engineBraking: true,
+    dynoRollers: true,
+    brakeFade: true,
+  },
+  free_dyno: {
+    aeroDrag: false,
+    aeroAppendages: false,
+    wheelRolling: false,
+    tireGripLimit: false,
+    drivetrainLosses: true,
+    rotationalInertia: true,
+    engineBraking: true,
+    dynoRollers: true,
+    brakeFade: false,
+  },
+  vacuum: {
+    aeroDrag: false,
+    aeroAppendages: false,
+    wheelRolling: false,
+    tireGripLimit: false,
+    drivetrainLosses: false,
+    rotationalInertia: false,
+    engineBraking: false,
+    dynoRollers: false,
+    brakeFade: false,
+  },
+};
+
+export function resolveSimPhysicsFlags(mode?: SimPhysicsMode): SimPhysicsFlags {
+  return SIM_PHYSICS_PRESETS[mode || 'realistic'] || SIM_PHYSICS_PRESETS.realistic;
+}
+
 /**
  * Computes longitudinal resistive force (N) from aerodynamic drag,
- * downforce-induced drag, and speed-loaded tire rolling resistance.
+ * downforce-induced appendage drag, and speed-loaded tire rolling resistance.
+ * Optional `flags` toggle individual physical forces (defaults to full realistic).
  */
 export function computeVehicleDragForceN(params: {
   massKg: number;
@@ -1474,16 +1517,24 @@ export function computeVehicleDragForceN(params: {
   crr: number;
   speedMs: number;
   downforceClA?: number;
+  flags?: Partial<SimPhysicsFlags>;
 }): number {
   const g = 9.81;
   const v = Math.max(0, params.speedMs);
-  const clA = Math.max(0, params.downforceClA ?? 0);
-  const effectiveCdA = Math.max(0.3, params.cdA) + clA * 0.04;
+  const f = params.flags
+    ? { ...SIM_PHYSICS_PRESETS.realistic, ...params.flags }
+    : SIM_PHYSICS_PRESETS.realistic;
+  const clA = f.aeroAppendages ? Math.max(0, params.downforceClA ?? 0) : 0;
   const dynPressure = 0.5 * 1.225 * v * v;
-  const aeroDragN = dynPressure * effectiveCdA;
+  const bodyAeroN = f.aeroDrag ? dynPressure * Math.max(0.3, params.cdA) : 0;
+  const appendageAeroN = f.aeroAppendages ? dynPressure * (clA * 0.16) : 0;
   const normalLoadN = Math.max(100, params.massKg) * g + dynPressure * clA;
-  const rollingN = normalLoadN * Math.max(0.004, params.crr) * (1 + 0.00012 * v * v);
-  return aeroDragN + rollingN;
+  // Tire hysteresis rises noticeably past 250 km/h (69.44 m/s)
+  const highSpeedTireTerm = v > 69.44 ? 0.00016 * (v - 69.44) * (v - 69.44) : 0;
+  const rollingN = f.wheelRolling
+    ? normalLoadN * Math.max(0.004, params.crr) * (1 + 0.00012 * v * v + highSpeedTireTerm)
+    : 0;
+  return bodyAeroN + appendageAeroN + rollingN;
 }
 
 /**
@@ -1519,19 +1570,28 @@ export function computeInGearRevRate(p: {
   vehicleMassKg: number;
   efficiency: number;
   dyn: ChassisTrackDynamics;
+  physicsMode?: SimPhysicsMode;
 }): number {
+  const flags = resolveSimPhysicsFlags(p.physicsMode);
   // A small engine pulls something lighter than a car, such as a motorbike
   const massKg = Math.min(p.vehicleMassKg, Math.max(40, p.peakPowerKw * 20));
   const turnsPerMetre = p.driveRatio / (2 * Math.PI * p.dyn.wheelRadiusM);
-  const driveN = (p.torqueNm * p.driveRatio * p.efficiency) / p.dyn.wheelRadiusM;
-  const dragN = computeVehicleDragForceN({
-    ...p.dyn,
-    massKg,
-    cdA: p.dyn.cdA * Math.sqrt(massKg / p.vehicleMassKg),
-    speedMs: p.rpm / 60 / turnsPerMetre,
-  });
-  // Drag never takes it all, so every engine reaches its limit in every gear
-  const netN = Math.max(driveN * 0.3, driveN - dragN);
-  const inertiaKg = massKg + p.rotInertia * (p.driveRatio / p.dyn.wheelRadiusM) ** 2;
+  const eff = flags.drivetrainLosses ? p.efficiency : 1.0;
+  const driveN = (p.torqueNm * p.driveRatio * eff) / p.dyn.wheelRadiusM;
+  const speedMs = p.rpm / 60 / turnsPerMetre;
+  const dragN =
+    computeVehicleDragForceN({
+      ...p.dyn,
+      massKg,
+      cdA: p.dyn.cdA * Math.sqrt(massKg / p.vehicleMassKg),
+      speedMs,
+      flags,
+    }) + (flags.dynoRollers ? massKg * (0.09 + 0.0008 * speedMs) : 0);
+  // In realistic mode the car genuinely hits its aerodynamic top-speed wall;
+  // in free_dyno / vacuum aero & rolling drag are off so every gear pulls cleanly to redline.
+  const netN = flags.aeroDrag ? Math.max(0, driveN - dragN) : Math.max(driveN * 0.15, driveN - dragN);
+  const inertiaKg = flags.rotationalInertia
+    ? massKg + p.rotInertia * (p.driveRatio / p.dyn.wheelRadiusM) ** 2
+    : massKg;
   return (netN / inertiaKg) * 60 * turnsPerMetre * REV_PACE;
 }

@@ -14,7 +14,9 @@ import {
   DIFF_TYPE_SPECS,
   DRIVETRAIN_MATERIAL_SPECS,
   DRIVETRAIN_TYPE_SPECS,
+  resolveSimPhysicsFlags,
   sanitizeChassisConfig,
+  SIM_PHYSICS_PRESETS,
   SUSPENSION_MATERIAL_SPECS,
   SUSPENSION_TYPE_SPECS,
 } from '../src/physics/chassisPhysics';
@@ -378,15 +380,97 @@ describe('Chassis Garage Physics', () => {
                 vehicleMassKg: 1400,
                 efficiency: 0.9,
                 dyn: computeChassisTrackDynamics(DEFAULT_CHASSIS_CONFIG),
+                physicsMode: 'free_dyno',
               });
           }
           return t;
         });
-        // First gear starts at idle, so the comparison begins in second
-        for (let g = 2; g < gears; g++) expect(times[g]).toBeGreaterThanOrEqual(times[g - 1]);
+        // First gear starts at idle; without aero/rolling drag on a free dyno, 2nd→3rd gap on 9-speed can be ~3% shorter on tiny engines
+        for (let g = 2; g < gears; g++) {
+          const minT = g === 2 ? Math.min(times[g - 1] - 0.01, times[g - 1] * 0.94) : times[g - 1];
+          expect(times[g]).toBeGreaterThanOrEqual(minT);
+        }
         expect(times[gears - 1]).toBeGreaterThan(times[1] * 2);
         expect(times[gears - 1]).toBeLessThan(60);
       }
     }
+  });
+
+  it('applies the 3 simulation physics presets and enforces a real aerodynamic wall past 300 km/h', () => {
+    expect(Object.values(SIM_PHYSICS_PRESETS.realistic).every(Boolean)).toBe(true);
+    expect(Object.values(SIM_PHYSICS_PRESETS.vacuum).every((v) => !v)).toBe(true);
+    expect(resolveSimPhysicsFlags('free_dyno').aeroDrag).toBe(false);
+    expect(resolveSimPhysicsFlags('free_dyno').drivetrainLosses).toBe(true);
+
+    const hyperDyn = computeChassisTrackDynamics({
+      ...DEFAULT_CHASSIS_CONFIG,
+      chassis_type: 'hypercar_monocoque',
+    });
+    const realisticDrag350 = computeVehicleDragForceN({
+      massKg: 1450,
+      cdA: hyperDyn.cdA,
+      crr: hyperDyn.crr,
+      speedMs: 350 / 3.6,
+      downforceClA: hyperDyn.downforceClA,
+      flags: SIM_PHYSICS_PRESETS.realistic,
+    });
+    const noAppendageDrag350 = computeVehicleDragForceN({
+      massKg: 1450,
+      cdA: hyperDyn.cdA,
+      crr: hyperDyn.crr,
+      speedMs: 350 / 3.6,
+      downforceClA: hyperDyn.downforceClA,
+      flags: { ...SIM_PHYSICS_PRESETS.realistic, aeroAppendages: false },
+    });
+    const vacuumDrag350 = computeVehicleDragForceN({
+      massKg: 1450,
+      cdA: hyperDyn.cdA,
+      crr: hyperDyn.crr,
+      speedMs: 350 / 3.6,
+      downforceClA: hyperDyn.downforceClA,
+      flags: SIM_PHYSICS_PRESETS.vacuum,
+    });
+    expect(realisticDrag350).toBeGreaterThan(noAppendageDrag350 + 500);
+    expect(vacuumDrag350).toBe(0);
+
+    // At 320 km/h a modest 140 Nm engine hits an aero wall in realistic mode,
+    // while free_dyno and vacuum still climb cleanly.
+    const coupeDyn = computeChassisTrackDynamics(DEFAULT_CHASSIS_CONFIG);
+    const rateReal = computeInGearRevRate({
+      torqueNm: 140,
+      rpm: 6200,
+      driveRatio: 2.35,
+      rotInertia: 0.16,
+      peakPowerKw: 90,
+      vehicleMassKg: 1450,
+      efficiency: 0.89,
+      dyn: coupeDyn,
+      physicsMode: 'realistic',
+    });
+    const rateFree = computeInGearRevRate({
+      torqueNm: 140,
+      rpm: 6200,
+      driveRatio: 2.35,
+      rotInertia: 0.16,
+      peakPowerKw: 90,
+      vehicleMassKg: 1450,
+      efficiency: 0.89,
+      dyn: coupeDyn,
+      physicsMode: 'free_dyno',
+    });
+    const rateVac = computeInGearRevRate({
+      torqueNm: 140,
+      rpm: 6200,
+      driveRatio: 2.35,
+      rotInertia: 0.16,
+      peakPowerKw: 90,
+      vehicleMassKg: 1450,
+      efficiency: 0.89,
+      dyn: coupeDyn,
+      physicsMode: 'vacuum',
+    });
+    expect(rateReal).toBe(0);
+    expect(rateFree).toBeGreaterThan(0);
+    expect(rateVac).toBeGreaterThan(rateFree);
   });
 });

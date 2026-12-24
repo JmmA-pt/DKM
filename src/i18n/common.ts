@@ -80,7 +80,17 @@ export const LAUNCHER_I18N = {
         launchStatusIce: 'IGNIÇÃO · COMBUSTÃO INTERNA',
         launchStatusHybrid: 'SINCRONIZAÇÃO · SISTEMA HÍBRIDO',
         launchStatusElectric: 'ALTA TENSÃO · TRAÇÃO ELÉTRICA',
-        launchStatusTrack: 'TELEMETRIA · MOTORES GUARDADOS'
+        launchStatusTrack: 'TELEMETRIA · MOTORES GUARDADOS',
+        simPhysicsOpts: {
+            realistic: 'Física: Realista',
+            free_dyno: 'Física: Banco Livre',
+            vacuum: 'Física: Vácuo (Ideal)',
+        },
+        simPhysicsTitles: {
+            realistic: 'Realista: vento, asas/downforce, rolamento, tração, perdas da caixa, inércia, travão motor, rolos e fade térmico',
+            free_dyno: 'Banco Livre: só perdas da transmissão, inércia rotacional, travão motor e rolos leves (sem vento nem rolamento)',
+            vacuum: 'Vácuo (Ideal): todas as resistências desligadas (0 vento, 0 rolamento, 100% transmissão, tração infinita)',
+        },
     },
     en: {
         langBtn: 'EN → PT',
@@ -163,7 +173,17 @@ export const LAUNCHER_I18N = {
         launchStatusIce: 'IGNITION · INTERNAL COMBUSTION',
         launchStatusHybrid: 'POWER-SPLIT SYNC · HYBRID',
         launchStatusElectric: 'HIGH VOLTAGE · ELECTRIC DRIVE',
-        launchStatusTrack: 'TELEMETRY · SAVED ENGINES'
+        launchStatusTrack: 'TELEMETRY · SAVED ENGINES',
+        simPhysicsOpts: {
+            realistic: 'Physics: Realistic',
+            free_dyno: 'Physics: Free Dyno',
+            vacuum: 'Physics: Vacuum (Ideal)',
+        },
+        simPhysicsTitles: {
+            realistic: 'Realistic: aero drag, wings/downforce, rolling resistance, tire grip, drivetrain losses, inertia, engine braking, rollers & brake fade',
+            free_dyno: 'Free Dyno: drivetrain losses, rotational inertia, engine braking & light rollers only (no aero or tire rolling drag)',
+            vacuum: 'Vacuum (Ideal): all resistances disabled (0 aero, 0 rolling, 100% drivetrain efficiency, infinite grip)',
+        },
     }
 };
 

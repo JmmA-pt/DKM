@@ -30,6 +30,208 @@ export const FORMAT_CYCLE_LIMITS: Record<string, string[]> = {
 };
 
 export const EXHAUST_JUNCTION_FORMATS = ['B', 'VR', 'V', 'W'];
+export const EXHAUST_MUFFLERS = [
+  'OEM Câmara',
+  'Ressonador / Glasspack',
+  'Straight-Through',
+  'Twin-Chamber Muscle',
+  'Valvetronic',
+  'Sem Silenciador',
+] as const;
+export type ExhaustMuffler = (typeof EXHAUST_MUFFLERS)[number];
+
+export interface ExhaustMufflerSpec {
+  tq: number;
+  hp: number;
+  brightMult: number;
+  gainMult: number;
+  lowHzMult: number;
+  lowQ: number;
+  peakFreq: number;
+  peakQ: number;
+  peakGain: number;
+  midFreq: number;
+  midQ: number;
+  midGain: number;
+  shelfGain: number;
+  pipeFb: number;
+  pipeWet: number;
+  delayMult: number;
+  dampHz: number;
+  burbleMult: number;
+  popCountDelta: number;
+  popScaleMult: number;
+  intervalDeltaMs: number;
+  hasMuf: boolean;
+  valved: boolean;
+}
+
+export const EXHAUST_MUFFLER_SPECS: Record<ExhaustMuffler, ExhaustMufflerSpec> = {
+  'OEM Câmara': {
+    tq: 1.0,
+    hp: 1.0,
+    brightMult: 0.62,
+    gainMult: 0.56,
+    lowHzMult: 0.58,
+    lowQ: 0.85,
+    peakFreq: 112,
+    peakQ: 0.9,
+    peakGain: 1.5,
+    midFreq: 420,
+    midQ: 1.3,
+    midGain: -4.5,
+    shelfGain: -7.0,
+    pipeFb: 0.08,
+    pipeWet: 0.06,
+    delayMult: 1.15,
+    dampHz: 950,
+    burbleMult: 0.25,
+    popCountDelta: -2,
+    popScaleMult: 0.28,
+    intervalDeltaMs: 220,
+    hasMuf: true,
+    valved: false,
+  },
+  'Ressonador / Glasspack': {
+    tq: 1.006,
+    hp: 1.012,
+    brightMult: 0.84,
+    gainMult: 0.86,
+    lowHzMult: 0.86,
+    lowQ: 1.25,
+    peakFreq: 150,
+    peakQ: 1.6,
+    peakGain: 6.0,
+    midFreq: 950,
+    midQ: 1.4,
+    midGain: -3.0,
+    shelfGain: -3.5,
+    pipeFb: 0.24,
+    pipeWet: 0.24,
+    delayMult: 1.32,
+    dampHz: 1400,
+    burbleMult: 0.85,
+    popCountDelta: -1,
+    popScaleMult: 0.6,
+    intervalDeltaMs: 80,
+    hasMuf: true,
+    valved: false,
+  },
+  'Straight-Through': {
+    tq: 1.003,
+    hp: 1.018,
+    brightMult: 1.16,
+    gainMult: 1.14,
+    lowHzMult: 1.26,
+    lowQ: 1.75,
+    peakFreq: 145,
+    peakQ: 1.2,
+    peakGain: 3.5,
+    midFreq: 580,
+    midQ: 1.7,
+    midGain: 6.5,
+    shelfGain: 2.5,
+    pipeFb: 0.4,
+    pipeWet: 0.36,
+    delayMult: 0.86,
+    dampHz: 2800,
+    burbleMult: 1.35,
+    popCountDelta: 0,
+    popScaleMult: 1.1,
+    intervalDeltaMs: -40,
+    hasMuf: true,
+    valved: false,
+  },
+  'Twin-Chamber Muscle': {
+    tq: 1.012,
+    hp: 1.004,
+    brightMult: 0.88,
+    gainMult: 1.12,
+    lowHzMult: 0.9,
+    lowQ: 1.85,
+    peakFreq: 102,
+    peakQ: 2.0,
+    peakGain: 9.5,
+    midFreq: 270,
+    midQ: 2.2,
+    midGain: 5.5,
+    shelfGain: -5.5,
+    pipeFb: 0.48,
+    pipeWet: 0.46,
+    delayMult: 1.55,
+    dampHz: 1550,
+    burbleMult: 1.55,
+    popCountDelta: 0,
+    popScaleMult: 0.95,
+    intervalDeltaMs: 10,
+    hasMuf: true,
+    valved: false,
+  },
+  Valvetronic: {
+    tq: 1.015,
+    hp: 1.016,
+    brightMult: 1.1,
+    gainMult: 1.06,
+    lowHzMult: 1.12,
+    lowQ: 1.5,
+    peakFreq: 138,
+    peakQ: 1.3,
+    peakGain: 3.5,
+    midFreq: 520,
+    midQ: 1.6,
+    midGain: 5.5,
+    shelfGain: 2.0,
+    pipeFb: 0.38,
+    pipeWet: 0.34,
+    delayMult: 0.92,
+    dampHz: 2600,
+    burbleMult: 1.4,
+    popCountDelta: 0,
+    popScaleMult: 1.12,
+    intervalDeltaMs: -35,
+    hasMuf: true,
+    valved: true,
+  },
+  'Sem Silenciador': {
+    tq: 0.992,
+    hp: 1.025,
+    brightMult: 1.38,
+    gainMult: 1.42,
+    lowHzMult: 1.65,
+    lowQ: 2.1,
+    peakFreq: 162,
+    peakQ: 1.4,
+    peakGain: 4.5,
+    midFreq: 690,
+    midQ: 1.55,
+    midGain: 8.0,
+    shelfGain: 6.0,
+    pipeFb: 0.56,
+    pipeWet: 0.5,
+    delayMult: 0.78,
+    dampHz: 4200,
+    burbleMult: 2.0,
+    popCountDelta: 1,
+    popScaleMult: 1.35,
+    intervalDeltaMs: -110,
+    hasMuf: false,
+    valved: false,
+  },
+};
+
+export function defaultExhaustMufflerForType(exType?: string): ExhaustMuffler {
+  if (exType === 'Straight Pipe') return 'Sem Silenciador';
+  if (exType === 'Titânio Valvetronic') return 'Valvetronic';
+  if (exType === 'Sport Cat-Back' || exType === 'Inconel 4-1') return 'Straight-Through';
+  return 'OEM Câmara';
+}
+
+export function resolveExhaustMuffler(exType?: string, exMuffler?: string): ExhaustMuffler {
+  if (exMuffler && Object.prototype.hasOwnProperty.call(EXHAUST_MUFFLER_SPECS, exMuffler)) {
+    return exMuffler as ExhaustMuffler;
+  }
+  return defaultExhaustMufflerForType(exType);
+}
 export const FOUR_STROKE_CAMSHAFTS = ['DOHC', 'SOHC', 'OHV', 'Freevalve'];
 export const FOUR_STROKE_VALVE_TYPES = ['Molas', 'VVT', 'Desmodrómico', 'Pneumático', 'Freevalve'];
 export const FOUR_STROKE_VALVE_COUNTS = [4, 2];
@@ -473,6 +675,8 @@ export function computeIceDyno(
   const gbSpdHp = params.gearbox_type === 'E-CVT' ? 1.0 : 1.0 + (gbSpds - 6) * 0.004;
   const pCl = clutchMap[params.clutch_type] || clutchMap['Monodisco Orgânica'];
   const pExh = exhMap[params.exhaust_type] || exhMap['OEM Catalisador'];
+  const effMuffler = resolveExhaustMuffler(params.exhaust_type, params.exhaust_muffler);
+  const pMuf = EXHAUST_MUFFLER_SPECS[effMuffler];
   const supportsExhJunc = EXHAUST_JUNCTION_FORMATS.includes(params.formato);
   const pJunc = supportsExhJunc
     ? juncMap[params.exhaust_junction] || juncMap['X-Pipe']
@@ -617,6 +821,7 @@ export function computeIceDyno(
     pGb.tq *
     pCl.tq *
     pExh.tq *
+    pMuf.tq *
     pJunc.tq *
     pEDiam.tq *
     pRad.tq *
@@ -642,6 +847,7 @@ export function computeIceDyno(
     gbSpdHp *
     (pCl.hp / pCl.tq) *
     (pExh.hp / pExh.tq) *
+    (pMuf.hp / pMuf.tq) *
     (pJunc.hp / pJunc.tq) *
     (pEDiam.hp / pEDiam.tq) *
     (pRad.hp / pRad.tq) *

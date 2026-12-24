@@ -1099,6 +1099,11 @@
 
             <header class="dashboard-topbar">
                 <div class="topbar-right">
+                    <select id="settings-ice-physics-mode" class="btn-3d-ctrl topbar-physics-select" aria-label="Modo de física da simulação">
+                        <option value="realistic" selected>Física: Realista</option>
+                        <option value="free_dyno">Física: Banco Livre</option>
+                        <option value="vacuum">Física: Vácuo (Ideal)</option>
+                    </select>
                     <button type="button" class="btn-3d-ctrl ativo" id="btn-3d-cutaway" aria-pressed="true" title="Alternar vista de corte transparente">Vista Corte</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-exploded" aria-pressed="false" title="Vista explosiva de inspeção (apenas leitura)">Vista Explosiva</button>
                     <button type="button" class="btn-3d-ctrl" id="btn-3d-autorotate" aria-pressed="false" title="Rodar o modelo automaticamente">Auto-Rodar</button>
@@ -1308,6 +1313,17 @@
                         <option value="Simples" selected>Simples</option>
                         <option value="Dupla">Dupla</option>
                         <option value="Quádrupla">Quádrupla</option>
+                    </select>
+                </div>
+                <div class="campo-grupo campo-span-2">
+                    <label for="select-exhaust-muffler" id="lbl-exh-muffler">SILENCIADOR / PANELA</label>
+                    <select id="select-exhaust-muffler" class="input-cyber">
+                        <option value="OEM Câmara" selected>Câmara OEM (Silencioso)</option>
+                        <option value="Ressonador / Glasspack">Ressonador / Glasspack</option>
+                        <option value="Straight-Through">Straight-Through (Desportivo)</option>
+                        <option value="Twin-Chamber Muscle">Twin-Chamber (Grave Muscle)</option>
+                        <option value="Valvetronic">Valvetronic (Válvula Ativa)</option>
+                        <option value="Sem Silenciador">Sem Silenciador (Muffler Delete)</option>
                     </select>
                 </div>
                 <div class="campo-grupo campo-span-2">
@@ -2505,6 +2521,11 @@
                 </div>
 
                 <div class="dashboard-topbar topbar-controls">
+                    <select id="settings-chassis-physics-mode" class="btn-3d-ctrl topbar-physics-select" aria-label="Modo de física da simulação">
+                        <option value="realistic" selected>Física: Realista</option>
+                        <option value="free_dyno">Física: Banco Livre</option>
+                        <option value="vacuum">Física: Vácuo (Ideal)</option>
+                    </select>
                     <button type="button" class="btn-3d-ctrl ativo" id="chassis-btn-3d-cutaway" aria-pressed="true">Vista Corte</button>
                     <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-exploded" aria-pressed="false">Vista Explosiva</button>
                     <button type="button" class="btn-3d-ctrl" id="chassis-btn-3d-autorotate" aria-pressed="false">Auto-Rodar</button>

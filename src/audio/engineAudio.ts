@@ -1,4 +1,5 @@
 import { createPulseVoice, pulseRecipe, V8_HEMI, type PulseRecipe, type PulseVoice } from './pulseVoice';
+import { EXHAUST_MUFFLER_SPECS, resolveExhaustMuffler } from '../physics/icePhysics';
 import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
@@ -29,6 +30,7 @@ interface AudioNodesGraph {
   exhLow: BiquadFilterNode;
   exhPeak: BiquadFilterNode;
   exhMid: BiquadFilterNode;
+  exhShelf: BiquadFilterNode;
   exhPipeDelay: DelayNode;
   exhPipeFb: GainNode;
   exhPipeDamp: BiquadFilterNode;
@@ -295,7 +297,12 @@ class EngineAudioSynthesizer {
         exhMid.Q.value = 1.65;
         exhMid.gain.value = 2.5;
 
-        // Physical short exhaust-tube comb delay resonator
+        const exhShelf = ctx.createBiquadFilter();
+        exhShelf.type = 'highshelf';
+        exhShelf.frequency.value = 1400;
+        exhShelf.gain.value = 0;
+
+        // Physical short exhaust-tube / muffler-chamber comb delay resonator
         const exhPipeDelay = ctx.createDelay(0.05);
         exhPipeDelay.delayTime.value = 0.0072;
         const exhPipeDamp = ctx.createBiquadFilter();
@@ -308,23 +315,26 @@ class EngineAudioSynthesizer {
 
         const iceBusGain = ctx.createGain();
         iceBusGain.gain.value = 0.0001;
-        iceShaper.connect(exhLow);
-        exhLow.connect(exhPeak);
-        exhPeak.connect(exhMid);
-        // Oscillator sound: starts muted; only used when explicitly enabled without a pulse recipe
+        // Keep legacy oscillator bank muted ahead of the live muffler chain
         const iceToneGain = ctx.createGain();
         iceToneGain.gain.value = 0.0;
-        iceToneGain.connect(iceBusGain);
-        const pulseVoice = createPulseVoice(ctx, iceBusGain);
-        // Dry path
-        exhMid.connect(iceToneGain);
-        // Resonant exhaust pipe feedback path
-        exhMid.connect(exhPipeDelay);
+        iceShaper.connect(iceToneGain);
+        iceToneGain.connect(exhLow);
+
+        // Route the live combustion pulse voice directly through muffler filters & pipe resonator
+        const pulseVoice = createPulseVoice(ctx, exhLow);
+        exhLow.connect(exhPeak);
+        exhPeak.connect(exhMid);
+        exhMid.connect(exhShelf);
+        // Dry muffler path
+        exhShelf.connect(iceBusGain);
+        // Resonant exhaust pipe / chamber feedback path
+        exhShelf.connect(exhPipeDelay);
         exhPipeDelay.connect(exhPipeDamp);
         exhPipeDamp.connect(exhPipeFb);
         exhPipeFb.connect(exhPipeDelay);
         exhPipeDamp.connect(exhPipeWet);
-        exhPipeWet.connect(iceToneGain);
+        exhPipeWet.connect(iceBusGain);
 
         iceBusGain.connect(masterGain);
 
@@ -550,6 +560,7 @@ class EngineAudioSynthesizer {
           exhLow,
           exhPeak,
           exhMid,
+          exhShelf,
           exhPipeDelay,
           exhPipeFb,
           exhPipeDamp,
@@ -1150,6 +1161,8 @@ class EngineAudioSynthesizer {
     const turboB = Math.max(0, Number(p.turbo_bar) || 0);
     const scB = Math.max(0, Number(p.sc_bar) || 0);
     const exh = String(p.exhaust_type || 'OEM Catalisador');
+    const exMuffler = resolveExhaustMuffler(exh, p.exhaust_muffler);
+    const mufSpec = EXHAUST_MUFFLER_SPECS[exMuffler];
     const exhD = Math.max(35, Number(p.exhaust_diameter) || 63);
     const uNorm = Math.min(1.0, rpm / Math.min(18000, maxR));
     const idleRpm = Math.max(550, Number(sim.idleRpm) || 880);
@@ -1289,37 +1302,65 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.gritOsc.frequency, 29 + (rpm % 31) * 0.7, 0.05);
     this.ramp(this.nodes.gritDepth.gain, Math.min(18, gritAmt), 0.04);
 
-    const exhBright =
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    const valveOpen = mufSpec.valved ? Math.min(1, Math.max(0, (thr - 0.2) / 0.5)) : 0;
+    const effMufBright = mufSpec.valved ? lerp(0.68, 1.28, valveOpen) : mufSpec.brightMult;
+    const effMufGain = mufSpec.valved ? lerp(0.62, 1.28, valveOpen) : mufSpec.gainMult;
+    const effLowMult = mufSpec.valved ? lerp(0.64, 1.44, valveOpen) : mufSpec.lowHzMult;
+    const effLowQ = mufSpec.valved ? lerp(0.95, 1.9, valveOpen) : mufSpec.lowQ;
+    const effMidGain = mufSpec.valved ? lerp(-3.0, 7.0, valveOpen) : mufSpec.midGain;
+    const effShelfGain = mufSpec.valved ? lerp(-6.0, 4.5, valveOpen) : mufSpec.shelfGain;
+    const effPipeFb = mufSpec.valved ? lerp(0.12, 0.46, valveOpen) : mufSpec.pipeFb;
+    const effPipeWet = mufSpec.valved ? lerp(0.1, 0.42, valveOpen) : mufSpec.pipeWet;
+    const effDampHz = mufSpec.valved ? lerp(1100, 3400, valveOpen) : mufSpec.dampHz;
+
+    const kitBright =
       (
         {
-          'OEM Catalisador': 0.55,
-          'Sport Cat-Back': 0.88,
-          'Titânio Valvetronic': 1.18,
-          'Inconel 4-1': 1.28,
-          'Straight Pipe': 1.48,
+          'OEM Catalisador': 0.88,
+          'Sport Cat-Back': 1.0,
+          'Titânio Valvetronic': 1.12,
+          'Inconel 4-1': 1.18,
+          'Straight Pipe': 1.24,
         } as Record<string, number>
-      )[exh] || 0.85;
+      )[exh] || 1.0;
+    const exhBright = Math.max(0.45, Math.min(1.65, kitBright * effMufBright));
     const decelDrive = Math.max(thr, decelDepth * 0.72);
-    const lpHz = Math.min(5600, (320 + uNorm * 2350 + decelDrive * 980) * exhBright);
+    const lpHz = Math.max(
+      340,
+      Math.min(7200, (420 + uNorm * 2800 + decelDrive * 1150) * effLowMult * kitBright)
+    );
     this.ramp(this.nodes.exhLow.frequency, lpHz, 0.03);
+    this.ramp(this.nodes.exhLow.Q, Math.max(0.75, Math.min(2.8, effLowQ + decelDepth * 0.2)), 0.04);
+
+    // Diameter shifts the bass body slightly lower as pipe size grows
+    const diamShift = Math.max(0.78, Math.min(1.22, 1 - (exhD - 63) * 0.0045));
+    this.ramp(this.nodes.exhPeak.frequency, Math.max(62, mufSpec.peakFreq * diamShift), 0.04);
+    this.ramp(this.nodes.exhPeak.Q, mufSpec.peakQ, 0.04);
     this.ramp(
-      this.nodes.exhLow.Q,
-      exh === 'Inconel 4-1' ? 2.8 : exh === 'Straight Pipe' ? 2.2 : 1.35 + decelDepth * 0.5,
+      this.nodes.exhPeak.gain,
+      Math.max(0.5, Math.min(11.0, mufSpec.peakGain + decelDepth * 1.1)),
       0.04
     );
-    this.ramp(this.nodes.exhPeak.frequency, Math.max(66, 162 - (exhD - 63) * 0.78), 0.04);
-    this.ramp(this.nodes.exhPeak.gain, 5.5 + decelDepth * 1.6, 0.04);
-    this.ramp(this.nodes.exhMid.frequency, exh === 'Inconel 4-1' ? 560 : exh === 'Titânio Valvetronic' ? 470 : 320, 0.04);
-    this.ramp(this.nodes.exhMid.gain, exhBright > 1.0 ? 4.8 : 1.4 + decelDepth * 1.2, 0.04);
 
-    // Exhaust pipe comb resonator tuning by pipe diameter, cylinder layout, and exhaust material
-    const pipeDelaySec = Math.max(0.0042, Math.min(0.014, 0.0056 + cyl * 0.00045 + (exhD - 63) * 0.00004));
-    const pipeFb = exh === 'OEM Catalisador' ? 0.16 : exh === 'Sport Cat-Back' ? 0.30 : exh === 'Inconel 4-1' ? 0.52 : 0.44;
-    const pipeWet = (exh === 'OEM Catalisador' ? 0.20 : 0.46) + decelDepth * 0.10;
+    this.ramp(this.nodes.exhMid.frequency, mufSpec.midFreq, 0.04);
+    this.ramp(this.nodes.exhMid.Q, mufSpec.midQ, 0.04);
+    this.ramp(
+      this.nodes.exhMid.gain,
+      Math.max(-7.5, Math.min(9.5, effMidGain + (effMidGain > 0 ? decelDepth * 0.9 : 0))),
+      0.04
+    );
+    this.ramp(this.nodes.exhShelf.gain, Math.max(-9.0, Math.min(7.5, effShelfGain)), 0.04);
+
+    // Exhaust pipe & muffler chamber comb resonator tuning
+    const baseDelaySec = 0.0056 + cyl * 0.00045 + (exhD - 63) * 0.00004;
+    const pipeDelaySec = Math.max(0.0038, Math.min(0.024, baseDelaySec * mufSpec.delayMult));
+    const pipeFb = Math.max(0.04, Math.min(0.62, effPipeFb));
+    const pipeWet = Math.max(0.04, Math.min(0.58, effPipeWet + decelDepth * (mufSpec.hasMuf ? 0.05 : 0.09)));
     this.ramp(this.nodes.exhPipeDelay.delayTime, pipeDelaySec, 0.05);
     this.ramp(this.nodes.exhPipeFb.gain, pipeFb, 0.05);
-    this.ramp(this.nodes.exhPipeDamp.frequency, 1100 + exhBright * 1050, 0.05);
-    this.ramp(this.nodes.exhPipeWet.gain, Math.min(0.60, pipeWet), 0.05);
+    this.ramp(this.nodes.exhPipeDamp.frequency, effDampHz, 0.05);
+    this.ramp(this.nodes.exhPipeWet.gain, pipeWet, 0.05);
 
     const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
     const isHemi = hasSc && fmt === 'V' && cyl === 8 && !is2T && p.v8_sound === 'Americano';
@@ -1341,9 +1382,10 @@ class EngineAudioSynthesizer {
     const noiseAmt = 0.14;
     const subBodyScale = 0.68;
     const intakeScale = isCarb || String(p.intake_type || '').includes('ITB') || String(p.intake_type || '').includes('Velocity') ? 0.95 : 0.72;
-    const busLevel = sim.on
-      ? 1.38 + 0.92 * Math.pow(thr, 0.72) + 0.32 * decelDepth
-      : 0.85;
+    const busLevel =
+      (sim.on
+        ? 1.38 + 0.92 * Math.pow(thr, 0.72) + 0.32 * decelDepth
+        : 0.85) * effMufGain;
     // Changing gear with no relief valve: the foot comes off, the engine hushes and the stutter is heard
     const surging = p.boost_control === 'no_bov' && Date.now() < this.valveBusyUntilMs;
     const shiftHush = surging && !this.valveFromLiftOff ? 0.4 : 1.0;
@@ -1351,10 +1393,18 @@ class EngineAudioSynthesizer {
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel
-      ? 0.12 * decelDepth * (exh === 'OEM Catalisador' ? 0.72 : 1.30)
+      ? 0.12 * decelDepth * (exh === 'OEM Catalisador' ? 0.72 : 1.30) * mufSpec.burbleMult
       : 0.0;
+    const mufBassBonus =
+      exMuffler === 'Sem Silenciador'
+        ? 0.08
+        : exMuffler === 'Twin-Chamber Muscle'
+          ? 0.06
+          : exMuffler === 'Ressonador / Glasspack'
+            ? 0.04
+            : 0.02;
     const exhBass =
-      (0.045 + 0.15 * thr + decelBurble + (exh === 'Straight Pipe' ? 0.08 : 0.02)) *
+      (0.045 + 0.15 * thr + decelBurble + (exh === 'Straight Pipe' ? 0.08 : mufBassBonus)) *
       (0.35 + 0.65 * uNorm);
     this.ramp(this.nodes.jetSubFilter.frequency, 82 + uNorm * 72, 0.04);
     this.ramp(this.nodes.jetSubGain.gain, Math.min(0.28, exhBass) * subBodyScale, 0.04);
@@ -1485,9 +1535,12 @@ class EngineAudioSynthesizer {
       exh === 'Inconel 4-1' ||
       exh === 'Titânio Valvetronic' ||
       exh === 'Sport Cat-Back' ||
+      exMuffler === 'Sem Silenciador' ||
+      exMuffler === 'Straight-Through' ||
       isCarb;
-    const overrunIntervalMs =
+    const baseOverrunIntervalMs =
       exh === 'Straight Pipe' ? 210 : exh === 'Inconel 4-1' ? 270 : aggressiveExh ? 360 : 520;
+    const overrunIntervalMs = Math.max(140, Math.min(720, baseOverrunIntervalMs + mufSpec.intervalDeltaMs));
     if (
       !isDiesel &&
       isDecel &&
@@ -1496,9 +1549,13 @@ class EngineAudioSynthesizer {
       nowMs - this.lastOverrunPopAt > overrunIntervalMs
     ) {
       this.lastOverrunPopAt = nowMs;
-      const popCount = exh === 'Straight Pipe' ? 3 : aggressiveExh ? 2 : 1;
-      const popScale = exh === 'Straight Pipe' ? 1.05 : aggressiveExh ? 0.78 : 0.45;
-      this.triggerCracklePops(popCount, popScale * (0.55 + 0.45 * decelDepth));
+      const basePopCount = exh === 'Straight Pipe' ? 3 : aggressiveExh ? 2 : 1;
+      const basePopScale = exh === 'Straight Pipe' ? 1.05 : aggressiveExh ? 0.78 : 0.45;
+      const popCount = Math.max(0, Math.min(4, basePopCount + mufSpec.popCountDelta));
+      const popScale = Math.max(0.18, Math.min(1.5, basePopScale * mufSpec.popScaleMult));
+      if (popCount > 0) {
+        this.triggerCracklePops(popCount, popScale * (0.55 + 0.45 * decelDepth));
+      }
     }
     this.prevSpool = spool;
     this.prevRpm = rpm;

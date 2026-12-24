@@ -1297,6 +1297,22 @@ body.fine-tuner-page-open .config-bar-inferior {
     outline-offset: 2px;
 }
 
+.topbar-physics-select {
+    appearance: auto;
+    padding: 5px 10px;
+    line-height: 1.25;
+}
+
+.topbar-physics-select.is-custom-mode {
+    border-color: rgba(245, 158, 11, 0.78);
+    color: #fde68a;
+}
+
+.topbar-physics-select option {
+    background: #0d1219;
+    color: #e2e8f0;
+}
+
 .btn-engine-ctrl:focus-visible {
     outline: 2px solid #ef4444;
     outline-offset: 2px;

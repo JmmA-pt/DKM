@@ -2278,11 +2278,7 @@ export abstract class BaseMotor3DViewer {
       this.drawItem(this.meshes[meshType], item.model, item.color, item.spec, nMat);
     }
 
-    for (const item of this.staticOpaque) {
-      const nMat =
-        item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-      this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-    }
+    this.drawPartListWithAssembly(this.staticOpaque);
   }
 
   public startAssemblySequence(
