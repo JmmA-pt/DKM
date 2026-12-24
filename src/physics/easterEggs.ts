@@ -1,3 +1,4 @@
+import type { TrackCarSpec } from './trackSim';
 import type { FineTunerGoal, IceConfig, VehicleArchetypeId } from '../types/powertrain';
 
 export interface EngineEasterEgg {
@@ -8,6 +9,8 @@ export interface EngineEasterEgg {
   archetypeId: VehicleArchetypeId;
   goal: FineTunerGoal;
   weightT: number;
+  /** Set when the car is nothing like its archetype. */
+  carSpec?: TrackCarSpec;
   storyPt: string;
   storyEn: string;
   cluePt: string;
@@ -46,6 +49,7 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
       material: 'Ferro Fundido',
       piston_material: 'Forged',
       admissao: 'Supercompressor',
+      boost_control: 'bypass_sc',
       sc_bar: 1.5,
       turbo_bar: 0,
       intake_type: 'Plenum OEM',
@@ -777,7 +781,9 @@ export const ENGINE_EASTER_EGGS: EngineEasterEgg[] = [
     engineCode: '3.0L 90° V10 NA (DOHC Pneumatic)',
     archetypeId: 'track',
     goal: 'performance',
-    weightT: 1.0,
+    // 605 kg with the driver, plus fuel; slick tyres and wings
+    weightT: 0.65,
+    carSpec: { cdA: 1.3, downforceClA: 3, muBase: 1.9, brakeG: 1.2 },
     storyPt:
       'O grito puro que fez tremer as bancadas de toda a era dourada da Fórmula 1! Um V10 atmosférico de 3.0L a 90° em alumínio billet, curso ultracurto de 41 mm, válvulas pneumáticas, trombetas em fibra de carbono, coletor Inconel 4-1 e sequencial de 7 velocidades a rasgar até às 19.000 RPM.',
     storyEn:

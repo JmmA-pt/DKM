@@ -108,6 +108,19 @@ const V8_AMERICAN: PulseRecipe = {
   room: 0.2,
 };
 
+/** Supercharged American V8, after the Dodge Hellcat / Demon: the same burble, with as much middle as bass. */
+export const V8_HEMI: PulseRecipe = {
+  ...V8_AMERICAN,
+  decay: 2.7,
+  peaks: [
+    [95, 0.9, 4],
+    [230, 1.1, 5],
+    [640, 0.8, 11],
+    [1700, 1, 3],
+  ],
+  low: [620, 1700, 2300],
+};
+
 /**
  * Four rotors, after the Mazda 787B (R26B). Fitted to the levels measured in recordings of the
  * car: hoarse and deep when warming up at 3000 rpm, a clean scream with long harmonics flat out.

@@ -7,6 +7,7 @@ import {
   computeChassisMetrics,
   computeChassisTrackDynamics,
   computeEffectiveInertialMassKg,
+  computeInGearRevRate,
   computeVehicleDragForceN,
   DEFAULT_CHASSIS_CONFIG,
   DIFF_MATERIAL_SPECS,
@@ -18,6 +19,8 @@ import {
   SUSPENSION_TYPE_SPECS,
 } from '../src/physics/chassisPhysics';
 import { computeIceDyno } from '../src/physics/icePhysics';
+import { getDefaultGearRatios } from '../src/physics/gearboxSim';
+import { sampleDynoAtRpm } from '../src/physics/units';
 import { computeFineTunerMetrics, evaluateFineTunerAi } from '../src/physics/fineTunerPhysics';
 import { DEFAULT_ICE_SAMPLE } from '../src/physics/trackPresets';
 import { buildTrackGeometry, estimateTrackLap, type TrackVehicleInput } from '../src/physics/trackSim';
@@ -344,5 +347,46 @@ describe('Chassis Garage Physics', () => {
     const topGearEffMass = computeEffectiveInertialMassKg(1400, 3.0, -20);
     expect(lowGearEffMass).toBeGreaterThan(1400);
     expect(lowGearEffMass).toBeGreaterThan(topGearEffMass);
+  });
+
+  it('takes longer to reach the limit in each higher gear, with 4 to 9 gears', () => {
+    const engines: Partial<typeof DEFAULT_ICE_SAMPLE>[] = [
+      { cilindros: 4, formato: 'I' },
+      { cilindros: 8, formato: 'V' },
+      { cilindros: 16, formato: 'V', admissao: 'Quad Turbo', turbo_bar: 2 },
+      { cilindros: 10, formato: 'V', stroke: 40, max_rpm: 19000 },
+      { cilindros: 1, formato: 'I', bore: 40, stroke: 39 },
+    ];
+    for (const engine of engines) {
+      const cfg = { ...DEFAULT_ICE_SAMPLE, ...engine };
+      const dyno = computeIceDyno(cfg);
+      for (const gears of [4, 5, 6, 7, 8, 9]) {
+        const ratios = getDefaultGearRatios(gears);
+        let rpm = dyno.idleRpm;
+        const times = ratios.map((ratio, g) => {
+          if (g > 0) rpm *= ratio / ratios[g - 1];
+          let t = 0;
+          for (; rpm < cfg.max_rpm * 0.97 && t < 60; t += 0.01) {
+            rpm +=
+              0.01 *
+              computeInGearRevRate({
+                torqueNm: sampleDynoAtRpm(dyno.points, rpm, true).torqueNm,
+                rpm,
+                driveRatio: ratio * 3.73,
+                rotInertia: dyno.rotInertia,
+                peakPowerKw: dyno.peakPowerKw,
+                vehicleMassKg: 1400,
+                efficiency: 0.9,
+                dyn: computeChassisTrackDynamics(DEFAULT_CHASSIS_CONFIG),
+              });
+          }
+          return t;
+        });
+        // First gear starts at idle, so the comparison begins in second
+        for (let g = 2; g < gears; g++) expect(times[g]).toBeGreaterThanOrEqual(times[g - 1]);
+        expect(times[gears - 1]).toBeGreaterThan(times[1] * 2);
+        expect(times[gears - 1]).toBeLessThan(60);
+      }
+    }
   });
 });

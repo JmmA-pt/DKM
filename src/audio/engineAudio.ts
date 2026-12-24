@@ -1,4 +1,4 @@
-import { createPulseVoice, pulseRecipe, type PulseRecipe, type PulseVoice } from './pulseVoice';
+import { createPulseVoice, pulseRecipe, V8_HEMI, type PulseRecipe, type PulseVoice } from './pulseVoice';
 import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
@@ -23,6 +23,7 @@ interface AudioNodesGraph {
   wankelWave: PeriodicWave;
   propSlapWave: PeriodicWave;
   fanBuzzWave: PeriodicWave;
+  blowerWave: PeriodicWave;
 
   // ICE Combustion + Exhaust Pipe Comb Resonator + Induction
   exhLow: BiquadFilterNode;
@@ -214,7 +215,14 @@ class EngineAudioSynthesizer {
     }
     const fanBuzzWave = ac.createPeriodicWave(fReal, fImag, { disableNormalization: false });
 
-    return { combustionWave, wankelWave, propSlapWave, fanBuzzWave };
+    // 5. Twin-screw supercharger: nearly pure, with a faint 2nd to 4th harmonic
+    const blowerWave = ac.createPeriodicWave(
+      new Float32Array(5),
+      new Float32Array([0, 1, 0.17, 0.06, 0.04]),
+      { disableNormalization: false }
+    );
+
+    return { combustionWave, wankelWave, propSlapWave, fanBuzzWave, blowerWave };
   }
 
   private ensureInit(): AudioNodesGraph | null {
@@ -760,7 +768,7 @@ class EngineAudioSynthesizer {
     const bGain = this.nodes.bovGain;
     const vBus = this.nodes.valveBusGain;
     const durMapMs: Record<BoostControlType, number> = {
-      no_bov: 1240,
+      no_bov: source === 'shift' ? 420 : 1100,
       diverter: 680,
       bypass_sc: 580,
       blow_off: 540,
@@ -865,8 +873,10 @@ class EngineAudioSynthesizer {
           }
         };
       } else if (kind === 'no_bov') {
-        // Surge (No BOV): realistic aerodynamic "STUTUTUTUTU" compressor-blade stall inside aluminum intake pipe (~1.22s)
-        // Metallic charge-pipe comb resonator (4.2ms delay + 0.44 damped feedback) eliminates synthetic beepiness
+        // Surge (No BOV): the air turns back through the compressor, over and over. Timed on recordings.
+        // Gear shift (Audi 90 quattro IMSA GTO): 3 beats of 130 ms, the first a loud crack at 4 kHz.
+        // Lift-off (Audi Sport quattro S1): 13 beats of 84 to 68 ms, each a chirp that falls to half its pitch
+        const shifting = source === 'shift';
         const pipeDelay = ctx.createDelay(0.05);
         pipeDelay.delayTime.setValueAtTime(0.0042, t0);
         const pipeDamp = ctx.createBiquadFilter();
@@ -882,20 +892,13 @@ class EngineAudioSynthesizer {
         pipeDelay.connect(pipeOut);
         pipeOut.connect(vBus);
 
-        // Primary tight resonant air-blade band (high Q = hollow metallic cone-filter "TU" ring, no sawtooth buzz)
-        const baseFreq = 2450 + Math.min(950, boostBar * 210);
-        bFilt.Q.value = 5.2;
-        bFilt.frequency.setValueAtTime(baseFreq, t0);
-        bFilt.frequency.exponentialRampToValueAtTime(660, t0 + 1.18);
-
-        // Secondary chesty intake-tract air wave + continuous pressurized rush under-bed
+        // Rush of air under the chirp
         const surgeSrc = ctx.createBufferSource();
         surgeSrc.buffer = this.nodes.whiteNoiseBuf;
         const surgeFilt = ctx.createBiquadFilter();
         surgeFilt.type = 'bandpass';
-        surgeFilt.Q.value = 3.1;
-        surgeFilt.frequency.setValueAtTime(1120 + Math.min(380, boostBar * 110), t0);
-        surgeFilt.frequency.exponentialRampToValueAtTime(340, t0 + 1.18);
+        surgeFilt.Q.value = 1.1;
+        surgeFilt.frequency.setValueAtTime(shifting ? 4300 : 2400, t0);
         const surgeG = ctx.createGain();
         surgeG.gain.setValueAtTime(0.0001, t0);
         surgeSrc.connect(surgeFilt);
@@ -903,68 +906,34 @@ class EngineAudioSynthesizer {
         surgeG.connect(vBus);
         surgeG.connect(pipeDelay);
 
-        const bedFilt = ctx.createBiquadFilter();
-        bedFilt.type = 'bandpass';
-        bedFilt.Q.value = 1.05;
-        bedFilt.frequency.setValueAtTime(2600, t0);
-        bedFilt.frequency.exponentialRampToValueAtTime(880, t0 + 1.05);
-        const bedG = ctx.createGain();
-        bedG.gain.setValueAtTime(0.0001, t0);
-        bedG.gain.linearRampToValueAtTime(Math.min(0.32, 0.24 * barScale), t0 + 0.012);
-        bedG.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.08);
-        surgeSrc.connect(bedFilt);
-        bedFilt.connect(bedG);
-        bedG.connect(vBus);
-
-        // Subtle pure-sine spinning wheel harmonic shimmer riding inside the turbulent air pulses
-        const bladeWhistle = ctx.createOscillator();
-        const whistleG = ctx.createGain();
-        bladeWhistle.type = 'sine';
-        bladeWhistle.frequency.setValueAtTime(2150 + Math.min(700, boostBar * 160), t0);
-        bladeWhistle.frequency.exponentialRampToValueAtTime(720, t0 + 1.16);
-        whistleG.gain.setValueAtTime(0.0001, t0);
-        bladeWhistle.connect(whistleG);
-        whistleG.connect(vBus);
-
-        const pulses = [0.0, 0.048, 0.100, 0.158, 0.222, 0.294, 0.374, 0.464, 0.564, 0.676, 0.800, 0.938, 1.088];
-        pulses.forEach((off, idx) => {
-          const nextOff = idx < pulses.length - 1 ? pulses[idx + 1] : off + 0.13;
-          const span = Math.max(0.042, (nextOff - off) * 0.92);
-          const decay = Math.max(0.22, 1 - idx * 0.058);
-          const whitePeak = Math.min(1.65, 1.38 * barScale * decay);
-          const bodyPeak = Math.min(1.45, 1.18 * barScale * decay);
-          // Partial valley (never drops to dead silence mid-flutter) makes chops flow organically like real air stall
-          const valleyW = idx === pulses.length - 1 ? 0.0001 : whitePeak * 0.18;
-          const valleyB = idx === pulses.length - 1 ? 0.0001 : bodyPeak * 0.18;
-
-          bGain.gain.linearRampToValueAtTime(whitePeak, t0 + off + 0.005);
-          bGain.gain.exponentialRampToValueAtTime(valleyW, t0 + off + span);
-
-          surgeG.gain.linearRampToValueAtTime(bodyPeak, t0 + off + 0.006);
-          surgeG.gain.exponentialRampToValueAtTime(valleyB, t0 + off + span);
-
-          whistleG.gain.linearRampToValueAtTime(0.075 * barScale * decay, t0 + off + 0.006);
-          whistleG.gain.exponentialRampToValueAtTime(0.008 * decay, t0 + off + span);
-        });
-        bGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.24);
-        surgeG.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.24);
-        whistleG.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.24);
+        bFilt.Q.value = 4.5;
+        const beats = shifting ? 3 : 13;
+        let at = t0;
+        for (let i = 0; i < beats; i++) {
+          const k = i / (beats - 1);
+          const span = (shifting ? 0.13 : 0.084 - 0.016 * k) * (0.94 + 0.12 * Math.random());
+          const level = barScale * (shifting ? [0.95, 0.5, 0.35][i] : 1 - 0.58 * k) * (0.85 + 0.3 * Math.random());
+          const tone = shifting ? 4400 - 900 * k : 2700 - 800 * k;
+          bFilt.frequency.setValueAtTime(tone, at);
+          bFilt.frequency.exponentialRampToValueAtTime(tone * (shifting ? 0.85 : 0.52), at + span * 0.9);
+          for (const [param, gain] of [[bGain.gain, 1.35], [surgeG.gain, 0.45]] as const) {
+            param.linearRampToValueAtTime(gain * level, at + 0.01);
+            param.exponentialRampToValueAtTime(gain * level * (shifting ? 0.3 : 0.6), at + span * 0.6);
+            param.exponentialRampToValueAtTime(gain * level * 0.06, at + span * 0.95);
+          }
+          at += span;
+        }
+        bGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
+        surgeG.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
 
         surgeSrc.start(t0);
-        surgeSrc.stop(t0 + 1.28);
-        bladeWhistle.start(t0);
-        bladeWhistle.stop(t0 + 1.26);
+        surgeSrc.stop(at + 0.06);
         this.activeValveStop = () => {
           const tCut = ctx.currentTime;
           try {
             surgeG.gain.cancelScheduledValues(tCut);
             surgeG.gain.setTargetAtTime(0.0001, tCut, 0.012);
-            bedG.gain.cancelScheduledValues(tCut);
-            bedG.gain.setTargetAtTime(0.0001, tCut, 0.012);
-            whistleG.gain.cancelScheduledValues(tCut);
-            whistleG.gain.setTargetAtTime(0.0001, tCut, 0.012);
             surgeSrc.stop(tCut + 0.045);
-            bladeWhistle.stop(tCut + 0.045);
           } catch {
             // Ignore stop edge cases
           }
@@ -1352,7 +1321,9 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.exhPipeDamp.frequency, 1100 + exhBright * 1050, 0.05);
     this.ramp(this.nodes.exhPipeWet.gain, Math.min(0.60, pipeWet), 0.05);
 
-    const pulses = pulseRecipe(fmt, cyl, is2T, p.v8_sound);
+    const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
+    const isHemi = hasSc && fmt === 'V' && cyl === 8 && !is2T && p.v8_sound === 'Americano';
+    const pulses = isHemi ? V8_HEMI : pulseRecipe(fmt, cyl, is2T, p.v8_sound);
     this.usePulses(pulses);
     const boreMm = Math.max(40, Number(p.bore) || 86);
     const strokeMm = Math.max(40, Number(p.stroke) || 86);
@@ -1373,7 +1344,10 @@ class EngineAudioSynthesizer {
     const busLevel = sim.on
       ? 1.38 + 0.92 * Math.pow(thr, 0.72) + 0.32 * decelDepth
       : 0.85;
-    this.ramp(this.nodes.iceBusGain.gain, busLevel, 0.03);
+    // Changing gear with no relief valve: the foot comes off, the engine hushes and the stutter is heard
+    const surging = p.boost_control === 'no_bov' && Date.now() < this.valveBusyUntilMs;
+    const shiftHush = surging && !this.valveFromLiftOff ? 0.4 : 1.0;
+    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * (isHemi ? 1 - 0.52 * thr : 1.0), 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel
@@ -1386,7 +1360,6 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.jetSubGain.gain, Math.min(0.28, exhBass) * subBodyScale, 0.04);
 
     const hasTurbo = ['Turbo', 'Biturbo', 'Quad Turbo', 'Twincharge'].includes(adm);
-    const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
     const boostCtrl = (p.boost_control || 'blow_off') as BoostControlType;
     const isETurbo = boostCtrl === 'e_turbo';
     const isBypassSc = boostCtrl === 'bypass_sc';
@@ -1427,6 +1400,8 @@ class EngineAudioSynthesizer {
         ePitchOffset +
         spool * (isETurbo ? 4100 : 3500) +
         (adm === 'Quad Turbo' ? 380 : adm === 'Biturbo' ? 200 : 0);
+      // With no relief valve the compressor stalls when the throttle shuts, and its whistle goes
+      const stalled = surging || (boostCtrl === 'no_bov' && thr < 0.14) ? 0.12 : 1.0;
       const multiTurboGainMult = adm === 'Quad Turbo' ? 1.12 : adm === 'Biturbo' ? 1.06 : 1.0;
       this.nodes.turboOsc.type = isETurbo ? 'triangle' : 'sine';
       this.ramp(this.nodes.turboOsc.frequency, Math.min(6200, tHz), 0.03);
@@ -1434,7 +1409,7 @@ class EngineAudioSynthesizer {
         this.nodes.turboGain.gain,
         Math.min(
           0.30,
-          spool * ((isETurbo ? 0.165 : 0.142) + Math.min(1.8, turboB * 0.08)) * multiTurboGainMult
+          spool * ((isETurbo ? 0.165 : 0.142) + Math.min(1.8, turboB * 0.08)) * multiTurboGainMult * stalled
         ),
         0.03
       );
@@ -1442,7 +1417,13 @@ class EngineAudioSynthesizer {
       this.ramp(this.nodes.turboGain.gain, 0.0001, 0.03);
     }
 
-    if (hasSc) {
+    if (isHemi) {
+      // Twin-screw whine of the Hellcat / Demon: 11.65 beats a turn in the recordings, louder than the exhaust
+      this.nodes.scOsc.setPeriodicWave(this.nodes.blowerWave);
+      this.ramp(this.nodes.scOsc.frequency, (rpm / 60) * 11.65, 0.02);
+      const whine = (0.05 + 0.95 * Math.pow(thr, 0.8)) * Math.min(1, rpm / 2200);
+      this.ramp(this.nodes.scGain.gain, 0.8 * whine, 0.04);
+    } else if (hasSc) {
       const scHz = this.compressPitch(
         520 + (rpm / 7500) * 1850 * (1.0 + Math.min(2.5, scB * 0.14)),
         2600,
