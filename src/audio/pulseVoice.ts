@@ -36,6 +36,14 @@ export interface PulseRecipe {
   /** How much the idle hunts. */
   lope: number;
   room: number;
+  /** What full throttle adds to the second and third peaks, in dB: dark on the overrun. */
+  snarl?: number;
+  /** The "brap" of a ported rotary: turns from one pause to the next, [shortest, longest]. */
+  brap?: [number, number];
+  /** Loudness of the metallic crackle at low revs. */
+  crackle?: number;
+  /** What the high-rpm cams of a VTEC engine change: the loop, dB on the upper three peaks and the treble left. */
+  highCam?: { loop: Partial<PulseRecipe>; peaks: [number, number, number]; open: number };
 }
 
 /** The same firing order that the 3D engine shows. */
@@ -128,22 +136,49 @@ export const V8_HEMI: PulseRecipe = {
 const ROTARY_4: PulseRecipe = {
   banks: [0, 1, 0, 1],
   turns: 1,
-  quiet: 0.55,
+  quiet: 0.72,
   crowd: 0,
-  uneven: 0.4,
+  uneven: 0.2,
   decay: 3,
   hiss: 0.15,
   highpass: 40,
   peaks: [
     [130, 1.4, 6],
-    [620, 1, 2],
-    [1300, 1.2, 5.5],
-    [3100, 0.75, 8.5],
+    [410, 1, 6],
+    [1300, 1.1, 8.5],
+    [3100, 0.75, 9],
   ],
   low: [360, 2750, 6800],
   drive: [0.26, 0.2, 0.33],
   lope: 0.12,
   room: 0.2,
+  brap: [2, 6],
+  crackle: 0.5,
+};
+
+/** Two rotors, after a ported Mazda RX-7 (13B). Fitted to the rhythm and tone measured in a recording. */
+const ROTARY_2: PulseRecipe = {
+  banks: [0, 1],
+  turns: 1,
+  quiet: 0.52,
+  crowd: 0,
+  uneven: 0.05,
+  decay: 3.3,
+  hiss: 0.14,
+  highpass: 42,
+  peaks: [
+    [200, 0.9, 5],
+    [900, 0.7, 1],
+    [1450, 0.9, 1],
+    [2950, 0.8, 6],
+  ],
+  low: [400, 700, 7600],
+  drive: [0.25, 0.19, 0.32],
+  lope: 0.16,
+  room: 0.19,
+  snarl: 9,
+  brap: [3, 3],
+  crackle: 0.05,
 };
 
 const recipes = new Map<string, PulseRecipe>();
@@ -327,6 +362,7 @@ export function pulseRecipe(
   const fmt = format.toUpperCase();
   if (fmt === 'WANKEL') {
     if (count === 4) return ROTARY_4;
+    if (count === 2) return ROTARY_2;
     const key = `WANKEL:${count}`;
     let recipe = recipes.get(key);
     if (!recipe) recipes.set(key, (recipe = rotaryRecipe(count)));
@@ -373,11 +409,67 @@ export function pulseRecipe(
   return recipe;
 }
 
+const vtecRecipes = new Map<PulseRecipe, PulseRecipe>();
+
+/** The same engine with VTEC. Fitted to the change measured in recordings of a Honda S2000. */
+export function vtecRecipe(base: PulseRecipe): PulseRecipe {
+  let recipe = vtecRecipes.get(base);
+  if (!recipe) {
+    recipe = {
+      ...base,
+      highCam: {
+        loop: { banks: base.banks.map((_, i) => i % 2), quiet: 0.5, uneven: 0.4 },
+        peaks: [2, 6, 8],
+        open: 1.6,
+      },
+    };
+    vtecRecipes.set(base, recipe);
+  }
+  return recipe;
+}
+
+/**
+ * Strength of every combustion of the loop when a ported rotary idles: a burst that opens with a
+ * bang, then a pause while the diluted mixture fails to light.
+ */
+function brapLevels(recipe: PulseRecipe): number[] {
+  const [short, long] = recipe.brap!;
+  const perTurn = recipe.banks.length / recipe.turns;
+  const total = TURNS * perTurn;
+  const rnd = createRandom();
+  const levels: number[] = [];
+  while (levels.length < total) {
+    const len = Math.round((short + (long - short) * (0.5 + 0.5 * rnd())) * perTurn);
+    for (let k = 0; k < len; k++) {
+      const burst = k === 0 ? 1.3 : k / len < 0.6 ? 1 : 0.12;
+      levels.push(burst * (1 + 0.15 * rnd()));
+    }
+  }
+  return levels.slice(0, total);
+}
+
+/** A tick of metallic noise on each combustion, in time with the brap. */
+function buildCrackleLoop(recipe: PulseRecipe, length: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(length);
+  const levels = brapLevels(recipe);
+  const gap = length / levels.length;
+  const rnd = createRandom();
+  levels.forEach((level, i) => {
+    const amp = level * (0.6 + 0.6 * Math.abs(rnd()));
+    for (let k = 0; k < gap; k++) out[Math.floor(i * gap + k)] = amp * rnd() * Math.exp((-7 * k) / gap);
+  });
+  return out;
+}
+
 /**
  * 192 turns of an engine at 3000 rpm. Each combustion is a unique physical exhaust blowdown puff
  * with manifold runner reflections and subtle cycle-to-cycle turbulence so high RPMs never drone.
  */
-export function buildPulseLoop(recipe: PulseRecipe, sampleRate: number): Float32Array<ArrayBuffer> {
+export function buildPulseLoop(
+  recipe: PulseRecipe,
+  sampleRate: number,
+  brap = false
+): Float32Array<ArrayBuffer> {
   const { banks } = recipe;
   const cylinders = banks.length;
   const rnd = createRandom();
@@ -396,9 +488,11 @@ export function buildPulseLoop(recipe: PulseRecipe, sampleRate: number): Float32
   const runnerRefl = banks.map(() => runnerRnd() * 0.42);
   const runnerDecay = banks.map(() => 1 + runnerRnd() * 0.06);
 
+  const levels = brap ? brapLevels(recipe) : null;
+
   for (let i = 0; i < cycles * cylinders; i++) {
     const cIdx = i % cylinders;
-    const amp = own[cIdx] * (1 + 0.1 * rnd());
+    const amp = own[cIdx] * (1 + 0.1 * rnd()) * (levels ? levels[i] : 1);
     const at = Math.round(i * gap + gap * 0.025 * rnd());
     const dec = recipe.decay * runnerDecay[cIdx];
     const refl = runnerRefl[cIdx];
@@ -419,12 +513,15 @@ export function buildPulseLoop(recipe: PulseRecipe, sampleRate: number): Float32
 export interface PulseVoice {
   /** Starts the loop of this engine, or mutes the voice with null. */
   use(recipe: PulseRecipe | null): void;
-  /** `load` is the throttle 0-1, `rev` the share of the maximum rpm, `bright` 1 for the standard exhaust. */
-  update(rpm: number, idleRpm: number, load: number, rev: number, bright: number): void;
+  /**
+   * `load` is the throttle 0-1, `rev` the share of the maximum rpm, `bright` 1 for the standard exhaust,
+   * `wild` how much is heard of a ported rotary's idle rhythm, or of the high-rpm cams of VTEC.
+   */
+  update(rpm: number, idleRpm: number, load: number, rev: number, bright: number, wild: number): void;
 }
 
 /** Combustion pulses shaped through fixed manifold resonances and warm dyno-cell acoustics. */
-export function createPulseVoice(ctx: AudioContext, output: AudioNode): PulseVoice {
+export function createPulseVoice(ctx: AudioContext, output: AudioNode, crackleOutput: AudioNode): PulseVoice {
   const filter = (type: BiquadFilterType, hz: number, q: number, db = 0) => {
     const f = ctx.createBiquadFilter();
     f.type = type;
@@ -488,6 +585,20 @@ export function createPulseVoice(ctx: AudioContext, output: AudioNode): PulseVoi
   room.connect(wet);
   wet.connect(level);
 
+  // One loop, three channels in step: even pulses, the wild ones (brap or high cams) and the crackle
+  const split = ctx.createChannelSplitter(3);
+  const even = ctx.createGain();
+  const rough = ctx.createGain();
+  rough.gain.value = 0;
+  const crackle = ctx.createGain();
+  crackle.gain.value = 0;
+  split.connect(even, 0);
+  split.connect(rough, 1);
+  split.connect(filter('highpass', 2600, 0.7), 2).connect(crackle);
+  even.connect(input);
+  rough.connect(input);
+  crackle.connect(crackleOutput);
+
   let source: AudioBufferSourceNode | null = null;
   let current: PulseRecipe | null = null;
   let hunt = 0;
@@ -508,18 +619,29 @@ export function createPulseVoice(ctx: AudioContext, output: AudioNode): PulseVoi
       source?.stop();
       source?.disconnect();
       const data = buildPulseLoop(recipe, ctx.sampleRate);
-      const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      const buffer = ctx.createBuffer(recipe.brap ? 3 : recipe.highCam ? 2 : 1, data.length, ctx.sampleRate);
       buffer.copyToChannel(data, 0);
+      if (recipe.brap) {
+        buffer.copyToChannel(buildPulseLoop(recipe, ctx.sampleRate, true), 1);
+        buffer.copyToChannel(buildCrackleLoop(recipe, data.length), 2);
+      } else if (recipe.highCam) {
+        buffer.copyToChannel(buildPulseLoop({ ...recipe, ...recipe.highCam.loop }, ctx.sampleRate), 1);
+      }
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
-      source.connect(input);
+      source.connect(split);
       source.start();
     },
-    update(rpm, idleRpm, load, rev, bright) {
+    update(rpm, idleRpm, load, rev, bright, wild) {
       if (!current) return;
       const now = ctx.currentTime;
-      const { low: tone, drive: push } = current;
+      const { low: tone, drive: push, highCam } = current;
+      const mix = current.brap || highCam ? wild : 0;
+      even.gain.setTargetAtTime(1 - mix, now, 0.04);
+      rough.gain.setTargetAtTime(mix, now, 0.04);
+      const lowRev = Math.max(0, 1 - Math.max(0, rpm - idleRpm) / 3000);
+      crackle.gain.setTargetAtTime((current.crackle ?? 0) * lowRev, now, 0.04);
       hunt += 0.12 * (Math.random() * 2 - 1 - hunt);
       const lope = current.lope * hunt * Math.max(0, Math.min(1, 1 - (rpm - idleRpm) / 900));
       const wander = 1 + 0.0028 * Math.sin(now * 19.3) + lope;
@@ -529,8 +651,16 @@ export function createPulseVoice(ctx: AudioContext, output: AudioNode): PulseVoi
         now,
         0.05
       );
-      peaks[3].gain.setTargetAtTime(Math.min(10.5, current.peaks[3][2] + 5.0 * (bright - 1)), now, 0.06);
-      const cutHz = (tone[0] + tone[1] * rev + tone[2] * load) * bright;
+      const cam = (i: number) => (highCam ? highCam.peaks[i - 1] * mix : 0);
+      if (current.snarl || highCam) {
+        for (const i of [1, 2]) {
+          const db = current.peaks[i][2] + (current.snarl ?? 0) * load + cam(i);
+          peaks[i].gain.setTargetAtTime(db, now, 0.06);
+        }
+      }
+      peaks[3].gain.setTargetAtTime(Math.min(10.5, current.peaks[3][2] + 5.0 * (bright - 1)) + cam(3), now, 0.06);
+      const open = highCam ? 1 + (highCam.open - 1) * mix : 1;
+      const cutHz = (tone[0] + tone[1] * rev + tone[2] * load) * bright * open;
       low.frequency.setTargetAtTime(cutHz, now, 0.045);
       low2.frequency.setTargetAtTime(Math.min(9200, cutHz * 1.45), now, 0.045);
     },

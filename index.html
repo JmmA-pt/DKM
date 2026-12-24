@@ -1100,8 +1100,7 @@
             <header class="dashboard-topbar">
                 <div class="topbar-right">
                     <select id="settings-ice-physics-mode" class="btn-3d-ctrl topbar-physics-select" aria-label="Modo de física da simulação">
-                        <option value="realistic" selected>Física: Realista</option>
-                        <option value="free_dyno">Física: Banco Livre</option>
+                        <option value="free_dyno" selected>Física: Banco Livre</option>
                         <option value="vacuum">Física: Vácuo (Ideal)</option>
                     </select>
                     <button type="button" class="btn-3d-ctrl ativo" id="btn-3d-cutaway" aria-pressed="true" title="Alternar vista de corte transparente">Vista Corte</button>
@@ -1450,6 +1449,7 @@
                         <select id="select-valve-type" class="input-cyber">
                             <option value="Molas" selected>Molas Helicoidais</option>
                             <option value="VVT">VVT (Variável)</option>
+                            <option value="VTEC">VTEC (Duas Cames)</option>
                             <option value="Desmodrómico">Desmodrómico</option>
                             <option value="Pneumático">Pneumático</option>
                             <option value="Freevalve">Freevalve (Eletropneumático)</option>
@@ -2415,7 +2415,10 @@
                             </div>
                             <div class="telemetry-pill">
                                 <span id="track-lbl-tel-throttle">ACELERADOR</span>
-                                <strong id="track-live-throttle-value">0%</strong>
+                                <div class="telemetry-pedals">
+                                    <strong id="track-live-throttle-value">0%</strong>
+                                    <i class="brake-light" id="track-brake-light" role="img" aria-label="Travagem" title="Travagem"></i>
+                                </div>
                             </div>
                             <div class="telemetry-pill">
                                 <span id="track-lbl-tel-speed">VELOCIDADE</span>
@@ -2559,6 +2562,8 @@
                                     <button type="button" class="btn-gear-step" id="chassis-btn-gear-up" aria-label="Subir mudança (E)" title="Subir mudança (E)">E</button>
                                 </div>
                             </div>
+                        </div>
+                        <div class="engine-dock-telemetry chassis-dock-readings">
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-speed">ROLOS</span>
                                 <strong id="chassis-tel-speed">0 km/h</strong>
@@ -2572,8 +2577,8 @@
                                 <strong id="chassis-tel-launch">×1.03</strong>
                             </div>
                             <div class="telemetry-pill">
-                                <span id="chassis-lbl-tel-brake">100–0 KM/H</span>
-                                <strong id="chassis-tel-brake">39.5 m</strong>
+                                <span id="chassis-lbl-tel-accel">0–100 KM/H</span>
+                                <strong id="chassis-tel-accel">—</strong>
                             </div>
                             <div class="telemetry-pill">
                                 <span id="chassis-lbl-tel-lat">CURVA LATERAL</span>

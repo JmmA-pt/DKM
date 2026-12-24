@@ -13,6 +13,7 @@ import {
   computeChassisTrackDynamics,
   computeEffectiveInertialMassKg,
   computeVehicleDragForceN,
+  DEFAULT_CHASSIS_CONFIG,
 } from './chassisPhysics';
 import {
   computeEvPhysicalDimensionsAndWeight,
@@ -1162,7 +1163,9 @@ function computeEquilibriumTopSpeedMs(
 
 function resolveVehicleParams(input: TrackVehicleInput) {
   const hasExplicitArchetypeOnly = Boolean(input.archetypeId && !input.chassisConfig);
-  const chassis = input.chassisConfig ?? appState.getChassisConfig();
+  // A secret car laps the same whatever is on the chassis page: its archetype was tuned on the default chassis
+  const chassis =
+    input.chassisConfig ?? (hasExplicitArchetypeOnly ? DEFAULT_CHASSIS_CONFIG : appState.getChassisConfig());
   const chassisM = computeChassisMetrics(chassis);
   const chassisDyn = computeChassisTrackDynamics(chassis);
 
@@ -1624,6 +1627,19 @@ function sampleTrackAtDistance(geom: TrackGeometry, distanceM: number): {
     ty: ty / tLen,
     kappa: a.kappa + (b.kappa - a.kappa) * t,
   };
+}
+
+/** Standing start to 100 km/h with the same simulation as the tracks; null when the car does not get there. */
+export function computeZeroTo100Sec(input: TrackVehicleInput): number | null {
+  // Endless straight, so that slow cars are not cut off by the end of the strip
+  const geom = { ...buildTrackGeometry('drag_strip'), totalLengthMeters: 1e6 };
+  const profile = estimateTrackLap(buildTrackGeometry('drag_strip'), input);
+  const run = createTrackRunState(geom, profile, input);
+  run.running = true;
+  while (run.speedMs < 100 / 3.6 && run.elapsedSec < 60) {
+    stepTrackSimulation(run, geom, profile, input, 0.02);
+  }
+  return run.speedMs >= 100 / 3.6 ? run.elapsedSec : null;
 }
 
 export function stepTrackSimulation(

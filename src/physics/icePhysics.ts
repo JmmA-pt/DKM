@@ -233,7 +233,31 @@ export function resolveExhaustMuffler(exType?: string, exMuffler?: string): Exha
   return defaultExhaustMufflerForType(exType);
 }
 export const FOUR_STROKE_CAMSHAFTS = ['DOHC', 'SOHC', 'OHV', 'Freevalve'];
-export const FOUR_STROKE_VALVE_TYPES = ['Molas', 'VVT', 'Desmodrómico', 'Pneumático', 'Freevalve'];
+export const FOUR_STROKE_VALVE_TYPES = [
+  'Molas',
+  'VVT',
+  'VTEC',
+  'Desmodrómico',
+  'Pneumático',
+  'Freevalve',
+];
+
+/** Rpm at which a VTEC engine changes to its high-rpm cams: 5850 on the 9000 rpm Honda F20C. Null without VTEC. */
+export function vtecSwitchRpm(
+  p: Pick<IceConfig, 'formato' | 'ciclo' | 'camshaft' | 'valve_type' | 'max_rpm'>
+): number | null {
+  const has =
+    p.valve_type === 'VTEC' && p.formato !== 'WANKEL' && p.ciclo !== '2T' && p.camshaft !== 'Freevalve';
+  return has ? 0.65 * (Number(p.max_rpm) || 6500) : null;
+}
+
+/** Share of the torque left by the cams of a VTEC engine, after the curve of the Honda F20C. */
+function vtecTorqueShare(rpm: number, switchRpm: number): number {
+  const r = rpm / switchRpm;
+  const lowCam = 0.9 - 0.1 * smoothstep(0.6, 1.0, r);
+  const highCam = 0.88 + 0.12 * smoothstep(1.0, 1.28, r) - 0.07 * smoothstep(1.42, 1.54, r);
+  return lowCam + (highCam - lowCam) * smoothstep(0.985, 1.03, r);
+}
 export const FOUR_STROKE_VALVE_COUNTS = [4, 2];
 export const WANKEL_PORTING_TYPES = [
   'Side Port',
@@ -281,6 +305,7 @@ const MAT_TOL: Record<string, number> = {
 const VAL_TOL: Record<string, number> = {
   Molas: 0.0,
   VVT: 0.5,
+  VTEC: 0.5,
   Desmodrómico: 2.0,
   Pneumático: 4.0,
   Freevalve: 4.5,
@@ -544,6 +569,7 @@ export function computeIceDyno(
   const valMap: Record<string, { tq: number; hp: number }> = {
     Molas: { tq: 1.0, hp: 1.0 },
     VVT: { tq: 1.03, hp: 1.03 },
+    VTEC: { tq: 1.03, hp: 1.03 },
     Desmodrómico: { tq: 1.01, hp: 1.05 },
     Pneumático: { tq: 1.0, hp: 1.08 },
     Freevalve: { tq: 1.0, hp: 1.0 },
@@ -887,7 +913,7 @@ export function computeIceDyno(
     (isDiesel ? 0.12 : 0.0) +
     (isWankel ? wPortSpec!.lowEnd + (nVal === 6 ? -0.03 : 0.02) : 0.0) +
     (!isWankel && !is2T && params.camshaft === 'OHV' ? 0.04 : 0.0) +
-    (!isWankel && !is2T && effValveType === 'VVT' ? 0.05 : 0.0) +
+    (!isWankel && !is2T && (effValveType === 'VVT' || effValveType === 'VTEC') ? 0.05 : 0.0) +
     (isFreevalve ? 0.06 : 0.0) +
     (!isWankel && !is2T && nVal === 2 ? 0.04 : 0.0) +
     pInt.lowEnd +
@@ -911,7 +937,7 @@ export function computeIceDyno(
   else if (effValveType === 'Desmodrómico') rpmChoke = 16500.0;
   else if (params.camshaft === 'OHV') rpmChoke = 7400.0;
   else if (params.camshaft === 'SOHC') rpmChoke = 9200.0;
-  else if (effValveType === 'VVT') rpmChoke = 12500.0;
+  else if (effValveType === 'VVT' || effValveType === 'VTEC') rpmChoke = 12500.0;
   const vpChoke = limiteVmDyno * 1.15;
 
   const raw: { rpm: number; u: number; tShape: number }[] = [];
@@ -1024,6 +1050,7 @@ export function computeIceDyno(
     raw.push({ rpm, u, tShape });
   }
 
+  const switchRpm = vtecSwitchRpm(params);
   let bestIceTq = 0.0;
   let bestIceKw = 0.0;
   const ptsIce = raw.map((item) => {
@@ -1034,7 +1061,8 @@ export function computeIceDyno(
     const exRpm = Math.max(0.0, (item.rpm - rpmChoke) / Math.max(2000.0, rpmChoke * 0.75));
     const mechEff = 1.0 / (1.0 + 0.58 * Math.pow(exVp, 1.65) + 0.42 * Math.pow(exRpm, 1.7));
     const veMod = Math.max(0.25, 1.0 + (hiFlowRatio - 1.0) * smoothstep(0.22, 0.9, item.u));
-    const iceTq = Math.max(1.0, iceBaseTorqueNm * (item.tShape / maxRawT) * veMod * mechEff);
+    const cams = switchRpm ? vtecTorqueShare(item.rpm, switchRpm) : 1.0;
+    const iceTq = Math.max(1.0, iceBaseTorqueNm * (item.tShape / maxRawT) * veMod * mechEff * cams);
     const iceKw = calcPowerKw(iceTq, item.rpm);
     if (iceTq > bestIceTq) bestIceTq = iceTq;
     if (iceKw > bestIceKw) bestIceKw = iceKw;

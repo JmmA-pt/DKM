@@ -14,9 +14,7 @@ export type MeshType =
   | 'sphere'
   | 'spring'
   | 'crankWeb'
-  | 'impeller'
-  | 'wankelHousing'
-  | 'wankelRotor';
+  | 'impeller';
 
 export interface MeshData {
   pos: number[] | Float32Array;
@@ -228,12 +226,16 @@ export abstract class BaseMotor3DViewer {
   private hoverCallback?: (meta: PartInspectMeta | null, clientX: number, clientY: number) => void;
   private _explodeModelTmp = new Float32Array(16);
   private _explodeNormTmp = new Float32Array(9);
+  /** Drawn by another viewer inside its own scene (see drawAt): no events, loop or studio of its own. */
+  protected readonly embedded: boolean;
+  private hostFrame: { eye: Vec3; viewProj: Float32Array; scale: number } | null = null;
 
   private readonly stageId: string;
   private readonly dashboardMainId: string;
 
-  constructor(canvas: HTMLCanvasElement, stageId: string, dashboardMainId: string) {
+  constructor(canvas: HTMLCanvasElement, stageId: string, dashboardMainId: string, embedded = false) {
     this.canvas = canvas;
+    this.embedded = embedded;
     this.stageId = stageId;
     this.dashboardMainId = dashboardMainId;
     this.gl = (canvas.getContext('webgl', { antialias: true, alpha: true, stencil: true }) ||
@@ -258,6 +260,12 @@ export abstract class BaseMotor3DViewer {
     if (this.gl) {
       this.initGL();
     }
+    if (this.embedded) {
+      // The host asks which part is under the mouse, so parts must be recorded
+      this.hoverCallback = () => {};
+      this.rebuildScene();
+      return;
+    }
     this.bindEvents();
     this.rebuildScene();
     this.currentBaseDist = this.baseDist;
@@ -269,6 +277,7 @@ export abstract class BaseMotor3DViewer {
 
   public abstract rebuildScene(): void;
   public abstract rebuildEnv(): void;
+  public abstract renderGL(): void;
   public abstract loop(now: number): void;
 
   public initGL(): void {
@@ -540,8 +549,6 @@ export abstract class BaseMotor3DViewer {
       spring: this.makeMesh(this.buildHelixSpringData(4.0, 36, 6)),
       crankWeb: this.makeMesh(this.buildCrankWebData(36)),
       impeller: this.makeMesh(this.buildImpellerData(7)),
-      wankelHousing: this.makeMesh(this.buildWankelHousingData(54)),
-      wankelRotor: this.makeMesh(this.buildWankelRotorData(36)),
     };
     this.hiMeshes = this.meshes;
     this.loMeshes = {
@@ -558,8 +565,6 @@ export abstract class BaseMotor3DViewer {
       spring: this.makeMesh(this.buildHelixSpringData(3.0, 12, 4)),
       crankWeb: this.makeMesh(this.buildCrankWebData(14)),
       impeller: this.makeMesh(this.buildImpellerData(5)),
-      wankelHousing: this.makeMesh(this.buildWankelHousingData(24)),
-      wankelRotor: this.makeMesh(this.buildWankelRotorData(16)),
     };
   }
 
@@ -890,104 +895,6 @@ export abstract class BaseMotor3DViewer {
         idx.push(a, b, c, b, d, c);
       }
     }
-    return { pos, norm, idx };
-  }
-
-  public buildWankelHousingData(segs: number): MeshData {
-    const pos: number[] = [];
-    const norm: number[] = [];
-    const idx: number[] = [];
-    const R = 1.0;
-    const e = 0.16;
-    const Ro = 1.19;
-    const eo = 0.13;
-    const epi = (t: number, rBase: number, eAmt: number): [number, number] => [
-      rBase * Math.cos(t) + eAmt * Math.cos(3 * t),
-      rBase * Math.sin(t) + eAmt * Math.sin(3 * t),
-    ];
-    for (let i = 0; i < segs; i++) {
-      const t0 = (i / segs) * Math.PI * 2;
-      const t1 = ((i + 1) / segs) * Math.PI * 2;
-      const [iy0, iz0] = epi(t0, R, e);
-      const [iy1, iz1] = epi(t1, R, e);
-      const [oy0, oz0] = epi(t0, Ro, eo);
-      const [oy1, oz1] = epi(t1, Ro, eo);
-
-      const onLen = Math.hypot(oz1 - oz0, oy1 - oy0) || 1;
-      const ony = (oz1 - oz0) / onLen;
-      const onz = -(oy1 - oy0) / onLen;
-      const inLen = Math.hypot(iz1 - iz0, iy1 - iy0) || 1;
-      const iny = -(iz1 - iz0) / inLen;
-      const inz = (iy1 - iy0) / inLen;
-
-      const o0L: Vec3 = [-0.5, oy0, oz0];
-      const o1L: Vec3 = [-0.5, oy1, oz1];
-      const o1R: Vec3 = [0.5, oy1, oz1];
-      const o0R: Vec3 = [0.5, oy0, oz0];
-      pos.push(...o0L, ...o1L, ...o1R, ...o0L, ...o1R, ...o0R);
-      for (let k = 0; k < 6; k++) norm.push(0, ony, onz);
-
-      const i0L: Vec3 = [-0.5, iy0, iz0];
-      const i1L: Vec3 = [-0.5, iy1, iz1];
-      const i1R: Vec3 = [0.5, iy1, iz1];
-      const i0R: Vec3 = [0.5, iy0, iz0];
-      pos.push(...i0L, ...i1R, ...i1L, ...i0L, ...i0R, ...i1R);
-      for (let k = 0; k < 6; k++) norm.push(0, iny, inz);
-
-      pos.push(...i0R, ...o0R, ...o1R, ...i0R, ...o1R, ...i1R);
-      for (let k = 0; k < 6; k++) norm.push(1, 0, 0);
-
-      pos.push(...i0L, ...o1L, ...o0L, ...i0L, ...i1L, ...o1L);
-      for (let k = 0; k < 6; k++) norm.push(-1, 0, 0);
-    }
-    for (let i = 0; i < pos.length / 3; i++) idx.push(i);
-    return { pos, norm, idx };
-  }
-
-  public buildWankelRotorData(segs: number): MeshData {
-    const pos: number[] = [];
-    const norm: number[] = [];
-    const idx: number[] = [];
-    const perSide = Math.max(6, Math.round(segs / 3));
-    const pts: [number, number][] = [];
-    for (let k = 0; k < 3; k++) {
-      const a0 = (k / 3) * Math.PI * 2;
-      const a1 = ((k + 1) / 3) * Math.PI * 2;
-      const ay0 = Math.cos(a0);
-      const az0 = Math.sin(a0);
-      const ay1 = Math.cos(a1);
-      const az1 = Math.sin(a1);
-      const midA = (a0 + a1) * 0.5;
-      const outY = Math.cos(midA);
-      const outZ = Math.sin(midA);
-      for (let s = 0; s < perSide; s++) {
-        const u = s / perSide;
-        const bulge =
-          0.13 * Math.sin(Math.PI * u) -
-          0.042 * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 6);
-        const py = (1 - u) * ay0 + u * ay1 + outY * bulge;
-        const pz = (1 - u) * az0 + u * az1 + outZ * bulge;
-        pts.push([py, pz]);
-      }
-    }
-    for (let i = 0; i < pts.length; i++) {
-      const [y0, z0] = pts[i];
-      const [y1, z1] = pts[(i + 1) % pts.length];
-      const nLen = Math.hypot(z1 - z0, y1 - y0) || 1;
-      const ny = (z1 - z0) / nLen;
-      const nz = -(y1 - y0) / nLen;
-      const l0: Vec3 = [-0.5, y0, z0];
-      const l1: Vec3 = [-0.5, y1, z1];
-      const r1p: Vec3 = [0.5, y1, z1];
-      const r0p: Vec3 = [0.5, y0, z0];
-      pos.push(...l0, ...l1, ...r1p, ...l0, ...r1p, ...r0p);
-      for (let k = 0; k < 6; k++) norm.push(0, ny, nz);
-      pos.push(0.5, 0, 0, ...r0p, ...r1p);
-      for (let k = 0; k < 3; k++) norm.push(1, 0, 0);
-      pos.push(-0.5, 0, 0, ...l1, ...l0);
-      for (let k = 0; k < 3; k++) norm.push(-1, 0, 0);
-    }
-    for (let i = 0; i < pos.length / 3; i++) idx.push(i);
     return { pos, norm, idx };
   }
 
@@ -1680,7 +1587,8 @@ export abstract class BaseMotor3DViewer {
     return out;
   }
 
-  private pickHoveredPart(clientX: number, clientY: number): PartInspectMeta | null {
+  /** The nearest part under the mouse and how far it is, in the units of the scene it is drawn in. */
+  public pickHoveredPart(clientX: number, clientY: number): { meta: PartInspectMeta; dist: number } | null {
     if (!this.lastViewProj || this.hoverCount === 0) return null;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
@@ -1778,7 +1686,7 @@ export abstract class BaseMotor3DViewer {
       }
     }
 
-    return bestMeta;
+    return bestMeta && { meta: bestMeta, dist: bestT * (this.hostFrame?.scale ?? 1) };
   }
 
   public addPart(
@@ -1963,7 +1871,7 @@ export abstract class BaseMotor3DViewer {
       if (!prev) {
         if (this.pointers.size === 0 && this.hoverCallback && !this.assemblyAnimActive) {
           const hit = this.pickHoveredPart(e.clientX, e.clientY);
-          this.hoverCallback(hit, e.clientX, e.clientY);
+          this.hoverCallback(hit?.meta ?? null, e.clientX, e.clientY);
         }
         return;
       }
@@ -2185,7 +2093,34 @@ export abstract class BaseMotor3DViewer {
     return camMoving || framingMoving || insetMoving;
   }
 
+  /**
+   * Draws this model inside the scene of `host`, which shares its canvas and WebGL context. `turned`
+   * faces it the other way. The host must select its own shader program again afterwards.
+   */
+  public drawAt(
+    host: BaseMotor3DViewer,
+    frame: { eye: Vec3; viewProj: Float32Array },
+    pos: Vec3,
+    scale: number,
+    turned: boolean
+  ): void {
+    const d = turned ? -1 : 1;
+    const { eye, viewProj } = frame;
+    this.cutaway = host.cutaway;
+    this.beginFrameMatPool();
+    const root = this.matTRS(pos[0], pos[1], pos[2], 0, turned ? Math.PI : 0, 0, scale, scale, scale);
+    this.hostFrame = {
+      eye: [(d * (eye[0] - pos[0])) / scale, (eye[1] - pos[1]) / scale, (d * (eye[2] - pos[2])) / scale],
+      viewProj: this.matMul(viewProj, root),
+      scale,
+    };
+    this.gl!.useProgram(this.prog);
+    this.renderGL();
+    this.endFrameMatPool();
+  }
+
   protected computeCameraFraming(w: number, h: number): { eye: Vec3; viewProj: Float32Array } {
+    if (this.hostFrame) return this.hostFrame;
     const exp = this.getExplodeScale();
     const effBaseDist = this.framingInitialized ? this.currentBaseDist : this.baseDist;
     const effSceneCenterX = this.framingInitialized ? this.currentSceneCenterX : this.sceneCenterX;
@@ -2213,7 +2148,12 @@ export abstract class BaseMotor3DViewer {
     return { eye, viewProj };
   }
 
-  protected beginGLFrame(): { gl: WebGLRenderingContext; eye: Vec3; lowPerf: number } | null {
+  protected beginGLFrame(): {
+    gl: WebGLRenderingContext;
+    eye: Vec3;
+    viewProj: Float32Array;
+    lowPerf: number;
+  } | null {
     const gl = this.gl;
     if (!gl) return null;
     const w = this.canvas.width;
@@ -2258,7 +2198,7 @@ export abstract class BaseMotor3DViewer {
       this.staticTrans.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
     }
 
-    return { gl, eye, lowPerf };
+    return { gl, eye, viewProj, lowPerf };
   }
 
   protected drawEnvAndStaticOpaque(eye: Vec3): void {

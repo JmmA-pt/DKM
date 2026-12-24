@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CHASSIS_CONFIG } from '../src/physics/chassisPhysics';
+import { DEFAULT_CHASSIS_CONFIG, START_CHASSIS_CONFIG } from '../src/physics/chassisPhysics';
 import { ENGINE_EASTER_EGGS } from '../src/physics/easterEggs';
 import { DEFAULT_ICE_SAMPLE } from '../src/physics/trackPresets';
 import { computeEvDyno } from '../src/physics/evPhysics';
 import { computeIceDyno } from '../src/physics/icePhysics';
 import {
   buildTrackGeometry,
+  computeZeroTo100Sec,
   createTrackRunState,
   estimateTrackLap,
   F1_2026_CIRCUITS,
@@ -152,6 +153,7 @@ describe('trackSim', () => {
         dynoPoints: dyno.points,
         iceConfig: cfg,
         rotInertia,
+        chassisConfig: DEFAULT_CHASSIS_CONFIG,
       };
       const est = estimateTrackLap(strip, input);
       const run = createTrackRunState(strip, est, input, 1, 1);
@@ -649,5 +651,27 @@ describe('trackSim', () => {
     expect(dragRun.lapFinished).toBe(true);
     expect(dragRun.peakSpeedKmh).toBeGreaterThan(260);
     expect(dragRun.peakSpeedKmh).toBeLessThanOrEqual(Math.round(dragEst.estTopSpeedKmh * 1.02));
+  });
+});
+
+describe('computeZeroTo100Sec', () => {
+  const at = (ballast: number, power = 1) => {
+    const dyno = computeIceDyno(DEFAULT_ICE_SAMPLE, false);
+    return computeZeroTo100Sec({
+      mode: 'ice',
+      peakPowerKw: dyno.peakPowerKw * power,
+      peakTorqueNm: dyno.peakTorqueNm * power,
+      idleRpm: 880,
+      maxRpm: DEFAULT_ICE_SAMPLE.max_rpm,
+      dynoPoints: dyno.points.map((p) => ({ ...p, torqueNm: p.torqueNm * power, powerKw: p.powerKw * power })),
+      iceConfig: DEFAULT_ICE_SAMPLE,
+      chassisConfig: { ...START_CHASSIS_CONFIG, curb_ballast_kg: ballast },
+    });
+  };
+
+  it('grows with weight and says when the car never gets there', () => {
+    expect(at(80)).toBeGreaterThan(2);
+    expect(at(800)!).toBeGreaterThan(at(80)!);
+    expect(at(80, 0.01)).toBeNull();
   });
 });

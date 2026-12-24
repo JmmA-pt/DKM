@@ -372,7 +372,7 @@ export const ICE_I18N = {
             'Titânio': 'Titânio'
         },
         camOpts: { 'DOHC': 'DOHC (Dupla)', 'SOHC': 'SOHC (Simples)', 'OHV': 'OHV (Varetas)', 'Freevalve': 'Freevalve (Sem Cames)' },
-        vTypeOpts: { 'Molas': 'Molas Helicoidais', 'VVT': 'VVT (Variável)', 'Desmodrómico': 'Desmodrómico', 'Pneumático': 'Pneumático', 'Freevalve': 'Freevalve (Eletropneumático)', 'Reed Valve': 'Reed Valve (Lâminas)' },
+        vTypeOpts: { 'Molas': 'Molas Helicoidais', 'VVT': 'VVT (Variável)', 'VTEC': 'VTEC (Duas Cames)', 'Desmodrómico': 'Desmodrómico', 'Pneumático': 'Pneumático', 'Freevalve': 'Freevalve (Eletropneumático)', 'Reed Valve': 'Reed Valve (Lâminas)' },
         valvesOpts: { '4': '4 Válvulas', '2': '2 Válvulas' },
         wankelPortingOpts: {
             'Side Port': 'Side Port (OEM)',
@@ -891,7 +891,7 @@ export const ICE_I18N = {
             'Titânio': 'Titanium'
         },
         camOpts: { 'DOHC': 'DOHC (Dual Cam)', 'SOHC': 'SOHC (Single Cam)', 'OHV': 'OHV (Pushrod)', 'Freevalve': 'Freevalve (Camless)' },
-        vTypeOpts: { 'Molas': 'Coil Springs', 'VVT': 'VVT (Variable)', 'Desmodrómico': 'Desmodromic', 'Pneumático': 'Pneumatic', 'Freevalve': 'Freevalve (Electro-Pneumatic)', 'Reed Valve': 'Reed Valve' },
+        vTypeOpts: { 'Molas': 'Coil Springs', 'VVT': 'VVT (Variable)', 'VTEC': 'VTEC (Two Cams)', 'Desmodrómico': 'Desmodromic', 'Pneumático': 'Pneumatic', 'Freevalve': 'Freevalve (Electro-Pneumatic)', 'Reed Valve': 'Reed Valve' },
         valvesOpts: { '4': '4 Valves', '2': '2 Valves' },
         wankelPortingOpts: {
             'Side Port': 'Side Port (OEM)',

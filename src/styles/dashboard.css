@@ -990,6 +990,30 @@ body.fine-tuner-page-open .config-bar-inferior {
     font-variant-numeric: tabular-nums;
 }
 
+.telemetry-pedals {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.telemetry-pedals strong {
+    min-width: 4ch;
+}
+
+.brake-light {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: #2a2f3a;
+}
+
+.brake-light.ativo {
+    border-color: #fca5a5;
+    background: #ef4444;
+    box-shadow: 0 0 9px rgba(239, 68, 68, 0.9);
+}
+
 .telemetry-pill.has-analog-tach {
     padding: 2px !important;
     background: transparent !important;

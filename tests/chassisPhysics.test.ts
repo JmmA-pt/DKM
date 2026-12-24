@@ -472,5 +472,11 @@ describe('Chassis Garage Physics', () => {
     expect(rateReal).toBe(0);
     expect(rateFree).toBeGreaterThan(0);
     expect(rateVac).toBeGreaterThan(rateFree);
+
+    // On the free dyno only the gearbox loss and the turning mass hold the engine back
+    const driveN = (140 * 2.35 * 0.89) / coupeDyn.wheelRadiusM;
+    const inertiaKg = 1450 + 0.16 * (2.35 / coupeDyn.wheelRadiusM) ** 2;
+    const rpmPerMs = (60 * 2.35) / (2 * Math.PI * coupeDyn.wheelRadiusM);
+    expect(rateFree).toBeCloseTo((driveN / inertiaKg) * rpmPerMs * 3, 3);
   });
 });

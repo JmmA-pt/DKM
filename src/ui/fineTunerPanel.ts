@@ -8,6 +8,7 @@ import {
   matchEngineEasterEgg,
 } from '../physics/easterEggs';
 import { matchesAfterBurnPhrase } from '../physics/jetPhysics';
+import { SECRET_CHASSIS } from '../physics/secretChassis';
 import { matchesOldDaysPhrase } from '../physics/steamPhysics';
 import {
   clampVehicleWeightTonnes,
@@ -53,7 +54,7 @@ export interface FineTunerHooks {
     viewer?: FineTunerAssemblyViewer | null;
   };
   switchPowertrain?: (mode: 'ice' | 'hybrid' | 'electric') => void;
-  applyIceEasterEgg?: (patch: Partial<IceConfig>) => void;
+  applyIceEasterEgg?: (egg: EngineEasterEgg) => void;
   onEasterEggDiscovered?: () => void;
   onCloseFineTunerPage?: () => void;
   onTriggerSteamMode?: () => void;
@@ -281,7 +282,12 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     const metrics = computeFineTunerMetrics({
       mode: ctx.mode as 'ice' | 'hybrid' | 'electric',
       archetypeId,
-      vehicleWeightTonnes,
+      // The weight of a secret car already counts its own chassis
+      vehicleWeightTonnes:
+        chassisCfg && activeEasterEgg
+          ? vehicleWeightTonnes -
+            computeChassisMetrics(SECRET_CHASSIS[activeEasterEgg.id]).totalWeightDeltaKg / 1000
+          : vehicleWeightTonnes,
       peakPowerKw: ctx.peakPowerKw,
       peakTorqueNm: ctx.peakTorqueNm,
       maxRpm: ctx.maxRpm,
@@ -621,7 +627,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
         hooks.onEasterEggDiscovered?.();
       }
       if (shouldApply) {
-        hooks.applyIceEasterEgg?.(egg.config);
+        hooks.applyIceEasterEgg?.(egg);
       }
       render();
       return;

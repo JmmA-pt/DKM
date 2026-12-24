@@ -60,7 +60,7 @@ import type {
   IceConfig,
   IceEngineSim,
   IceViewMode,
-  SimPhysicsMode,
+  EnginePhysicsMode,
 } from '../types/powertrain';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
 import { triggerEngineStartPulse, updateRpmRedlineVisual } from './redlineVisual';
@@ -511,7 +511,7 @@ export function createIceController(
       ),
       efficiency: metrics.drivetrainEfficiency,
       dyn: computeChassisTrackDynamics(chassis),
-      physicsMode: appState.getSimPhysicsMode(),
+      physicsMode: appState.getEnginePhysicsMode(),
     });
   }
 
@@ -1536,21 +1536,22 @@ export function createIceController(
 
   function syncSimPhysicsSelect() {
     if (!selectPhysicsMode) return;
-    const mode = appState.getSimPhysicsMode();
+    const mode = appState.getEnginePhysicsMode();
     const ct = LAUNCHER_I18N[currentLang];
     Array.from(selectPhysicsMode.options).forEach((opt) => {
-      const k = opt.value as SimPhysicsMode;
+      const k = opt.value as EnginePhysicsMode;
       if (ct.simPhysicsOpts[k]) opt.textContent = ct.simPhysicsOpts[k];
     });
     selectPhysicsMode.value = mode;
-    selectPhysicsMode.title = ct.simPhysicsTitles[mode] || '';
-    selectPhysicsMode.classList.toggle('is-custom-mode', mode !== 'realistic');
+    selectPhysicsMode.title =
+      mode === 'free_dyno' ? ct.enginePhysicsFreeTitle : ct.simPhysicsTitles[mode];
+    selectPhysicsMode.classList.toggle('is-custom-mode', mode !== 'free_dyno');
   }
 
   selectPhysicsMode?.addEventListener('change', () => {
-    appState.setSimPhysicsMode(selectPhysicsMode.value as SimPhysicsMode);
+    appState.setEnginePhysicsMode(selectPhysicsMode.value);
+    syncSimPhysicsSelect();
   });
-  appState.onSimPhysicsModeChange(() => syncSimPhysicsSelect());
 
   function applyLanguage() {
     const t = ICE_I18N[currentLang];

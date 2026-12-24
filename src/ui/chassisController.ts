@@ -1,5 +1,6 @@
 import { engineAudio } from '../audio/engineAudio';
 import { Chassis3DViewer } from '../graphics/chassisViewer';
+import { besidePanelInset } from '../graphics/viewInset';
 import { LAUNCHER_I18N } from '../i18n/common';
 import {
   BRAKE_MATERIAL_SPECS,
@@ -35,11 +36,13 @@ import {
   getEvMaxGears,
   getIceGearboxBehavior,
   getIceMaxGears,
+  getOutputDriveScale,
   resolveGearRatios,
 } from '../physics/gearboxSim';
 import { computeIceDyno } from '../physics/icePhysics';
 import { evaluateIceStartupStep } from '../physics/engineStartup';
 import { DEFAULT_EV_SAMPLE, DEFAULT_ICE_SAMPLE } from '../physics/trackPresets';
+import { computeZeroTo100Sec } from '../physics/trackSim';
 import { sampleDynoAtRpm } from '../physics/units';
 import { appState } from '../state/appState';
 import type {
@@ -111,7 +114,7 @@ const CHASSIS_I18N = {
     telTorqueLbl: 'BINÁRIO DYNO',
     peakWord: 'Máx',
     telLaunchLbl: 'TRAÇÃO ARRANQUE',
-    telBrakeLbl: '100–0 KM/H',
+    telAccelLbl: '0–100 KM/H',
     telLatLbl: 'CURVA LATERAL',
     panelTitle: 'DINÂMICA DO CHASSIS',
     barLaunch: 'Arranque / Tração',
@@ -183,7 +186,7 @@ const CHASSIS_I18N = {
     telTorqueLbl: 'DYNO TORQUE',
     peakWord: 'Peak',
     telLaunchLbl: 'LAUNCH GRIP',
-    telBrakeLbl: '100–0 KM/H',
+    telAccelLbl: '0–100 KM/H',
     telLatLbl: 'LATERAL GRIP',
     panelTitle: 'CHASSIS DYNAMICS',
     barLaunch: 'Launch / Traction',
@@ -346,6 +349,8 @@ export function createChassisController(hooks: {
     dynoPoints: DynoPoint[];
     peakPowerKw: number;
     peakTorqueNm: number;
+    rotInertia: number;
+    evEffPct?: number;
     powertrainWeightKg: number;
     idleRpm: number;
     maxRpm: number;
@@ -363,6 +368,7 @@ export function createChassisController(hooks: {
     dynoPoints: [],
     peakPowerKw: 300,
     peakTorqueNm: 450,
+    rotInertia: 0,
     powertrainWeightKg: 210,
     idleRpm: 880,
     maxRpm: 8200,
@@ -393,6 +399,8 @@ export function createChassisController(hooks: {
         dynoPoints: dyno.points,
         peakPowerKw: dyno.peakPowerKw,
         peakTorqueNm: dyno.peakTorqueNm,
+        rotInertia: dyno.rotInertia,
+        evEffPct: dyno.effPct,
         powertrainWeightKg: evPhys.powertrainWeightKg,
         idleRpm: 0,
         maxRpm: evCfg.max_rpm || 16000,
@@ -422,6 +430,7 @@ export function createChassisController(hooks: {
         dynoPoints: dyno.points,
         peakPowerKw: dyno.peakPowerKw,
         peakTorqueNm: dyno.peakTorqueNm,
+        rotInertia: dyno.rotInertia,
         powertrainWeightKg: icePhys.powertrainWeightKg,
         idleRpm,
         maxRpm: iceCfg.max_rpm || 7500,
@@ -589,6 +598,9 @@ export function createChassisController(hooks: {
         isBraking: isBrakingNow,
         isEngineOn: () => engineOn,
         getEngineRpm: () => (engineOn ? currentRpm : 0),
+        getGear: () => currentGear,
+        getOutputDriveScale: () =>
+          getOutputDriveScale(currentGear, maxGears, ptCache.mode === 'electric', 1, 0, ptCache.gearRatios),
         getWheelSpeedKmh: () => wheelSpeedKmh,
         getBrakeHeat: () => brakeHeat,
         onTick: (dt, now) => {
@@ -901,7 +913,11 @@ export function createChassisController(hooks: {
   const menu = mountSideMenu(shell, CHASSIS_MENU, {
     onSelect: (categoryId) =>
       applyPage(categoryId === 'results' ? 5 : categoryId === 'tuner' ? 6 : 0),
-    onInset: (inset) => viewer?.setViewInset(inset),
+    onInset: (inset) => {
+      const dockH = byId<HTMLElement>('chassis-engine-dock')?.offsetHeight ?? 0;
+      const panelW = shell.querySelector<HTMLElement>('.side-bottom-host')?.offsetWidth ?? 0;
+      viewer?.setViewInset(besidePanelInset(inset, dockH, panelW, window.innerWidth, window.innerHeight));
+    },
   });
 
   function applyPage(page: number) {
@@ -1064,7 +1080,21 @@ export function createChassisController(hooks: {
     setTxt('chassis-tel-speed', `${Math.round(wheelSpeedKmh)} km/h`);
     setTxt('chassis-tel-torque', formatMeasuredDynoText());
     setTxt('chassis-tel-launch', `×${m.launchGripMult.toFixed(2)}`);
-    setTxt('chassis-tel-brake', `${m.brakeDistance100To0M.toFixed(1)} m`);
+    const zeroTo100 = computeZeroTo100Sec({
+      mode: ptCache.mode,
+      peakPowerKw: ptCache.peakPowerKw,
+      peakTorqueNm: ptCache.peakTorqueNm,
+      idleRpm: ptCache.idleRpm,
+      maxRpm: ptCache.maxRpm,
+      dynoPoints: ptCache.dynoPoints,
+      iceConfig: ptCache.iceCfg,
+      evConfig: ptCache.evCfg,
+      chassisConfig: cfg,
+      customGearRatios: ptCache.gearRatios,
+      rotInertia: ptCache.rotInertia,
+      evEffPct: ptCache.evEffPct,
+    });
+    setTxt('chassis-tel-accel', zeroTo100 ? `${zeroTo100.toFixed(1)} s` : '—');
     setTxt('chassis-tel-lat', `×${m.lateralGripMult.toFixed(2)} G`);
 
     setTxt('chassis-score-badge', `SCORE ${m.chassisScore} / 100`);
@@ -1163,7 +1193,7 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-tel-speed', t.telSpeedLbl);
     setTxt('chassis-lbl-tel-torque', t.telTorqueLbl);
     setTxt('chassis-lbl-tel-launch', t.telLaunchLbl);
-    setTxt('chassis-lbl-tel-brake', t.telBrakeLbl);
+    setTxt('chassis-lbl-tel-accel', t.telAccelLbl);
     setTxt('chassis-lbl-tel-lat', t.telLatLbl);
     setTxt('chassis-lbl-body-type', t.lblBodyType);
     setTxt('chassis-lbl-frame-type', t.lblFrameType);
@@ -1507,6 +1537,9 @@ export function createChassisController(hooks: {
       const snap = hooks.getActiveEngineSnapshot?.() || viewer.engineSnapshot || null;
       rebuildPowertrainCache(snap);
       viewer.engineSnapshot = snap;
+      viewer.config = appState.getChassisConfig();
+      populateAllSelects(viewer.config);
+      syncTelemetryAndCards();
       viewer.rebuildScene();
       viewer.resize();
       viewer._needsRender = true;

@@ -541,6 +541,35 @@
     align-items: flex-start;
 }
 
+/* Leituras por baixo dos botões: a barra fica estreita e os Resultados ganham largura */
+#chassis-engine-dock {
+    display: grid;
+    grid-template-columns: auto auto;
+}
+
+@media (min-width: 1181px) {
+    #chassis-dashboard-main:has(> .side-bottom-host:not([hidden])) {
+        grid-template-columns: fit-content(50%) minmax(0, 1fr);
+    }
+}
+
+/* Largura fixa, para os Resultados não mexerem quando as rotações mudam */
+#chassis-live-rpm-value {
+    min-width: 9ch;
+    text-align: right;
+}
+
+.chassis-dock-readings {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.chassis-dock-readings .telemetry-pill {
+    align-items: flex-start;
+}
+
 @media (max-width: 1120px) {
     .chassis-subsystems-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

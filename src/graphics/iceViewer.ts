@@ -104,6 +104,18 @@ interface WankelMeshes {
   rotor: Record<keyof ReturnType<typeof buildWankelRotorMeshes>, MeshBuffer>;
 }
 
+export interface IceMount {
+  /** End of the car. Ahead of the engine (negative) for one behind the rear axle: its exhaust turns round. */
+  tailX: number;
+  /** Intercooler over the gearbox, because the cabin is where it would otherwise be. */
+  coolerBehind: boolean;
+  /** Axle turned by the hybrid's own motor, and on which side of it the motor sits. */
+  axleX: number;
+  axleY: number;
+  axleSide: number;
+  pack: { x: number; y: number; len: number; width: number };
+}
+
 export interface IceViewerConfig {
   cilindros: number;
   formato: string;
@@ -140,6 +152,8 @@ export interface IceViewerConfig {
   exhaustTips: string;
   exhaustJunction: string;
   exhaustDiameter: number;
+  /** How the engine sits in a car, in engine units from the middle of the crankshaft (chassis page only). */
+  mount?: IceMount;
   radiatorType: string;
   hybridEnabled: boolean;
   hybridType: string;
@@ -274,11 +288,12 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
 
   private readonly hooks: IceViewerSimHooks;
 
-  constructor(canvas: HTMLCanvasElement, hooks: IceViewerSimHooks) {
+  constructor(canvas: HTMLCanvasElement, hooks: IceViewerSimHooks, embedded = false) {
     super(
       canvas,
       hooks.stageId || 'motor-bg-stage',
-      hooks.dashboardMainId || 'dashboard-main'
+      hooks.dashboardMainId || 'dashboard-main',
+      embedded
     );
     this.hooks = hooks;
     this.initBase();
@@ -289,13 +304,17 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     this.rebuildScene();
   }
 
+  /** Where the gearbox ends, along the crankshaft. */
+  public tailEndX = 0;
+  /** Underside of the sump. */
+  public sumpY = 0;
   private _lastEnvKey = '';
 
   public rebuildEnv(): void {
     const hybOn = this.config.hybridEnabled !== false;
     const accent: Color4 = hybOn ? [0.18, 0.85, 0.72, 1.0] : [0.95, 0.42, 0.16, 1.0];
     this._lastEnvKey = hybOn ? 'hyb' : 'ice';
-    this.envOpaque = buildStudioEnvironment(this, { floorY: -1.62, accent });
+    this.envOpaque = this.embedded ? [] : buildStudioEnvironment(this, { floorY: -1.62, accent });
     this._staticSorted = false;
     this._needsRender = true;
   }
@@ -335,30 +354,8 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     });
   }
 
-  public loop(now: number): void {
-    if (!this.hooks.isActiveMode()) {
-      this._loopPaused = true;
-      this.lastTime = now;
-      return;
-    }
-    this._loopPaused = false;
-    const perfOn = appState.isPerfEnabled();
-    const rafDelta = this._lastRafMs ? now - this._lastRafMs : 16.7;
-    this._lastRafMs = now;
-    if (rafDelta > 1 && rafDelta < 100) {
-      this._rafStepMs = this._rafStepMs ? this._rafStepMs * 0.85 + rafDelta * 0.15 : rafDelta;
-    }
-    const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
-    if (targetMinMs > 0 && this._lastFrameMs && now - this._lastFrameMs < targetMinMs && !this._needsRender) {
-      requestAnimationFrame((t) => this.loop(t));
-      return;
-    }
-    this._lastFrameMs = now;
-    const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) * 0.001));
-    this.lastTime = now;
-
-    this.hooks.onTick(dt, now);
-
+  /** Turns the moving parts as far as the engine goes in `dt` seconds. */
+  public stepMotion(dt: number): void {
     const gearNow = this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : 1;
     if (gearNow !== this.shiftTracker.lastGear) {
       this.shiftTracker.fromGear = this.shiftTracker.lastGear;
@@ -428,7 +425,35 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
         this.energyPhase = (this.energyPhase + dt * 0.22) % 1000.0;
       }
     }
+  }
 
+  public loop(now: number): void {
+    if (!this.hooks.isActiveMode()) {
+      this._loopPaused = true;
+      this.lastTime = now;
+      return;
+    }
+    this._loopPaused = false;
+    const perfOn = appState.isPerfEnabled();
+    const rafDelta = this._lastRafMs ? now - this._lastRafMs : 16.7;
+    this._lastRafMs = now;
+    if (rafDelta > 1 && rafDelta < 100) {
+      this._rafStepMs = this._rafStepMs ? this._rafStepMs * 0.85 + rafDelta * 0.15 : rafDelta;
+    }
+    const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
+    if (targetMinMs > 0 && this._lastFrameMs && now - this._lastFrameMs < targetMinMs && !this._needsRender) {
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
+    this._lastFrameMs = now;
+    const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) * 0.001));
+    this.lastTime = now;
+
+    this.hooks.onTick(dt, now);
+
+    this.stepMotion(dt);
+
+    const curRpm = this.hooks.getCurrentRpm();
     const isRunningNow = this.hooks.isOn() || curRpm > 5;
     const animActive = this.stepAssemblySequence(now, dt, isRunningNow);
     if (animActive && !isRunningNow) {
@@ -1106,7 +1131,7 @@ addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf,
     for (const tp of tipPositions) {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.08, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR, 0.32, tipR), st.tipCol, [0.85, 72]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.25, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR * 0.82, 0.02, tipR * 0.82), [0.06, 0.07, 0.09, 1.0], [0.1, 8]);
-        this.exhaustTips.push({ x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' || exMuffler === 'Sem Silenciador' });
+        this.exhaustTips.push({ dir: 1, x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' || exMuffler === 'Sem Silenciador' });
     }
 
     for (let pi = 0; pi < pathItems.length; pi++) {
@@ -1137,6 +1162,36 @@ addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf,
         ];
         this.exhaustGasPaths.push({ pts: fullPath, phaseOff: pi / Math.max(1, pathItems.length), r: Math.max(0.030, pipeR * 0.54) });
     }
+}
+
+/**
+ * Exhaust of an engine behind the rear axle: it runs back under the sump. Built as usual, half a turn
+ * round the crankshaft's middle away from where it goes, and then turned into place.
+ */
+private addRearExitExhaust(exhaust: any, halfLenX: number, tailX: number) {
+    const turn = ([x, y, z]: Vec3): Vec3 => [-x, y, -z];
+    const yLine = this.sumpY - 0.3;
+    const xMid = -halfLenX - 0.1;
+    const xCat = xMid + 0.55;
+    const xTip = Math.max(tailX, halfLenX + 0.9);
+    const xMuf = xTip - 0.64;
+    const xJunc = (xCat + xMuf) * 0.5;
+    const starts: Vec3[] = exhaust.xStartPipe.map(turn);
+    // Turned round, the left pipe is the right one
+    const lanesZ = exhaust.lanesZ.map((z: number) => -z);
+    const pathItems = lanesZ.map((lz: number, i: number) => ({ lz, prefixPts: [starts[i], [starts[i][0], yLine, lz]] }));
+    const opaque = this.staticOpaque.length;
+    const trans = this.staticTrans.length;
+    for (let i = 0; i < starts.length; i++) {
+        this.addPipe(this.staticOpaque, [starts[i], [starts[i][0] - 0.06, yLine + 0.25, lanesZ[i]], [xMid - 0.3, yLine, lanesZ[i]]], exhaust.pipeR, exhaust.st.col, exhaust.st.spec);
+    }
+    this.addExhaustDownstreamSystem({ ...exhaust, lanesZ, yLine, xMid, xCat, xJunc, xMuf, xTip, pathItems, xStartPipe: null });
+    const half = this.matTRS(0, 0, 0, 0, Math.PI, 0, 1, 1, 1);
+    for (const part of [...this.staticOpaque.slice(opaque), ...this.staticTrans.slice(trans)]) {
+        part.model = this.matMul(half, part.model);
+    }
+    for (const tip of this.exhaustTips) { tip.x *= -1; tip.z *= -1; tip.dir = -1; }
+    for (const gas of this.exhaustGasPaths) gas.pts = gas.pts.map(turn);
 }
 
 buildStandaloneGearboxScene() {
@@ -1730,8 +1785,13 @@ addTwinchargeChargePiping(opts: {
     turboCfg: string;
     C_PIPE: Color4;
 }) {
-    const { icOut, scY, scZ, scFeedX, plenumEntry, halfLenX, routeZ, turboCfg, C_PIPE } = opts;
+    const { scY, scZ, scFeedX, halfLenX, routeZ, turboCfg, C_PIPE } = opts;
+    const icOut = this.coolerPoint(opts.icOut);
     const rearElbowX = halfLenX + 0.30;
+    // With the intercooler behind, the plenum is fed from that end too
+    const behind = Boolean(this.config.mount?.coolerBehind);
+    const d = behind ? -1 : 1;
+    const plenumEntry: Vec3 = [opts.plenumEntry[0] * d, opts.plenumEntry[1], opts.plenumEntry[2]];
 
     if (turboCfg === 'Compound') {
         // Série Compound: Turbo -> Intercooler -> Entrada traseira do Supercompressor -> Ponte para o Coletor
@@ -1739,16 +1799,18 @@ addTwinchargeChargePiping(opts: {
             this.staticOpaque,
             [
                 icOut,
-                [icOut[0] + 0.24, icOut[1] + 0.08, routeZ],
-                [-halfLenX * 0.42, scY - 0.04, routeZ],
-                [rearElbowX - 0.04, scY, routeZ],
+                ...(behind ? [] : [
+                    [icOut[0] + 0.24, icOut[1] + 0.08, routeZ],
+                    [-halfLenX * 0.42, scY - 0.04, routeZ],
+                    [rearElbowX - 0.04, scY, routeZ]
+                ] as Vec3[]),
                 [rearElbowX, scY, scZ],
                 [scFeedX, scY, scZ]
             ],
             0.076,
             C_PIPE,
             [0.62, 52],
-            [0, 2, 4]
+            behind ? [0, 1] : [0, 2, 4]
         );
         this.addPart(
             this.staticOpaque,
@@ -1763,13 +1825,13 @@ addTwinchargeChargePiping(opts: {
     if (turboCfg === 'Sequencial') {
         // Sequencial: Válvula desviadora montada à entrada do coletor (bypass dourado direto + linha prata ao SC)
         const divPos: Vec3 = [
-            plenumEntry[0] - 0.28,
+            plenumEntry[0] - 0.28 * d,
             plenumEntry[1] + 0.08,
             Math.max(plenumEntry[2] + 0.04, icOut[2])
         ];
         this.addPipe(
             this.staticOpaque,
-            [icOut, [icOut[0] + 0.22, icOut[1] + 0.05, divPos[2]], divPos],
+            [icOut, [icOut[0] + 0.22 * d, icOut[1] + 0.05, divPos[2]], divPos],
             0.076,
             C_PIPE,
             [0.62, 52],
@@ -1781,7 +1843,7 @@ addTwinchargeChargePiping(opts: {
         // Bypass direto para a entrada do coletor
         this.addPipe(
             this.staticOpaque,
-            [divPos, [plenumEntry[0] - 0.10, plenumEntry[1] + 0.02, plenumEntry[2]], plenumEntry],
+            [divPos, [plenumEntry[0] - 0.10 * d, plenumEntry[1] + 0.02, plenumEntry[2]], plenumEntry],
             0.068,
             [0.76, 0.54, 0.22, 1.0],
             [0.64, 50],
@@ -1792,15 +1854,17 @@ addTwinchargeChargePiping(opts: {
             this.staticOpaque,
             [
                 divPos,
-                [divPos[0] + 0.26, scY + 0.02, routeZ],
-                [rearElbowX - 0.04, scY + 0.02, routeZ],
+                ...(behind ? [] : [
+                    [divPos[0] + 0.26, scY + 0.02, routeZ],
+                    [rearElbowX - 0.04, scY + 0.02, routeZ]
+                ] as Vec3[]),
                 [rearElbowX, scY, scZ],
                 [scFeedX, scY, scZ]
             ],
             0.064,
             C_PIPE,
             [0.62, 52],
-            [1, 3]
+            behind ? [1] : [1, 3]
         );
         this.addPart(
             this.staticOpaque,
@@ -1817,8 +1881,8 @@ addTwinchargeChargePiping(opts: {
         this.staticOpaque,
         [
             icOut,
-            [icOut[0] + 0.24, icOut[1] + 0.04, plenumEntry[2]],
-            [plenumEntry[0] - 0.22, plenumEntry[1], plenumEntry[2]],
+            [icOut[0] + 0.24 * d, icOut[1] + 0.04, plenumEntry[2]],
+            [plenumEntry[0] - 0.22 * d, plenumEntry[1], plenumEntry[2]],
             plenumEntry
         ],
         0.074,
@@ -2207,7 +2271,20 @@ addConeFilter(cx: number, cy: number, cz: number, dirX = -1) {
     this.addPart(this.staticOpaque, 'cyl', this.matTRS(cx - dirX * 0.20, cy, cz, 0, 0, rotZ, 0.255, 0.04, 0.255), [0.72, 0.76, 0.82, 1.0], [0.7, 56]);
 }
 
-addIntercooler(cx: number, cy: number, cz: number, wX: number, hY: number, dZ: number) {
+/** Moves a point of the intercooler or its pipes from ahead of the engine to over the gearbox. */
+private coolerPoint([x, y, z]: Vec3): Vec3 {
+    if (!this.config.mount?.coolerBehind) return [x, y, z];
+    return [-x, y < 0.6 ? y + 1.2 : y, z];
+}
+
+/** A pipe that starts or ends at the intercooler. */
+private addCoolerPipe(points: Vec3[], r: number, color: Color4, spec: Spec2, couplers: number[]): void {
+    const fromCooler = points[0][0] === Math.min(...points.map((p) => p[0]));
+    this.addPipe(this.staticOpaque, points.map((p, i) => (i === 0 && !fromCooler ? p : this.coolerPoint(p))), r, color, spec, couplers);
+}
+
+addIntercooler(frontX: number, frontY: number, cz: number, wX: number, hY: number, dZ: number) {
+    const [cx, cy] = this.coolerPoint([frontX, frontY, cz]);
     const rType = this.config.radiatorType || 'OEM Alumínio';
     const isDual = rType === 'Duplo Núcleo';
     const isRace = rType === 'Triple-Pass Racing';
@@ -2862,6 +2939,7 @@ rebuildScene() {
     let halfLenX = 1.2;
     let maxSpanZ = 1.0;
     let exhaustAnchors = [];
+    this.sumpY = -0.76;
 
     if (fmt === 'I' || fmt === 'VR') {
         const isVR = fmt === 'VR';
@@ -3151,8 +3229,8 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.15;
             this.addIntercooler(icX, 0.05, 0, 0.24, 0.72, 1.25);
-            this.addPipe(this.staticOpaque, [t.compOut, [t.compOut[0] - 0.25, 0.25, exhZ - 0.45], [icX, 0.15, -0.58]], 0.075, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.58], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.08, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [t.compOut[0] - 0.25, 0.25, exhZ - 0.45], [icX, 0.15, -0.58]], 0.075, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.58], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.08, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
             this.addSideSuperchargerPlenum({ halfLenX, py: portY + 0.02, pz: intZ + 0.10, scY: deckDist + 0.68, scZ: 0.05, plenumW, runnersX, intType, app: intApp, boreScale, C_PIPE, capFront: true });
             this.addSuperchargerUnit(0, deckDist + 0.68, 0.05, halfLenX * 1.55, 0.58, -halfLenX - 0.24, intApp, intType);
@@ -3171,13 +3249,13 @@ rebuildScene() {
             this.addIntercooler(icX, 0.05, 0, 0.24, 0.74, 1.35);
             if (isSeq) {
                 this.addSequentialCrossover(t1.turbOut, [t2.chra[0] - 0.12, t2.chra[1], t2.chra[2] + 0.08], -0.14, 0.056);
-                this.addPipe(this.staticOpaque, [t1.compOut, [icX + 0.35, 0.18, exhZ - 0.35], [icX, 0.15, -0.62]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
-                this.addPipe(this.staticOpaque, [t2.compOut, [t1.compOut[0], 0.32, exhZ - 0.56], [icX, 0.25, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([t1.compOut, [icX + 0.35, 0.18, exhZ - 0.35], [icX, 0.15, -0.62]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([t2.compOut, [t1.compOut[0], 0.32, exhZ - 0.56], [icX, 0.25, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
             } else {
-                this.addPipe(this.staticOpaque, [t1.compOut, [icX + 0.35, 0.18, exhZ - 0.35], [icX, 0.15, -0.62]], 0.068, C_PIPE, [0.62, 52], [0, 1]);
-                this.addPipe(this.staticOpaque, [t2.compOut, [t1.compOut[0], 0.35, exhZ - 0.55], [icX, 0.25, -0.62]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([t1.compOut, [icX + 0.35, 0.18, exhZ - 0.35], [icX, 0.15, -0.62]], 0.068, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([t2.compOut, [t1.compOut[0], 0.35, exhZ - 0.55], [icX, 0.25, -0.62]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
             }
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.62], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.62], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Quad Turbo') {
             this.addSideIntakeAssembly({ halfLenX, py: portY + 0.02, pz: intZ + 0.10, plenumW, runnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale });
             const icX = -halfLenX - 1.18;
@@ -3190,14 +3268,14 @@ rebuildScene() {
                 const qScale = isSeq ? (qi % 2 === 0 ? 0.60 : 0.86) : 0.72;
                 const qt = this.addTurboUnit(qXs[qi], portY - 0.45, exhZ - 0.42, qScale, -1, stg);
                 qUnits.push(qt);
-                this.addPipe(this.staticOpaque, [qt.compOut, [icX + 0.36, 0.15 + qi * 0.05, exhZ - 0.46], [icX, 0.15 + qi * 0.04, -0.64]], 0.048, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([qt.compOut, [icX + 0.36, 0.15 + qi * 0.05, exhZ - 0.46], [icX, 0.15 + qi * 0.04, -0.64]], 0.048, C_PIPE, [0.62, 52], [0, 1]);
             }
             exhaustAnchors = [qUnits[3].downpipeOut];
             if (isSeq) {
                 this.addSequentialCrossover(qUnits[0].turbOut, qUnits[1].chra, -0.10, 0.040);
                 this.addSequentialCrossover(qUnits[2].turbOut, qUnits[3].chra, -0.10, 0.040);
             }
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.64], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.64], [icX + 0.3, portY + 0.02, intZ + 0.10], [-halfLenX * 0.94, portY + 0.02, intZ + 0.10]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
         } else {
             this.addSideSuperchargerPlenum({
                 halfLenX,
@@ -3218,7 +3296,7 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.15;
             this.addIntercooler(icX, 0.05, 0, 0.24, 0.72, 1.25);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.4, 0.22, exhZ - 0.42], [icX, 0.15, -0.58]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.4, 0.22, exhZ - 0.42], [icX, 0.15, -0.58]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
             this.addTwinchargeChargePiping({
                 icOut: [icX, 0.15, 0.58],
                 scY: deckDist + 0.68,
@@ -3433,8 +3511,8 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.08, 0, 0.24, 0.72, 1.38);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.28], [icX, 0.12, -0.62]], 0.076, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.12, 0.62], [icX + 0.30, intTopY + 0.12, 0.36], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.28], [icX, 0.12, -0.62]], 0.076, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.12, 0.62], [icX + 0.30, intTopY + 0.12, 0.36], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intTopY + 0.04, 0, 0, 0, 0, Math.max(halfLenX * 1.62, 1.25), 0.16, 0.56), intApp.col, intApp.spec);
             this.addSuperchargerUnit(0, intTopY + 0.28, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
@@ -3454,9 +3532,9 @@ rebuildScene() {
             if (isSeq) {
                 this.addSequentialCrossover(tL.turbOut, tR.chra, -0.26, 0.054);
             }
-            this.addPipe(this.staticOpaque, [tL.compOut, [icX + 0.32, 0.12, -exhZOut - 0.20], [icX, 0.12, -0.68]], 0.070, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [tR.compOut, [icX + 0.32, 0.12,  exhZOut + 0.20], [icX, 0.12,  0.68]], 0.070, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.26, 0], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.085, C_PIPE, [0.62, 52], [0]);
+            this.addCoolerPipe([tL.compOut, [icX + 0.32, 0.12, -exhZOut - 0.20], [icX, 0.12, -0.68]], 0.070, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([tR.compOut, [icX + 0.32, 0.12,  exhZOut + 0.20], [icX, 0.12,  0.68]], 0.070, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.26, 0], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.085, C_PIPE, [0.62, 52], [0]);
         } else if (adm === 'Quad Turbo') {
             this.addValleyIntakeAssembly({ halfLenX, topY: intTopY + 0.12, plenumW, cylSpecs, isBoosted: true, intType, app: intApp, boreScale });
             const icX = -halfLenX - 1.18;
@@ -3471,15 +3549,15 @@ rebuildScene() {
                 const tL = this.addTurboUnit(qx, exhY - 0.04, -exhZOut - 0.34, qScale, -1, stg);
                 const tR = this.addTurboUnit(qx, exhY - 0.04,  exhZOut + 0.34, qScale,  1, stg);
                 lPair.push(tL); rPair.push(tR);
-                this.addPipe(this.staticOpaque, [tL.compOut, [icX + 0.34, 0.12, -exhZOut - 0.24], [icX, 0.12, -0.72]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
-                this.addPipe(this.staticOpaque, [tR.compOut, [icX + 0.34, 0.12,  exhZOut + 0.24], [icX, 0.12,  0.72]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([tL.compOut, [icX + 0.34, 0.12, -exhZOut - 0.24], [icX, 0.12, -0.72]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([tR.compOut, [icX + 0.34, 0.12,  exhZOut + 0.24], [icX, 0.12,  0.72]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
             }
             exhaustAnchors = [lPair[1].downpipeOut, rPair[1].downpipeOut];
             if (isSeq) {
                 this.addSequentialCrossover(lPair[0].turbOut, lPair[1].chra, -0.10, 0.042);
                 this.addSequentialCrossover(rPair[0].turbOut, rPair[1].chra, -0.10, 0.042);
             }
-            this.addPipe(this.staticOpaque, [[icX, 0.26, 0], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
+            this.addCoolerPipe([[icX, 0.26, 0], [-halfLenX * 0.90, intTopY + 0.12, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
         } else {
             const boxPort = this.addValleySuperchargerCollector(halfLenX, intTopY + 0.04, intApp, turboCfg !== 'Compound');
             this.addSuperchargerUnit(0, intTopY + 0.28, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
@@ -3487,7 +3565,7 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.08, 0, 0.24, 0.72, 1.38);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.26], [icX, 0.12, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.35, 0.12, -exhZOut - 0.26], [icX, 0.12, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
             this.addTwinchargeChargePiping({
                 icOut: [icX, 0.12, 0.62],
                 scY: intTopY + 0.28,
@@ -3725,8 +3803,8 @@ rebuildScene() {
             ];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.45);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.35], [icX, 0.15, -0.68]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.68], [icX + 0.32, valleyY + 0.14, 0.40], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.35], [icX, 0.15, -0.68]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.68], [icX + 0.32, valleyY + 0.14, 0.40], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, valleyY + 0.06, 0, 0, 0, 0, Math.max(halfLenX * 1.62, 1.25), 0.16, 0.56), intApp.col, intApp.spec);
             this.addSuperchargerUnit(0, valleyY + 0.30, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
@@ -3746,9 +3824,9 @@ rebuildScene() {
             if (isSeq) {
                 this.addSequentialCrossover(tL.turbOut, tR.chra, -0.28, 0.056);
             }
-            this.addPipe(this.staticOpaque, [tL.compOut, [icX + 0.30, 0.18, -exhZOut - 0.2], [icX, 0.15, -0.72]], 0.07, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [tR.compOut, [icX + 0.30, 0.18,  exhZOut + 0.2], [icX, 0.15,  0.72]], 0.07, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.30, 0], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.085, C_PIPE, [0.62, 52], [0]);
+            this.addCoolerPipe([tL.compOut, [icX + 0.30, 0.18, -exhZOut - 0.2], [icX, 0.15, -0.72]], 0.07, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([tR.compOut, [icX + 0.30, 0.18,  exhZOut + 0.2], [icX, 0.15,  0.72]], 0.07, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.30, 0], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.085, C_PIPE, [0.62, 52], [0]);
         } else if (adm === 'Quad Turbo') {
             this.addValleyIntakeAssembly({ halfLenX, topY: valleyY + 0.14, plenumW, cylSpecs, isBoosted: true, intType, app: intApp, boreScale });
             const icX = -halfLenX - 1.18;
@@ -3763,15 +3841,15 @@ rebuildScene() {
                 const tL = this.addTurboUnit(qx, exhY - 0.20, -exhZOut - 0.40, qScale, -1, stg);
                 const tR = this.addTurboUnit(qx, exhY - 0.20,  exhZOut + 0.40, qScale,  1, stg);
                 lPair.push(tL); rPair.push(tR);
-                this.addPipe(this.staticOpaque, [tL.compOut, [icX + 0.32, 0.18, -exhZOut - 0.22], [icX, 0.15, -0.74]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
-                this.addPipe(this.staticOpaque, [tR.compOut, [icX + 0.32, 0.18,  exhZOut + 0.22], [icX, 0.15,  0.74]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([tL.compOut, [icX + 0.32, 0.18, -exhZOut - 0.22], [icX, 0.15, -0.74]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([tR.compOut, [icX + 0.32, 0.18,  exhZOut + 0.22], [icX, 0.15,  0.74]], 0.052, C_PIPE, [0.62, 52], [0, 1]);
             }
             exhaustAnchors = [lPair[1].downpipeOut, rPair[1].downpipeOut];
             if (isSeq) {
                 this.addSequentialCrossover(lPair[0].turbOut, lPair[1].chra, -0.10, 0.044);
                 this.addSequentialCrossover(rPair[0].turbOut, rPair[1].chra, -0.10, 0.044);
             }
-            this.addPipe(this.staticOpaque, [[icX, 0.30, 0], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
+            this.addCoolerPipe([[icX, 0.30, 0], [-halfLenX * 0.90, valleyY + 0.14, 0]], 0.088, C_PIPE, [0.62, 52], [0]);
         } else {
             const vPort = this.addValleySuperchargerCollector(halfLenX, valleyY + 0.06, intApp, turboCfg !== 'Compound');
             this.addSuperchargerUnit(0, valleyY + 0.30, 0, halfLenX * 1.55, 0.62, -halfLenX - 0.24, intApp, intType);
@@ -3782,7 +3860,7 @@ rebuildScene() {
             ];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.45);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.3], [icX, 0.15, -0.68]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.35, 0.20, -exhZOut - 0.3], [icX, 0.15, -0.68]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
             this.addTwinchargeChargePiping({
                 icOut: [icX, 0.15, 0.68],
                 scY: valleyY + 0.30,
@@ -3941,6 +4019,7 @@ rebuildScene() {
 
         // Cárter inferior encostado à base epitrocoidal + tampa superior / bobinas + filtro óleo + motor de arranque
         const sumpY = wLayout.sumpY;
+        this.sumpY = sumpY - 0.33;
         const sumpSpanZ = 1.62 * rotorR;
         this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, sumpY + 0.16, 0, 0, 0, 0, stackW * 0.96, 0.22, sumpSpanZ), C_BLOCK, BLK_SPEC);
         this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 0.02, 0, 0, 0, 0, stackW * 1.01, 0.11, sumpSpanZ * 1.08), C_SUMP, [0.44, 28]);
@@ -4010,8 +4089,8 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.38);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.34, 0.16, exhZ - 0.35], [icX, 0.15, -0.62]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.62], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.34, 0.16, exhZ - 0.35], [icX, 0.15, -0.62]], 0.078, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.62], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.082, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Supercompressor') {
             const scLen = Math.max(0.95, plenW * 0.85);
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intY, intZ, 0, 0, 0, Math.max(plenW, scLen * 1.04), 0.18, 0.38), intApp.col, intApp.spec);
@@ -4032,9 +4111,9 @@ rebuildScene() {
             if (isSeq) {
                 this.addSequentialCrossover(t1.turbOut, t2.chra, -0.14, 0.052);
             }
-            this.addPipe(this.staticOpaque, [t1.compOut, [icX + 0.34, 0.18, exhZ - 0.32], [icX, 0.15, -0.64]], 0.068, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [t2.compOut, [t1.compOut[0], 0.30, exhZ - 0.52], [icX, 0.24, -0.64]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.64], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.084, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t1.compOut, [icX + 0.34, 0.18, exhZ - 0.32], [icX, 0.15, -0.64]], 0.068, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t2.compOut, [t1.compOut[0], 0.30, exhZ - 0.52], [icX, 0.24, -0.64]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.64], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.084, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Quad Turbo') {
             this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: wScale });
             const icX = -halfLenX - 1.18;
@@ -4047,14 +4126,14 @@ rebuildScene() {
                 const qScale = isSeq ? (qi % 2 === 0 ? 0.58 : 0.84) : 0.70;
                 const qt = this.addTurboUnit(qx, exhY, exhZ - 0.42, qScale, -1, stg);
                 qUnits.push(qt);
-                this.addPipe(this.staticOpaque, [qt.compOut, [icX + 0.36, 0.14 + qi * 0.05, exhZ - 0.46], [icX, 0.14 + qi * 0.04, -0.66]], 0.048, C_PIPE, [0.62, 52], [0, 1]);
+                this.addCoolerPipe([qt.compOut, [icX + 0.36, 0.14 + qi * 0.05, exhZ - 0.46], [icX, 0.14 + qi * 0.04, -0.66]], 0.048, C_PIPE, [0.62, 52], [0, 1]);
             }
             exhaustAnchors = [qUnits[3].downpipeOut];
             if (isSeq) {
                 this.addSequentialCrossover(qUnits[0].turbOut, qUnits[1].chra, -0.10, 0.040);
                 this.addSequentialCrossover(qUnits[2].turbOut, qUnits[3].chra, -0.10, 0.040);
             }
-            this.addPipe(this.staticOpaque, [[icX, 0.15, 0.66], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([[icX, 0.15, 0.66], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.088, C_PIPE, [0.62, 52], [0, 1]);
         } else {
             const scLen = Math.max(0.95, plenW * 0.85);
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, intY, intZ, 0, 0, 0, Math.max(plenW, scLen * 1.04), 0.18, 0.38), intApp.col, intApp.spec);
@@ -4067,7 +4146,7 @@ rebuildScene() {
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.24, 0.74, 1.38);
-            this.addPipe(this.staticOpaque, [t.compOut, [icX + 0.36, 0.18, exhZ - 0.38], [icX, 0.15, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
+            this.addCoolerPipe([t.compOut, [icX + 0.36, 0.18, exhZ - 0.38], [icX, 0.15, -0.62]], 0.072, C_PIPE, [0.62, 52], [0, 1]);
             this.addTwinchargeChargePiping({
                 icOut: [icX, 0.15, 0.62],
                 scY: intY + 0.24,
@@ -4217,7 +4296,11 @@ rebuildScene() {
                 gbStartX = xP2 + 0.28;
                 gbInfo = this.addGearboxModel(gbStartX, Math.max(0.56, fwProf.r * 1.14));
 
-                if (hyb === 'PHEV P2+P4') {
+                const mount = this.config.mount;
+                if (hyb === 'PHEV P2+P4' && mount) {
+                    const p4 = this.addEvMguUnit({ x: mount.axleX + mount.axleSide * 1.35, y: mount.axleY, z: 0, scale: 1.1, flipDir: 1, includeInverter: true, rotorIdx: 1, archOverride: emArch === 'In-Wheel Hub' ? 'PMSM Radial' : emArch });
+                    if (p4.hvPorts) hvNodes.push(p4.hvPorts.hvInputPos);
+                } else if (hyb === 'PHEV P2+P4') {
                     const xP4 = gbInfo.xTailEnd + 0.56;
                     if (emArch === 'In-Wheel Hub') {
                         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xP4, -0.06, 0, Math.PI * 0.5, 0, 0, 0.042, 1.48, 0.042), [0.34, 0.38, 0.44, 1.0], [0.68, 52]);
@@ -4238,15 +4321,22 @@ rebuildScene() {
                 const xGen = flyAnchorX + 0.30;
                 const gen = this.addEvMguUnit({ x: xGen, y: 0, z: 0, scale: 0.68, flipDir: -1, includeInverter: true, rotorIdx: 0, isCompactPancake: true });
                 if (gen.hvPorts) hvNodes.push(gen.hvPorts.hvInputPos);
+                const mount = this.config.mount;
                 const xTrac = flyAnchorX + 2.25;
-                const trac = this.addEvMguUnit({ x: xTrac, y: -0.06, z: 0, scale: 0.80, flipDir: 1, includeInverter: true, rotorIdx: 1, includeDiffAxle: emArch !== 'In-Wheel Hub' });
+                const trac = mount
+                    ? this.addEvMguUnit({ x: mount.axleX + mount.axleSide * 1.35, y: mount.axleY, z: 0, scale: 1.2, flipDir: 1, includeInverter: true, rotorIdx: 1 })
+                    : this.addEvMguUnit({ x: xTrac, y: -0.06, z: 0, scale: 0.80, flipDir: 1, includeInverter: true, rotorIdx: 1, includeDiffAxle: emArch !== 'In-Wheel Hub' });
                 if (trac.hvPorts) hvNodes.push(trac.hvPorts.hvInputPos);
                 gbInfo = { xTailEnd: xTrac - 0.15 };
             }
 
             xPackCenter = gbStartX + (hyb === 'MHEV 48V' ? 1.55 : 0.68);
             this.setInspectMeta(inspectMetas.hybrid);
-            const pack = this.addHvBatteryPack(xPackCenter, -1.04, 0, hyb === 'MHEV 48V' ? 1.05 : 1.75, hyb === 'MHEV 48V' ? 0.85 : 1.18);
+            const mp = this.config.mount?.pack;
+            const small = hyb === 'MHEV 48V' ? 0.45 : 1;
+            const pack = mp
+                ? this.addHvBatteryPack(mp.x, mp.y, 0, mp.len * small, mp.width * small)
+                : this.addHvBatteryPack(xPackCenter, -1.04, 0, hyb === 'MHEV 48V' ? 1.05 : 1.75, hyb === 'MHEV 48V' ? 0.85 : 1.18);
             for (let hi = 0; hi < hvNodes.length; hi++) {
                 const srcHv = (hi % 2 === 0) ? pack.frontHv : pack.rearHv;
                 this.routeHvConduit(srcHv, hvNodes[hi], 0.022);
@@ -4266,8 +4356,10 @@ rebuildScene() {
         const xMid = gbStartX + 0.28;
         const xCat = gbStartX + 0.82;
         const xJunc = (gbInfo ? gbInfo.xTailEnd : gbStartX + 1.8) + 0.22;
-        const xMuf = xJunc + 0.58;
-        const xTip = xJunc + 1.22;
+        this.tailEndX = gbInfo ? gbInfo.xTailEnd : gbStartX + 1.8;
+        const tailX = this.config.mount?.tailX ?? 0;
+        const xTip = Math.max(xJunc + 1.22, tailX);
+        const xMuf = xTip - 0.64;
         const xStartPipe = [];
         const pathItems = [];
         for (let li = 0; li < lanesZ.length; li++) {
@@ -4278,7 +4370,9 @@ rebuildScene() {
             pathItems.push({ lz, prefixPts: [src, elbow] });
         }
         this.setInspectMeta(inspectMetas.exhaust);
-        this.addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, exMuffler, tipsMode, exJunc: effExJunc, placeCatBeforeJunc: true });
+        const exhaust = { lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf, xTip, pathItems, st, pipeR, exType, exMuffler, tipsMode, exJunc: effExJunc, placeCatBeforeJunc: true };
+        if (tailX < 0) this.addRearExitExhaust(exhaust, halfLenX, -tailX);
+        else this.addExhaustDownstreamSystem(exhaust);
         this.setInspectMeta(null);
 
         const xMinAll = -halfLenX - 1.25;
@@ -4313,7 +4407,7 @@ renderGL() {
     } else {
         gl.clearColor(0, 0, 0, 0);
     }
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!this.embedded) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const { eye, viewProj } = this.computeCameraFraming(w, h);
     this.syncRenderFrameHover(viewProj);
@@ -5353,7 +5447,7 @@ renderGL() {
                             const drift = ((this.gasFlowPhase * 1.4 + p * 0.33) % 1.0);
                             const puffR = tip.r * (0.95 + drift * 1.45);
                             const puffM = this.matTRS(
-                                tip.x + 0.08 + drift * 0.55,
+                                tip.x + tip.dir * (0.08 + drift * 0.55),
                                 tip.y + drift * 0.14,
                                 tip.z + Math.sin(drift * 6 + p) * 0.04,
                                 0, 0, 0, puffR, puffR, puffR
@@ -5365,7 +5459,7 @@ renderGL() {
                     for (const tip of this.exhaustTips) {
                         const fBoost = tip.hot || nitro ? 1.0 : 0.45;
                         const flLen = (0.16 + 0.28 * pulse) * fBoost;
-                        const flM = this.matTRS(tip.x + flLen * 0.45, tip.y, tip.z, 0, 0, -Math.PI * 0.5, tip.r * 0.78, flLen, tip.r * 0.78);
+                        const flM = this.matTRS(tip.x + tip.dir * flLen * 0.45, tip.y, tip.z, 0, 0, -tip.dir * Math.PI * 0.5, tip.r * 0.78, flLen, tip.r * 0.78);
                         const fCol = nitro
                             ? [1.0, 0.64, 0.16, 0.82 * pulse]
                             : [0.36, 0.66, 1.0, 0.75 * pulse * fBoost];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPulseLoop, pulseRecipe } from '../src/audio/pulseVoice';
+import { buildPulseLoop, pulseRecipe, vtecRecipe } from '../src/audio/pulseVoice';
 
 const SR = 12000;
 
@@ -47,6 +47,37 @@ describe('four-rotor sound', () => {
   it('gives four-rotor a distinct recipe from two-rotor', () => {
     expect(pulseRecipe('WANKEL', 2, false)).not.toBeNull();
     expect(pulseRecipe('WANKEL', 2, false)).not.toBe(pulseRecipe('WANKEL', 4, false));
+  });
+});
+
+describe('brap of a ported rotary', () => {
+  it('beats once every three turns on two rotors, only in the brap loop', () => {
+    const recipe = pulseRecipe('WANKEL', 2, false);
+    const beat = (brap: boolean) => {
+      const loop = buildPulseLoop(recipe, SR, brap);
+      return level(loop.map((v) => v * v), 50 / 3) / level(loop.map((v) => v * v), 0); // 3000 rpm
+    };
+    expect(beat(true)).toBeGreaterThan(0.3);
+    expect(beat(false)).toBeLessThan(0.05);
+  });
+
+  it('only exists for the two and four-rotor engines', () => {
+    expect(pulseRecipe('WANKEL', 4, false).brap).toBeDefined();
+    expect(pulseRecipe('WANKEL', 3, false).brap).toBeUndefined();
+    expect(pulseRecipe('I', 4, false).brap).toBeUndefined();
+  });
+});
+
+describe('VTEC sound', () => {
+  it('keeps the engine as it was on the low cams and is rougher on the high ones', () => {
+    const plain = pulseRecipe('I', 4, false);
+    const vtec = vtecRecipe(plain);
+    expect(vtecRecipe(plain)).toBe(vtec);
+    expect(plain.highCam).toBeUndefined();
+    expect(buildPulseLoop(vtec, SR)).toEqual(buildPulseLoop(plain, SR));
+    const rough = (loop: Float32Array) => level(loop, 50) / level(loop, 100); // once per turn / firing
+    const high = buildPulseLoop({ ...vtec, ...vtec.highCam!.loop }, SR);
+    expect(rough(high)).toBeGreaterThan(3 * rough(buildPulseLoop(vtec, SR)));
   });
 });
 

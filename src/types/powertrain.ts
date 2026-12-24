@@ -1,6 +1,8 @@
 export type AppLang = 'pt' | 'en';
 
 export type SimPhysicsMode = 'realistic' | 'free_dyno' | 'vacuum';
+/** The engine garage has no road, so no realistic mode. */
+export type EnginePhysicsMode = Exclude<SimPhysicsMode, 'realistic'>;
 
 export interface SimPhysicsFlags {
   aeroDrag: boolean;

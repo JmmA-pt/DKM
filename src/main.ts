@@ -8,6 +8,7 @@ import './styles/jet.css';
 import './styles/chassis.css';
 import './styles/sideMenu.css';
 
+import { SECRET_CHASSIS } from './physics/secretChassis';
 import { appState } from './state/appState';
 import type { EngineSnapshot, EvConfig, IceConfig, SavedEngine } from './types/powertrain';
 import type { EvController } from './ui/evController';
@@ -141,7 +142,9 @@ function ensureFineTunerCtrl(): Promise<FineTunerController> {
             if (iceCtrl?.getPage() === 4) iceCtrl.setPage(0);
           }
         },
-        applyIceEasterEgg: (patch) => {
+        applyIceEasterEgg: (egg) => {
+          const patch = egg.config;
+          appState.setChassisConfig(SECRET_CHASSIS[egg.id]);
           const targetMode = patch.hybrid_enabled ? 'hybrid' : 'ice';
           void ensureIceCtrl().then((ctrl) => {
             if (appState.activePowertrainMode === 'chassis') {

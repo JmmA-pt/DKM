@@ -91,6 +91,7 @@ export const LAUNCHER_I18N = {
             free_dyno: 'Banco Livre: só perdas da transmissão, inércia rotacional, travão motor e rolos leves (sem vento nem rolamento)',
             vacuum: 'Vácuo (Ideal): todas as resistências desligadas (0 vento, 0 rolamento, 100% transmissão, tração infinita)',
         },
+        enginePhysicsFreeTitle: 'Banco Livre: só o atrito mecânico (perdas da transmissão, inércia e travão motor), sem vento, rolamento nem rolos',
     },
     en: {
         langBtn: 'EN → PT',
@@ -184,6 +185,7 @@ export const LAUNCHER_I18N = {
             free_dyno: 'Free Dyno: drivetrain losses, rotational inertia, engine braking & light rollers only (no aero or tire rolling drag)',
             vacuum: 'Vacuum (Ideal): all resistances disabled (0 aero, 0 rolling, 100% drivetrain efficiency, infinite grip)',
         },
+        enginePhysicsFreeTitle: 'Free Dyno: mechanical friction only (drivetrain losses, inertia & engine braking), no aero, tire or roller drag',
     }
 };
 

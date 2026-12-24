@@ -26,3 +26,23 @@ export function insetFraming(
     distance: (height / freeH) * Math.max(1, needed / (freeW / freeH)),
   };
 }
+
+/**
+ * For a panel that stands at the right of a bottom dock: a tall narrow panel leaves more room at its
+ * left than above it. Returns whichever free area shows the scene larger.
+ */
+export function besidePanelInset(
+  inset: { left: number; bottom: number },
+  dockHeight: number,
+  panelWidth: number,
+  width: number,
+  height: number
+): ViewInset {
+  // Clear view and phones: nothing stands side by side
+  if (inset.left === 0) return { ...inset, right: 0 };
+  const above = { left: inset.left, right: 0, bottom: Math.max(inset.bottom, dockHeight) };
+  const beside = { left: inset.left, right: panelWidth, bottom: dockHeight };
+  return insetFraming(beside, width, height).distance < insetFraming(above, width, height).distance
+    ? beside
+    : above;
+}

@@ -78,7 +78,7 @@ const GUIDE_DATA: Record<
           },
           {
             name: 'Tipo de Válvulas & N.º/Cil.',
-            desc: 'Molas, VVT, Desmodrómico, Pneumático ou Freevalve definem a rotação máxima antes de flutuação de válvulas.',
+            desc: 'Molas, VVT, VTEC, Desmodrómico, Pneumático ou Freevalve definem a rotação máxima antes de flutuação de válvulas.',
           },
           {
             name: 'Volante & Harmonic Damper',
@@ -232,7 +232,7 @@ const GUIDE_DATA: Record<
           },
           {
             name: 'Valve Actuation & Valves/Cyl',
-            desc: 'Coil Springs, VVT, Desmodromic, Pneumatic or Freevalve determine safe max RPM before valve float.',
+            desc: 'Coil Springs, VVT, VTEC, Desmodromic, Pneumatic or Freevalve determine safe max RPM before valve float.',
           },
           {
             name: 'Flywheel & Harmonic Damper',

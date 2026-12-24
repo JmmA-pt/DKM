@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ICE_I18N } from '../src/i18n/ice';
+import { ENGINE_EASTER_EGGS } from '../src/physics/easterEggs';
 import {
   computeDamperWeightStats,
   computeIceDyno,
@@ -14,6 +15,7 @@ import {
   FORMAT_CYL_LIMITS,
   getEngineFiringOrder,
   resolveExhaustMuffler,
+  vtecSwitchRpm,
   WANKEL_APEX_SEALS,
   WANKEL_PORTING_TYPES,
 } from '../src/physics/icePhysics';
@@ -70,6 +72,30 @@ function makeBaseIceConfig(overrides: Partial<IceConfig> = {}): IceConfig {
     ...overrides,
   };
 }
+
+describe('VTEC', () => {
+  it('gives the secret 2.0 the figures of the real engine, with a step at 5850 rpm', () => {
+    const cfg = makeBaseIceConfig(ENGINE_EASTER_EGGS.find((e) => e.id === 'vtec_kicked_in')!.config);
+    expect(vtecSwitchRpm(cfg)).toBe(5850);
+    const dyno = computeIceDyno(cfg, false);
+    expect(Math.abs(dyno.peakPowerKw - 184)).toBeLessThan(6);
+    expect(Math.abs(dyno.peakPowerRpm - 8300)).toBeLessThan(300);
+    expect(Math.abs(dyno.peakTorqueNm - 218)).toBeLessThan(12);
+    const at = (rpm: number) =>
+      dyno.points.reduce((a, b) => (Math.abs(b.rpm - rpm) < Math.abs(a.rpm - rpm) ? b : a)).torqueNm;
+    expect(at(5700)).toBeLessThan(at(4500));
+    expect(at(6050)).toBeGreaterThan(at(5700) * 1.07);
+  });
+
+  it('does nothing without the poppet valves and cams it needs', () => {
+    const vtec = { valve_type: 'VTEC' };
+    expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, max_rpm: 8000 }))).toBe(5200);
+    expect(vtecSwitchRpm(makeBaseIceConfig({ valve_type: 'VVT' }))).toBeNull();
+    expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, ciclo: '2T' }))).toBeNull();
+    expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, camshaft: 'Freevalve' }))).toBeNull();
+    expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, formato: 'WANKEL' }))).toBeNull();
+  });
+});
 
 describe('icePhysics', () => {
   it('computes ideal damper weights scaling across Wankel, I4, and Diesel V8', () => {

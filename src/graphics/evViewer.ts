@@ -31,6 +31,8 @@ export interface EvViewerConfig {
   diffType: string;
   finalDrive: number;
   viewMode: string;
+  /** Chassis mounting points, in motor units, origin between the axles at wheel height (embedded only). */
+  mount?: { halfWheelbase: number; halfTrack: number; frontDrive: boolean; pack: { y: number; len: number; width: number } };
 }
 
 export interface EvViewerSimHooks {
@@ -103,11 +105,12 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
 
   private readonly hooks: EvViewerSimHooks;
 
-  constructor(canvas: HTMLCanvasElement, hooks: EvViewerSimHooks) {
+  constructor(canvas: HTMLCanvasElement, hooks: EvViewerSimHooks, embedded = false) {
     super(
       canvas,
       hooks.stageId || 'ev-motor-bg-stage',
-      hooks.dashboardMainId || 'ev-dashboard-main'
+      hooks.dashboardMainId || 'ev-dashboard-main',
+      embedded
     );
     this.hooks = hooks;
     this.baseDist = 5.4;
@@ -131,7 +134,7 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     const floorY = viewMode === 'all' || viewMode === 'battery' || topo === 'In-Wheel' ? -1.45 : -1.18;
     const accent: Color4 = [0.22, 0.74, 0.96, 1.0];
     this._lastEnvFloorY = floorY;
-    this.envOpaque = buildStudioEnvironment(this, { floorY, accent });
+    this.envOpaque = this.embedded ? [] : buildStudioEnvironment(this, { floorY, accent });
     this._staticSorted = false;
     this._needsRender = true;
   }
@@ -148,30 +151,8 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     }
   }
 
-  public loop(now: number): void {
-    if (!this.hooks.isActiveMode()) {
-      this._loopPaused = true;
-      this.lastTime = now;
-      return;
-    }
-    this._loopPaused = false;
-    const perfOn = appState.isPerfEnabled();
-    const rafDelta = this._lastRafMs ? now - this._lastRafMs : 16.7;
-    this._lastRafMs = now;
-    if (rafDelta > 1 && rafDelta < 100) {
-      this._rafStepMs = this._rafStepMs ? this._rafStepMs * 0.85 + rafDelta * 0.15 : rafDelta;
-    }
-    const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
-    if (targetMinMs > 0 && this._lastFrameMs && now - this._lastFrameMs < targetMinMs && !this._needsRender) {
-      requestAnimationFrame((t) => this.loop(t));
-      return;
-    }
-    this._lastFrameMs = now;
-    const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) * 0.001));
-    this.lastTime = now;
-
-    this.hooks.onTick(dt, now);
-
+  /** Turns the moving parts as far as the engine goes in `dt` seconds. */
+  public stepMotion(dt: number): void {
     const gearNow = this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : 1;
     if (gearNow !== this.evShiftTracker.lastGear) {
       this.evShiftTracker.fromGear = this.evShiftTracker.lastGear;
@@ -218,7 +199,35 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     } else if (this.hooks.isOn() || (this.config.viewMode || 'engine') === 'all') {
       this.energyPhase = (this.energyPhase + dt * 0.22) % 1000.0;
     }
+  }
 
+  public loop(now: number): void {
+    if (!this.hooks.isActiveMode()) {
+      this._loopPaused = true;
+      this.lastTime = now;
+      return;
+    }
+    this._loopPaused = false;
+    const perfOn = appState.isPerfEnabled();
+    const rafDelta = this._lastRafMs ? now - this._lastRafMs : 16.7;
+    this._lastRafMs = now;
+    if (rafDelta > 1 && rafDelta < 100) {
+      this._rafStepMs = this._rafStepMs ? this._rafStepMs * 0.85 + rafDelta * 0.15 : rafDelta;
+    }
+    const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
+    if (targetMinMs > 0 && this._lastFrameMs && now - this._lastFrameMs < targetMinMs && !this._needsRender) {
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
+    this._lastFrameMs = now;
+    const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) * 0.001));
+    this.lastTime = now;
+
+    this.hooks.onTick(dt, now);
+
+    this.stepMotion(dt);
+
+    const curRpm = this.hooks.getCurrentRpm();
     const isRunningNow = this.hooks.isOn() || curRpm > 5;
     const animActive = this.stepAssemblySequence(now, dt, isRunningNow);
     if (animActive && !isRunningNow) {
@@ -1019,6 +1028,44 @@ public override samplePolyline(pts: Vec3[], t: number): any {
     return pts[pts.length - 1];
 }
 
+/** Same motors, reducers and battery, with each differential on the car's own axle. */
+private coreLength(s: number): number {
+    const l = Math.max(50, Math.min(1000, Number(this.config.stackLen) || 165));
+    return this.config.motorType === 'Axial Flux'
+        ? Math.max(0.14, 0.14 + Math.min(0.32, Math.max(-0.02, (l - 60) / 940) * 0.32)) * s
+        : Math.max(0.24, 0.26 + Math.min(0.68, Math.max(-0.02, (l - 60) / 940) * 0.68)) * s;
+}
+
+private buildMountedScene(topo: string, m: NonNullable<EvViewerConfig['mount']>) {
+    const pack = this.addHvBatteryPack(0, m.pack.y, 0, m.pack.len, m.pack.width);
+    if (topo === 'In-Wheel') {
+        for (const dir of [-1, 1]) {
+            const axX = dir * (m.halfWheelbase - 0.75);
+            const inv = this.addInverterUnit(axX, 0.3, 0, 0.86);
+            this.routeHvConduit(dir < 0 ? pack.frontHv : pack.rearHv, inv.hvInputPos, 0.026);
+            for (const side of [-1, 1]) {
+                const u = this.addEvDriveUnit({ x: dir * m.halfWheelbase, y: 0, z: side * (m.halfTrack - 0.42), scale: 0.78, isInWheel: true, flipDir: dir, includeInverter: false, rotorIdx: dir + 1 + (side + 1) / 2 });
+                this.routeHvConduit([axX, 0.3, side * 0.16], u.termTop, 0.022);
+            }
+        }
+        return;
+    }
+    const pairs = { front: topo === 'Quad', rear: topo === 'Quad' || topo === 'Tri' };
+    let idx = 0;
+    for (const dir of [-1, 1]) {
+        if (topo === 'Single' && (dir < 0) !== m.frontDrive) continue;
+        const paired = dir < 0 ? pairs.front : pairs.rear;
+        const s = paired ? 0.78 : 0.96;
+        const gs = paired ? 0.64 : 0.88;
+        for (const z of paired ? [-0.5, 0.5] : [0]) {
+            const xGear = dir * (m.halfWheelbase - 0.24 * gs);
+            const u = this.addEvDriveUnit({ x: xGear - dir * (this.coreLength(s) * 0.62 + 0.22), y: 0, z, scale: s, flipDir: dir, includeInverter: true, rotorIdx: idx++ });
+            if (u.hvPorts) this.routeHvConduit(dir < 0 ? pack.frontHv : pack.rearHv, u.hvPorts.hvInputPos, 0.026);
+            this.addEvGearboxModel(xGear, z, gs, false, dir);
+        }
+    }
+}
+
 rebuildScene() {
     this.staticOpaque = [];
     this.staticTrans = [];
@@ -1042,6 +1089,10 @@ rebuildScene() {
     }
 
     const topo = this.config.topology || 'Single';
+    if (this.config.mount) {
+        this.buildMountedScene(topo, this.config.mount);
+        return;
+    }
     const isAll = viewMode === 'all';
     let units = [];
     let xMinAll = -1.2;
@@ -1189,7 +1240,7 @@ renderGL() {
     } else {
         gl.clearColor(0, 0, 0, 0);
     }
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!this.embedded) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const { eye, viewProj } = this.computeCameraFraming(w, h);
     this.syncRenderFrameHover(viewProj);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insetFraming } from '../src/graphics/viewInset';
+import { besidePanelInset, insetFraming } from '../src/graphics/viewInset';
 
 const NONE = { left: 0, right: 0, bottom: 0 };
 
@@ -31,5 +31,17 @@ describe('insetFraming', () => {
     expect(insetFraming({ ...NONE, left: 300 }, 0, 0)).toEqual({ x: 0, y: 0, distance: 1 });
     const f = insetFraming({ left: 900, right: 0, bottom: 900 }, 375, 800);
     expect(Number.isFinite(f.distance) && f.distance > 0 && f.distance <= 20).toBe(true);
+  });
+});
+
+describe('besidePanelInset', () => {
+  it('goes to the left of a tall narrow panel and above a low wide one', () => {
+    expect(besidePanelInset({ left: 360, bottom: 655 }, 117, 323, 1916, 911)).toEqual({ left: 360, right: 323, bottom: 117 });
+    expect(besidePanelInset({ left: 360, bottom: 242 }, 117, 834, 1916, 911)).toEqual({ left: 360, right: 0, bottom: 242 });
+  });
+
+  it('keeps clear of the dock when no panel is open, and of nothing in clear view', () => {
+    expect(besidePanelInset({ left: 56, bottom: 0 }, 117, 0, 1916, 911)).toEqual({ left: 56, right: 0, bottom: 117 });
+    expect(besidePanelInset({ left: 0, bottom: 0 }, 117, 0, 1916, 911)).toEqual({ left: 0, right: 0, bottom: 0 });
   });
 });

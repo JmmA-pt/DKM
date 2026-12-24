@@ -1,5 +1,5 @@
-import { createPulseVoice, pulseRecipe, V8_HEMI, type PulseRecipe, type PulseVoice } from './pulseVoice';
-import { EXHAUST_MUFFLER_SPECS, resolveExhaustMuffler } from '../physics/icePhysics';
+import { createPulseVoice, pulseRecipe, vtecRecipe, V8_HEMI, type PulseRecipe, type PulseVoice } from './pulseVoice';
+import { EXHAUST_MUFFLER_SPECS, resolveExhaustMuffler, vtecSwitchRpm } from '../physics/icePhysics';
 import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
@@ -108,6 +108,7 @@ class EngineAudioSynthesizer {
   private lastSteamChuffAt = 0;
   private steamChuffIdx = 0;
   private prevIceOn = false;
+  private vtecOn = false;
   private prevJetOn = false;
   private prevJetAb = false;
 
@@ -322,7 +323,7 @@ class EngineAudioSynthesizer {
         iceToneGain.connect(exhLow);
 
         // Route the live combustion pulse voice directly through muffler filters & pipe resonator
-        const pulseVoice = createPulseVoice(ctx, exhLow);
+        const pulseVoice = createPulseVoice(ctx, exhLow, iceBusGain);
         exhLow.connect(exhPeak);
         exhPeak.connect(exhMid);
         exhMid.connect(exhShelf);
@@ -1199,6 +1200,7 @@ class EngineAudioSynthesizer {
     let lfoFilterAmt = 0.0;
     let lfoHz = 10.0;
     let gritAmt = f0 * 0.018 * (1.0 - 0.55 * uNorm);
+    let wild = 0;
 
     this.nodes.oscMain.setPeriodicWave(isWankel ? this.nodes.wankelWave : this.nodes.combustionWave);
     this.nodes.oscHarm.setPeriodicWave(isWankel ? this.nodes.wankelWave : this.nodes.combustionWave);
@@ -1222,6 +1224,8 @@ class EngineAudioSynthesizer {
               : 0.19;
       const brapFade = Math.max(0, 1.0 - Math.max(0, rpm - 1100) / 2400);
       lfoHz = 8.5 + (rpm / 1000) * 3.2;
+      // From a hint with side ports to all of it with peripheral ports
+      wild = ((brapDepth - 0.17) / 0.19) * brapFade * (1 - 0.7 * thr);
       lfoAmt = brapDepth * brapFade;
       lfoFilterAmt = (150 + brapDepth * 190) * brapFade;
     } else if (fmt === 'V' && cyl === 8) {
@@ -1354,8 +1358,9 @@ class EngineAudioSynthesizer {
 
     const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
     const isHemi = hasSc && fmt === 'V' && cyl === 8 && !is2T && p.v8_sound === 'Americano';
-    // The chamber echo rings on the firing note near 5000 rpm and would bury the Hemi's supercharger
-    const echo = isHemi ? 0.35 : 1.0;
+    // The chamber echo rings on the firing note near 5000 rpm and would bury the Hemi's supercharger.
+    // On a rotary it cancels the note at some revs, and the pitch seems to jump an octave
+    const echo = isHemi ? 0.35 : isWankel && (cyl === 2 || cyl === 4) ? 0.12 : 1.0;
 
     // Exhaust pipe & muffler chamber comb resonator tuning
     const baseDelaySec = 0.0056 + cyl * 0.00045 + (exhD - 63) * 0.00004;
@@ -1367,7 +1372,11 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.exhPipeDamp.frequency, effDampHz, 0.05);
     this.ramp(this.nodes.exhPipeWet.gain, pipeWet, 0.05);
 
-    const pulses = isHemi ? V8_HEMI : pulseRecipe(fmt, cyl, is2T, p.v8_sound);
+    const vtecRpm = vtecSwitchRpm(p as IceConfig);
+    this.vtecOn = vtecRpm !== null && rpm > vtecRpm - (this.vtecOn ? 200 : 0);
+    if (this.vtecOn) wild = 1;
+    const plain = isHemi ? V8_HEMI : pulseRecipe(fmt, cyl, is2T, p.v8_sound);
+    const pulses = vtecRpm === null ? plain : vtecRecipe(plain);
     this.usePulses(pulses);
     const boreMm = Math.max(40, Number(p.bore) || 86);
     const strokeMm = Math.max(40, Number(p.stroke) || 86);
@@ -1379,7 +1388,8 @@ class EngineAudioSynthesizer {
       idleRpm,
       thr,
       uNorm,
-      (1 + (exhBright - 0.55) * 0.48) * dispWarmth * dieselTone
+      (1 + (exhBright - 0.55) * 0.48) * dispWarmth * dieselTone,
+      wild
     );
     // Keep harsh treble static suppressed, while retaining physical sub-bass chest rumble and throttle intake suction
     const noiseAmt = 0.14;
@@ -1391,8 +1401,10 @@ class EngineAudioSynthesizer {
         : 0.85) * effMufGain;
     // Changing gear with no relief valve: the foot comes off, the engine hushes and the stutter is heard
     const surging = p.boost_control === 'no_bov' && Date.now() < this.valveBusyUntilMs;
+    // Held back on the low-rpm cams, louder on the high ones
+    const camLevel = vtecRpm === null ? 1.0 : this.vtecOn ? 1.4 : 0.7;
     const shiftHush = surging && !this.valveFromLiftOff ? 0.4 : 1.0;
-    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * (isHemi ? 0.8 - 0.42 * thr : 1.0), 0.03);
+    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * camLevel * (isHemi ? 0.8 - 0.42 * thr : 1.0), 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel

@@ -347,6 +347,35 @@ export const DEFAULT_CHASSIS_CONFIG: ChassisConfig = {
   curb_ballast_kg: 0,
 };
 
+/** The car on the chassis page when the app opens: a small front-wheel-drive hatch to go with the default I4. */
+export const START_CHASSIS_CONFIG: ChassisConfig = {
+  chassis_type: 'hatch_compact',
+  frame_type: 'perimeter_rails',
+  chassis_material: 'high_strength_steel',
+  drivetrain_type: 'FWD',
+  drivetrain_material: 'carbon_steel',
+  brake_type: 'vented_disc',
+  brake_material: 'cast_iron',
+  brake_front_pistons: 1,
+  brake_rear_pistons: 1,
+  brake_front_size_mm: 260,
+  brake_rear_size_mm: 260,
+  diff_type: 'open',
+  diff_material: 'nodular_iron',
+  suspension_type: 'oem_comfort',
+  suspension_front_type: 'oem_comfort',
+  suspension_rear_type: 'oem_comfort',
+  suspension_material: 'stamped_steel',
+  engine_position: 'front',
+  weight_balance_front_pct: 62,
+  ride_height_mm: 0,
+  wheelbase_mm: 2570,
+  track_width_mm: 1500,
+  vehicle_length_mm: 4050,
+  vehicle_width_mm: 1720,
+  curb_ballast_kg: 80,
+};
+
 export const DRIVETRAIN_TYPE_SPECS: Record<
   DrivetrainType,
   ChassisOptionSpec<DrivetrainType> & {
@@ -1559,6 +1588,7 @@ const REV_PACE = 3;
 /**
  * How fast the revs climb (rpm per second) while the engine pulls a car in gear. It depends on the
  * ratio, not on the gear number, so it holds for any gearbox: twice as tall climbs four times slower.
+ * Used by the engine garage, which has no dyno rollers to turn.
  */
 export function computeInGearRevRate(p: {
   torqueNm: number;
@@ -1579,14 +1609,13 @@ export function computeInGearRevRate(p: {
   const eff = flags.drivetrainLosses ? p.efficiency : 1.0;
   const driveN = (p.torqueNm * p.driveRatio * eff) / p.dyn.wheelRadiusM;
   const speedMs = p.rpm / 60 / turnsPerMetre;
-  const dragN =
-    computeVehicleDragForceN({
-      ...p.dyn,
-      massKg,
-      cdA: p.dyn.cdA * Math.sqrt(massKg / p.vehicleMassKg),
-      speedMs,
-      flags,
-    }) + (flags.dynoRollers ? massKg * (0.09 + 0.0008 * speedMs) : 0);
+  const dragN = computeVehicleDragForceN({
+    ...p.dyn,
+    massKg,
+    cdA: p.dyn.cdA * Math.sqrt(massKg / p.vehicleMassKg),
+    speedMs,
+    flags,
+  });
   // In realistic mode the car genuinely hits its aerodynamic top-speed wall;
   // in free_dyno / vacuum aero & rolling drag are off so every gear pulls cleanly to redline.
   const netN = flags.aeroDrag ? Math.max(0, driveN - dragN) : Math.max(driveN * 0.15, driveN - dragN);

@@ -224,6 +224,7 @@ export function createTrackModeController(hooks: {
   const tachGauge = createTachometerGauge(telRpmPill);
   const telGearVal = byId<HTMLElement>('track-live-gear-value');
   const telPedalVal = byId<HTMLElement>('track-live-throttle-value');
+  const brakeLight = byId<HTMLElement>('track-brake-light');
   const telSpeedVal = byId<HTMLElement>('track-live-speed-value');
 
   const trackCanvas = byId<HTMLCanvasElement>('track-sim-canvas');
@@ -881,6 +882,7 @@ export function createTrackModeController(hooks: {
       tachGauge.update(0, 8000, false);
       if (telGearVal) telGearVal.textContent = '—';
       if (telPedalVal) telPedalVal.textContent = '0%';
+      brakeLight?.classList.remove('ativo');
       if (telSpeedVal) telSpeedVal.textContent = '0 km/h';
       if (btnRun) btnRun.textContent = t.runStart;
       if (btnSpeed) {
@@ -934,12 +936,8 @@ export function createTrackModeController(hooks: {
     if (telRpmVal) telRpmVal.textContent = `${Math.round(runState.rpm)} RPM`;
     tachGauge.update(runState.rpm, activeVehicleInput?.maxRpm || 6500, runState.running);
     if (telGearVal) telGearVal.textContent = gStr;
-    if (telPedalVal) {
-      telPedalVal.textContent =
-        runState.brake > 0.15
-          ? `${t.brakeWord} ${Math.round(runState.brake * 100)}%`
-          : `${Math.round(runState.throttle * 100)}%`;
-    }
+    if (telPedalVal) telPedalVal.textContent = `${Math.round(runState.throttle * 100)}%`;
+    brakeLight?.classList.toggle('ativo', runState.brake > 0.15);
     if (telSpeedVal) telSpeedVal.textContent = `${runState.speedKmh} km/h`;
 
     if (btnRun) {
@@ -1132,6 +1130,10 @@ export function createTrackModeController(hooks: {
     setTxt('track-lbl-tel-rpm', t.telRpm);
     setTxt('track-lbl-tel-gear', t.telGear);
     setTxt('track-lbl-tel-throttle', t.telPedals);
+    if (brakeLight) {
+      brakeLight.title = t.brakeWord;
+      brakeLight.ariaLabel = t.brakeWord;
+    }
     setTxt('track-lbl-tel-speed', t.telSpeed);
 
     if (btnCutaway) {
