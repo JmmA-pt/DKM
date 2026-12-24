@@ -1352,18 +1352,21 @@ class EngineAudioSynthesizer {
     );
     this.ramp(this.nodes.exhShelf.gain, Math.max(-9.0, Math.min(7.5, effShelfGain)), 0.04);
 
+    const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
+    const isHemi = hasSc && fmt === 'V' && cyl === 8 && !is2T && p.v8_sound === 'Americano';
+    // The chamber echo rings on the firing note near 5000 rpm and would bury the Hemi's supercharger
+    const echo = isHemi ? 0.35 : 1.0;
+
     // Exhaust pipe & muffler chamber comb resonator tuning
     const baseDelaySec = 0.0056 + cyl * 0.00045 + (exhD - 63) * 0.00004;
     const pipeDelaySec = Math.max(0.0038, Math.min(0.024, baseDelaySec * mufSpec.delayMult));
-    const pipeFb = Math.max(0.04, Math.min(0.62, effPipeFb));
-    const pipeWet = Math.max(0.04, Math.min(0.58, effPipeWet + decelDepth * (mufSpec.hasMuf ? 0.05 : 0.09)));
+    const pipeFb = Math.max(0.04, Math.min(0.62, effPipeFb * echo));
+    const pipeWet = Math.max(0.04, Math.min(0.58, effPipeWet * echo + decelDepth * (mufSpec.hasMuf ? 0.05 : 0.09)));
     this.ramp(this.nodes.exhPipeDelay.delayTime, pipeDelaySec, 0.05);
     this.ramp(this.nodes.exhPipeFb.gain, pipeFb, 0.05);
     this.ramp(this.nodes.exhPipeDamp.frequency, effDampHz, 0.05);
     this.ramp(this.nodes.exhPipeWet.gain, pipeWet, 0.05);
 
-    const hasSc = adm === 'Supercompressor' || adm === 'Twincharge';
-    const isHemi = hasSc && fmt === 'V' && cyl === 8 && !is2T && p.v8_sound === 'Americano';
     const pulses = isHemi ? V8_HEMI : pulseRecipe(fmt, cyl, is2T, p.v8_sound);
     this.usePulses(pulses);
     const boreMm = Math.max(40, Number(p.bore) || 86);
@@ -1389,7 +1392,7 @@ class EngineAudioSynthesizer {
     // Changing gear with no relief valve: the foot comes off, the engine hushes and the stutter is heard
     const surging = p.boost_control === 'no_bov' && Date.now() < this.valveBusyUntilMs;
     const shiftHush = surging && !this.valveFromLiftOff ? 0.4 : 1.0;
-    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * (isHemi ? 1 - 0.52 * thr : 1.0), 0.03);
+    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * (isHemi ? 0.8 - 0.42 * thr : 1.0), 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel
