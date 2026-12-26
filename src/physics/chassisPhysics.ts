@@ -20,6 +20,7 @@ import type {
   SuspensionType,
   VehicleArchetypeId,
 } from '../types/powertrain';
+import { computeWheelEffects, sanitizeWheels, STOCK_WHEELS } from './wheelPhysics';
 
 export interface ChassisOptionSpec<T extends string> {
   id: T;
@@ -131,11 +132,22 @@ export const CHASSIS_FRAME_TYPE_SPECS: Record<
   },
   tubular_spaceframe: {
     id: 'tubular_spaceframe',
-    labelPt: 'Gaiola Tubular (Spaceframe)',
-    labelEn: 'Tubular Spaceframe + Cage',
-    notePt: 'Treliça espacial com arco roll-cage soldado e alta rigidez em pista',
-    noteEn: 'Triangulated multi-tube spaceframe & integrated motorsport roll cage',
+    labelPt: 'Tubular · Motor Dianteiro',
+    labelEn: 'Tubular · Front Engine',
+    notePt: 'Treliça tubular com roll-cage que se adapta ao motor montado à frente',
+    noteEn: 'Triangulated spaceframe + roll cage that adapts to the front-mounted engine',
     color: [0.34, 0.72, 0.88, 1.0],
+    spec: [0.84, 66],
+    massMult: 0.86,
+    rigidityBonus: 0.035,
+  },
+  tubular_mid: {
+    id: 'tubular_mid',
+    labelPt: 'Tubular · Motor Central / Traseiro',
+    labelEn: 'Tubular · Mid / Rear Engine',
+    notePt: 'Treliça tubular com roll-cage que se adapta ao motor atrás do habitáculo',
+    noteEn: 'Triangulated spaceframe + roll cage that adapts to an engine behind the cabin',
+    color: [0.92, 0.44, 0.30, 1.0],
     spec: [0.84, 66],
     massMult: 0.86,
     rigidityBonus: 0.035,
@@ -374,6 +386,7 @@ export const START_CHASSIS_CONFIG: ChassisConfig = {
   vehicle_length_mm: 4050,
   vehicle_width_mm: 1720,
   curb_ballast_kg: 80,
+  ...STOCK_WHEELS.hatch_compact,
 };
 
 export const DRIVETRAIN_TYPE_SPECS: Record<
@@ -995,15 +1008,21 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
     ? Math.max(-250, Math.min(1200, Math.round(rawBallast / 10) * 10))
     : 0;
 
+  const chassis_type =
+    src.chassis_type && src.chassis_type in CHASSIS_BODY_TYPE_SPECS
+      ? src.chassis_type
+      : DEFAULT_CHASSIS_CONFIG.chassis_type;
+
   return {
-    chassis_type:
-      src.chassis_type && src.chassis_type in CHASSIS_BODY_TYPE_SPECS
-        ? src.chassis_type
-        : DEFAULT_CHASSIS_CONFIG.chassis_type,
+    ...sanitizeWheels(src, chassis_type, brake_front_size_mm, brake_rear_size_mm),
+    chassis_type,
     frame_type:
-      src.frame_type && src.frame_type in CHASSIS_FRAME_TYPE_SPECS
-        ? src.frame_type
-        : DEFAULT_CHASSIS_CONFIG.frame_type,
+      // The two tubular chassis follow the engine position
+      src.frame_type === 'tubular_spaceframe' || src.frame_type === 'tubular_mid'
+        ? engPos === 'front' ? 'tubular_spaceframe' : 'tubular_mid'
+        : src.frame_type && src.frame_type in CHASSIS_FRAME_TYPE_SPECS
+          ? src.frame_type
+          : DEFAULT_CHASSIS_CONFIG.frame_type,
     chassis_material:
       src.chassis_material && src.chassis_material in CHASSIS_MATERIAL_SPECS
         ? src.chassis_material
@@ -1077,6 +1096,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
   const suRear = SUSPENSION_TYPE_SPECS[cfg.suspension_rear_type || cfg.suspension_type];
   const suMat = SUSPENSION_MATERIAL_SPECS[cfg.suspension_material];
   const engSpec = ENGINE_POSITION_SPECS[cfg.engine_position];
+  const wheels = computeWheelEffects(cfg);
 
   const suBaseMassKg = suFront.baseMassKg * 0.52 + suRear.baseMassKg * 0.48;
   const suLateralMult = suFront.lateralMult * 0.54 + suRear.lateralMult * 0.46;
@@ -1123,12 +1143,14 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
           ballastKg
       ) * 10
     ) / 10;
-  const chassisTotalMassKg = Math.round((chassisBodyMassKg + totalMass) * 10) / 10;
+  // The body mass already includes the stock wheels, so only the difference counts
+  const chassisTotalMassKg = Math.round((chassisBodyMassKg + totalMass + wheels.massDeltaKg) * 10) / 10;
 
   const bodyDeltaKg = chassisBodyMassKg - BASELINE_BODY_FRAME_KG;
   const totalWeightDeltaKg =
-    Math.round((totalMass - BASELINE_TOTAL_MASS_KG + bodyDeltaKg) * 10) / 10;
-  const unsprungWeightDeltaKg = Math.round((unsprungMass - BASELINE_UNSPRUNG_KG) * 10) / 10;
+    Math.round((totalMass - BASELINE_TOTAL_MASS_KG + bodyDeltaKg + wheels.massDeltaKg) * 10) / 10;
+  const unsprungWeightDeltaKg =
+    Math.round((unsprungMass - BASELINE_UNSPRUNG_KG + wheels.massDeltaKg) * 10) / 10;
 
   const trackWidthBonus = (cfg.track_width_mm - 1620) * 0.00018;
   const wheelbaseStability = (cfg.wheelbase_mm - 2700) * -0.00004;
@@ -1161,6 +1183,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
       dtType.launchMult *
         dfType.launchMult *
         (1 + suMat.stiffnessGripBonus * 0.45 + driveWeightBias + rigidityBonus * 0.25) *
+        wheels.launch *
         1000
     ) / 1000;
 
@@ -1180,6 +1203,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
           rigidityBonus +
           lightnessAgilityBonus -
           balanceIdealPenalty) *
+        wheels.lateral *
         1000
     ) / 1000;
 
@@ -1191,8 +1215,11 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     pistonDecelMult *
     brakeSizeDecelMult *
     suBrakeStabMult *
+    wheels.brake *
     (1 + unsprungGripBonus * 0.4 + cgHeightBonus * 0.45 - Math.abs(frontFrac - 0.52) * 0.08);
-  const brakeDecelG = Math.round(Math.max(0.82, Math.min(1.92, rawBrakeG)) * 100) / 100;
+  // Grippier tyres than stock lift the ceiling with them, up to 2.2 G
+  const maxBrakeG = Math.min(2.2, 1.92 * Math.max(1, wheels.brake));
+  const brakeDecelG = Math.round(Math.max(0.82, Math.min(maxBrakeG, rawBrakeG)) * 100) / 100;
 
   // 100 km/h = 27.778 m/s -> d = v^2 / (2 * a) + ~4.2m reaction/ramp distance
   const vMs = 100 / 3.6;
@@ -1207,7 +1234,8 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
         brMat.fadeBase +
           brType.fadeBonus * 0.45 +
           pistonFadeBonus * 0.5 +
-          (avgBrakeSizeMm - 312.4) * 0.08
+          (avgBrakeSizeMm - 312.4) * 0.08 +
+          wheels.fadeBonusPct
       )
     )
   );
@@ -1231,6 +1259,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
     drivetrainEfficiency,
     launchGripMult,
     lateralGripMult,
+    tireGripMult: wheels.lateral,
     brakeDecelG,
     brakeDistance100To0M,
     thermalFadeResistancePct,
@@ -1242,6 +1271,7 @@ export function computeChassisMetrics(cfgInput: ChassisConfig): ChassisMetrics {
       brakes: brakesMass,
       diff: diffMass,
       suspension: suspensionMass,
+      wheels: Math.round(wheels.totalMassKg * 10) / 10,
     },
   };
 }
@@ -1476,7 +1506,11 @@ export function computeChassisTrackDynamics(raw: ChassisConfig): ChassisTrackDyn
       ? 0.04
       : 0;
 
-  const cdA = Math.max(0.38, Math.round(base.cdA * widthAeroFactor * rideDragFactor * frameAeroFactor * 1000) / 1000);
+  const wheels = computeWheelEffects(cfg);
+  const cdA = Math.max(
+    0.38,
+    Math.round(base.cdA * widthAeroFactor * rideDragFactor * frameAeroFactor * wheels.drag * 1000) / 1000
+  );
   const downforceClA = Math.max(
     0.01,
     Math.round((base.downforceClA * rideDownforceFactor + frameDownforceBonus) * 1000) / 1000
@@ -1485,11 +1519,11 @@ export function computeChassisTrackDynamics(raw: ChassisConfig): ChassisTrackDyn
   return {
     archetypeHint: base.archetypeHint,
     cdA,
-    crr: base.crr,
+    crr: base.crr * wheels.crr,
     downforceClA,
     muBase: base.muBase,
     brakeBaseG: base.brakeBaseG,
-    wheelRadiusM: base.wheelRadiusM,
+    wheelRadiusM: base.wheelRadiusM * wheels.radiusRatio,
     tankLiters: base.tankLiters,
     refWidthMm: base.refWidthMm,
   };

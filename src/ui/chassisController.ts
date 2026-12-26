@@ -44,6 +44,20 @@ import { evaluateIceStartupStep } from '../physics/engineStartup';
 import { DEFAULT_EV_SAMPLE, DEFAULT_ICE_SAMPLE } from '../physics/trackPresets';
 import { computeZeroTo100Sec } from '../physics/trackSim';
 import { sampleDynoAtRpm } from '../physics/units';
+import {
+  computeWheelEffects,
+  growWheelsForBrakes,
+  isStockWheels,
+  minRimIn,
+  STOCK_WHEELS,
+  TIRE_COMPOUND_SPECS,
+  tireRadiusMm,
+  WHEEL_DESIGN_SPECS,
+  WHEEL_FINISH_SPECS,
+  WHEEL_MATERIAL_SPECS,
+  wheelSetupOf,
+} from '../physics/wheelPhysics';
+import { fitChassisToEngine } from '../physics/tubularChassis';
 import { appState } from '../state/appState';
 import type {
   AppLang,
@@ -69,6 +83,10 @@ import type {
   SimPhysicsMode,
   SuspensionMaterial,
   SuspensionType,
+  TireCompound,
+  WheelDesign,
+  WheelFinish,
+  WheelMaterial,
 } from '../types/powertrain';
 import { CHASSIS_MENU } from './menus/chassisMenu';
 import { bindExplodedAndHoverControls, type ExplodedInspectHandle } from './partInspect';
@@ -159,6 +177,21 @@ const CHASSIS_I18N = {
     unsprungWord: 'Não susp.',
     frontShort: 'F',
     rearShort: 'T',
+    lblWheelDesign: 'DESENHO DA JANTE',
+    lblWheelMat: 'MATERIAL DA JANTE',
+    lblWheelFinish: 'ACABAMENTO DA JANTE',
+    lblWheelFront: 'JANTE DIANTEIRA',
+    lblWheelRear: 'JANTE TRASEIRA',
+    lblTireCompound: 'COMPOSTO DO PNEU',
+    lblTireFrontWidth: 'LARGURA DIANTEIRA',
+    lblTireFrontAspect: 'PERFIL DIANTEIRO',
+    lblTireRearWidth: 'LARGURA TRASEIRA',
+    lblTireRearAspect: 'PERFIL TRASEIRO',
+    sumWheelsLbl: 'JANTES & PNEUS',
+    wheelCornerWord: 'Cada roda com pneu',
+    frontDiscWord: 'O disco dianteiro',
+    rearDiscWord: 'O disco traseiro',
+    minRimText: '{disc} de {mm} mm pede jante {rim} no mínimo.',
   },
   en: {
     backMotor: '← Back to Engine',
@@ -231,6 +264,21 @@ const CHASSIS_I18N = {
     unsprungWord: 'Unsprung',
     frontShort: 'F',
     rearShort: 'R',
+    lblWheelDesign: 'WHEEL DESIGN',
+    lblWheelMat: 'WHEEL MATERIAL',
+    lblWheelFinish: 'WHEEL FINISH',
+    lblWheelFront: 'FRONT RIM',
+    lblWheelRear: 'REAR RIM',
+    lblTireCompound: 'TYRE COMPOUND',
+    lblTireFrontWidth: 'FRONT WIDTH',
+    lblTireFrontAspect: 'FRONT PROFILE',
+    lblTireRearWidth: 'REAR WIDTH',
+    lblTireRearAspect: 'REAR PROFILE',
+    sumWheelsLbl: 'WHEELS & TYRES',
+    wheelCornerWord: 'Each wheel with tyre',
+    frontDiscWord: 'The front disc',
+    rearDiscWord: 'The rear disc',
+    minRimText: '{disc} ({mm} mm) needs at least a {rim}" rim.',
   },
 } as const;
 
@@ -290,6 +338,18 @@ export function createChassisController(hooks: {
   const selectSuspRear = byId<HTMLSelectElement>('chassis-select-susp-rear');
   const selectSuspMat = byId<HTMLSelectElement>('chassis-select-susp-mat');
   const rangeRideHeight = byId<HTMLInputElement>('chassis-range-ride-height');
+  const selectWheelDesign = byId<HTMLSelectElement>('chassis-select-wheel-design');
+  const selectWheelMat = byId<HTMLSelectElement>('chassis-select-wheel-material');
+  const selectWheelFinish = byId<HTMLSelectElement>('chassis-select-wheel-finish');
+  const selectTireCompound = byId<HTMLSelectElement>('chassis-select-tire-compound');
+  const wheelRanges = [
+    { input: byId<HTMLInputElement>('chassis-range-wheel-front'), id: 'wheel-front', key: 'wheel_front_in', unit: '"' },
+    { input: byId<HTMLInputElement>('chassis-range-wheel-rear'), id: 'wheel-rear', key: 'wheel_rear_in', unit: '"' },
+    { input: byId<HTMLInputElement>('chassis-range-tire-front-width'), id: 'tire-front-width', key: 'tire_front_width_mm', unit: ' mm' },
+    { input: byId<HTMLInputElement>('chassis-range-tire-front-aspect'), id: 'tire-front-aspect', key: 'tire_front_aspect', unit: ' %' },
+    { input: byId<HTMLInputElement>('chassis-range-tire-rear-width'), id: 'tire-rear-width', key: 'tire_rear_width_mm', unit: ' mm' },
+    { input: byId<HTMLInputElement>('chassis-range-tire-rear-aspect'), id: 'tire-rear-aspect', key: 'tire_rear_aspect', unit: ' %' },
+  ] as const;
 
   let currentLang: AppLang = appState.appLang || 'pt';
   let currentPage = 0;
@@ -441,6 +501,15 @@ export function createChassisController(hooks: {
         summary: snap?.summary || `${iceCfg.formato}${iceCfg.cilindros} · ${iceCfg.admissao}`,
       };
     }
+  }
+
+  /** The chassis as built: a tubular one grows around the engine of the page. */
+  function builtChassis(cfg: ChassisConfig): ChassisConfig {
+    return fitChassisToEngine(
+      cfg,
+      ptCache.mode === 'electric' ? null : ptCache.iceCfg,
+      ptCache.mode === 'hybrid'
+    );
   }
 
   function isChassisActive(): boolean {
@@ -605,13 +674,13 @@ export function createChassisController(hooks: {
         getWheelSpeedKmh: () => wheelSpeedKmh,
         getBrakeHeat: () => brakeHeat,
         onTick: (dt, now) => {
-          const metrics = computeChassisMetrics(appState.getChassisConfig());
+          const cfgNow = builtChassis(appState.getChassisConfig());
+          const metrics = computeChassisMetrics(cfgNow);
           const isEv = ptCache.mode === 'electric';
           const effectiveThr = engineOn ? (spaceHeld ? 1.0 : 0.0) : 0;
           const inShiftCut = now < shiftCutUntil;
           const thr = inShiftCut ? 0.05 : effectiveThr;
           const coolRate = (metrics.thermalFadeResistancePct / 100) * 0.55;
-          const cfgNow = appState.getChassisConfig();
           const chassisDyn = computeChassisTrackDynamics(cfgNow);
           const wheelRadiusM = chassisDyn.wheelRadiusM;
           const vehicleMassKg = Math.max(650, metrics.chassisTotalMassKg + ptCache.powertrainWeightKg);
@@ -988,6 +1057,73 @@ export function createChassisController(hooks: {
     if (rangeBrakeFront) rangeBrakeFront.value = String(cfg.brake_front_size_mm);
     if (rangeBrakeRear) rangeBrakeRear.value = String(cfg.brake_rear_size_mm);
     if (rangeRideHeight) rangeRideHeight.value = String(cfg.ride_height_mm);
+    const wheels = wheelSetupOf(cfg);
+    populateSelect(selectWheelDesign, WHEEL_DESIGN_SPECS, wheels.wheel_design);
+    populateSelect(selectWheelMat, WHEEL_MATERIAL_SPECS, wheels.wheel_material);
+    populateSelect(selectWheelFinish, WHEEL_FINISH_SPECS, wheels.wheel_finish);
+    populateSelect(selectTireCompound, TIRE_COMPOUND_SPECS, wheels.tire_compound);
+  }
+
+  /** Wheel values, notes and summary card. The selects are set here too: a new body type changes them. */
+  function syncWheelCards(cfg: ChassisConfig, setTxt: (id: string, val: string) => void) {
+    const t = CHASSIS_I18N[currentLang];
+    const isEn = currentLang === 'en';
+    const w = wheelSetupOf(cfg);
+    const fx = computeWheelEffects(cfg);
+    if (selectWheelDesign) selectWheelDesign.value = w.wheel_design;
+    if (selectWheelMat) selectWheelMat.value = w.wheel_material;
+    if (selectWheelFinish) selectWheelFinish.value = w.wheel_finish;
+    if (selectTireCompound) selectTireCompound.value = w.tire_compound;
+    for (const r of wheelRanges) {
+      // Snaps the slider back when the disc does not allow what was asked
+      if (r.input) r.input.value = String(w[r.key]);
+      setTxt(`chassis-val-${r.id}`, `${w[r.key]}${r.unit}`);
+    }
+
+    const bothAxles = (front: string, rear: string) =>
+      front === rear ? front : `${t.frontShort}: ${front} · ${t.rearShort}: ${rear}`;
+    const size = (width: number, aspect: number, rim: number) => `${width}/${aspect} R${rim}`;
+    const fullSize = (width: number, aspect: number, rim: number) =>
+      `${size(width, aspect, rim)} · Ø ${Math.round(2 * tireRadiusMm(rim, width, aspect))} mm`;
+
+    const frontKg = `${fx.cornerMassKg.front.toFixed(1)} kg`;
+    const rearKg = `${fx.cornerMassKg.rear.toFixed(1)} kg`;
+    setTxt('chassis-mass-wheel', frontKg === rearKg ? frontKg : `${frontKg} / ${rearKg}`);
+
+    const atMinRim = (disc: string, mm: number, rim: number) =>
+      rim === minRimIn(mm, cfg.chassis_type)
+        ? t.minRimText.replace('{disc}', disc).replace('{mm}', String(mm)).replace('{rim}', String(rim))
+        : '';
+    setTxt(
+      'chassis-note-wheel',
+      [
+        `${bothAxles(`${w.wheel_front_in}"`, `${w.wheel_rear_in}"`)} — ${t.wheelCornerWord}: ${bothAxles(frontKg, rearKg)}.`,
+        atMinRim(t.frontDiscWord, cfg.brake_front_size_mm, w.wheel_front_in),
+        atMinRim(t.rearDiscWord, cfg.brake_rear_size_mm, w.wheel_rear_in),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    );
+
+    const compound = TIRE_COMPOUND_SPECS[w.tire_compound];
+    const design = WHEEL_DESIGN_SPECS[w.wheel_design];
+    const tireSizes = bothAxles(
+      fullSize(w.tire_front_width_mm, w.tire_front_aspect, w.wheel_front_in),
+      fullSize(w.tire_rear_width_mm, w.tire_rear_aspect, w.wheel_rear_in)
+    );
+    setTxt('chassis-note-tire', `${tireSizes} — ${isEn ? compound.noteEn : compound.notePt}`);
+
+    setTxt(
+      'chassis-sum-val-wheels',
+      bothAxles(
+        size(w.tire_front_width_mm, w.tire_front_aspect, w.wheel_front_in),
+        size(w.tire_rear_width_mm, w.tire_rear_aspect, w.wheel_rear_in)
+      )
+    );
+    setTxt(
+      'chassis-sum-sub-wheels',
+      `${getOptionLabel(design, currentLang)} · ${getOptionLabel(compound, currentLang)} · ${fx.totalMassKg.toFixed(1)} kg`
+    );
   }
 
   function setBar(id: string, pct: number) {
@@ -997,7 +1133,8 @@ export function createChassisController(hooks: {
 
   function syncTelemetryAndCards() {
     const cfg = appState.getChassisConfig();
-    const m = computeChassisMetrics(cfg);
+    const built = builtChassis(cfg);
+    const m = computeChassisMetrics(built);
     const t = CHASSIS_I18N[currentLang];
     const isEn = currentLang === 'en';
 
@@ -1011,16 +1148,31 @@ export function createChassisController(hooks: {
     const balStr = `${cfg.weight_balance_front_pct}% ${t.frontShort} / ${100 - cfg.weight_balance_front_pct}% ${t.rearShort}`;
 
     const lenMm = cfg.vehicle_length_mm ?? 4620;
+    const builtLenMm = built.vehicle_length_mm ?? 4620;
     const widMm = cfg.vehicle_width_mm ?? 1880;
     const ballastKg = cfg.curb_ballast_kg ?? 0;
     const engMassKg = Math.round(ptCache.powertrainWeightKg);
     const chassisMassKg = Math.round(m.chassisTotalMassKg);
     const combinedKg = engMassKg + chassisMassKg;
 
-    setTxt('chassis-val-length', `${(lenMm / 1000).toFixed(2)} m`);
+    const grownMm = built.wheelbase_mm - cfg.wheelbase_mm;
+    const { formato, cilindros } = ptCache.iceCfg;
+    const engName = formato === 'WANKEL' ? `${isEn ? 'Rotary' : 'Rotativo'} ${cilindros}` : `${formato}${cilindros}`;
+    const metres = (mm: number) => (mm / 1000).toFixed(2);
+
+    setTxt(
+      'chassis-val-length',
+      builtLenMm !== lenMm ? `${metres(lenMm)} → ${metres(builtLenMm)} m` : `${metres(lenMm)} m`
+    );
     setTxt('chassis-val-width', `${(widMm / 1000).toFixed(2)} m`);
     setTxt('chassis-val-ballast', signKg(ballastKg).replace('.0', ''));
-    setTxt('chassis-val-wheelbase', `${cfg.wheelbase_mm} mm`);
+    setTxt(
+      'chassis-val-wheelbase',
+      grownMm ? `${cfg.wheelbase_mm} → ${built.wheelbase_mm} mm (${engName})` : `${cfg.wheelbase_mm} mm`
+    );
+    // Both follow each other: the frame picks the engine position and the position picks the tubular frame
+    if (selectFrameType) selectFrameType.value = cfg.frame_type;
+    if (selectEngPos) selectEngPos.value = cfg.engine_position;
     setTxt('chassis-val-track-width', `${cfg.track_width_mm} mm`);
     setTxt('chassis-val-weight-balance', balStr);
     setTxt('chassis-val-brake-front', `${cfg.brake_front_size_mm} mm`);
@@ -1040,7 +1192,7 @@ export function createChassisController(hooks: {
     setTxt('chassis-mass-curb', `${combinedKg.toLocaleString()} kg Curb`);
     setTxt(
       'chassis-note-curb',
-      `${(lenMm / 1000).toFixed(2)} m (L) × ${(widMm / 1000).toFixed(2)} m (W) · ${balStr}`
+      `${metres(builtLenMm)} m (L) × ${(widMm / 1000).toFixed(2)} m (W) · ${balStr}`
     );
     setTxt('chassis-mass-dt', `${m.componentMassKg.drivetrain.toFixed(1)} kg`);
     setTxt('chassis-mass-diff', `${m.componentMassKg.diff.toFixed(1)} kg`);
@@ -1052,9 +1204,14 @@ export function createChassisController(hooks: {
     const bodyMatSpec = CHASSIS_MATERIAL_SPECS[cfg.chassis_material];
     const suFrontSpec = SUSPENSION_TYPE_SPECS[cfg.suspension_front_type || cfg.suspension_type];
     const suRearSpec = SUSPENSION_TYPE_SPECS[cfg.suspension_rear_type || cfg.suspension_type];
+    const grownNote = !grownMm
+      ? ''
+      : isEn
+        ? `. Wheelbase stretched ${grownMm} mm to fit the ${engName}`
+        : `. Entre-eixos aumentado ${grownMm} mm para caber o ${engName}`;
     setTxt(
       'chassis-note-body',
-      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} — ${isEn ? frameSpec.noteEn : frameSpec.notePt}`
+      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} — ${isEn ? frameSpec.noteEn : frameSpec.notePt}${grownNote}`
     );
 
     setTxt(
@@ -1140,7 +1297,7 @@ export function createChassisController(hooks: {
     );
     setTxt(
       'chassis-sum-sub-frame',
-      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} · ${(lenMm / 1000).toFixed(2)}m × ${(widMm / 1000).toFixed(2)}m (${cfg.wheelbase_mm}×${cfg.track_width_mm})`
+      `${isEn ? bodyMatSpec.labelEn : bodyMatSpec.labelPt} · ${metres(builtLenMm)}m × ${(widMm / 1000).toFixed(2)}m (${built.wheelbase_mm}×${cfg.track_width_mm})`
     );
     setTxt(
       'chassis-sum-val-powertrain',
@@ -1161,6 +1318,7 @@ export function createChassisController(hooks: {
       `${brkMatLabel} · ${cfg.brake_front_size_mm}/${cfg.brake_rear_size_mm} mm · ${cfg.brake_front_pistons}/${cfg.brake_rear_pistons}P · ${m.brakeDecelG.toFixed(2)}G (${t.fadeWord} ${m.thermalFadeResistancePct}%)`
     );
 
+    syncWheelCards(cfg, setTxt);
     syncBrakeButtonUI();
     syncEngineAndGearControlsUI();
   }
@@ -1226,6 +1384,17 @@ export function createChassisController(hooks: {
     setTxt('chassis-lbl-susp-rear', t.lblSuspRear);
     setTxt('chassis-lbl-susp-mat', t.lblSuspMat);
     setTxt('chassis-lbl-ride-height', t.lblRideHeight);
+    setTxt('chassis-lbl-wheel-design', t.lblWheelDesign);
+    setTxt('chassis-lbl-wheel-material', t.lblWheelMat);
+    setTxt('chassis-lbl-wheel-finish', t.lblWheelFinish);
+    setTxt('chassis-lbl-tire-compound', t.lblTireCompound);
+    setTxt('chassis-lbl-wheel-front', t.lblWheelFront);
+    setTxt('chassis-lbl-wheel-rear', t.lblWheelRear);
+    setTxt('chassis-lbl-tire-front-width', t.lblTireFrontWidth);
+    setTxt('chassis-lbl-tire-front-aspect', t.lblTireFrontAspect);
+    setTxt('chassis-lbl-tire-rear-width', t.lblTireRearWidth);
+    setTxt('chassis-lbl-tire-rear-aspect', t.lblTireRearAspect);
+    setTxt('chassis-sum-lbl-wheels', t.sumWheelsLbl);
 
     if (btnCutaway && viewer) {
       btnCutaway.textContent = viewer.cutaway ? t.cutawayOn : t.cutawayOff;
@@ -1263,12 +1432,36 @@ export function createChassisController(hooks: {
     hooks.onStateUpdated?.();
   }
 
-  selectBodyType?.addEventListener('change', () =>
-    applyConfigUpdate({ chassis_type: selectBodyType.value as ChassisBodyType })
-  );
-  selectFrameType?.addEventListener('change', () =>
-    applyConfigUpdate({ frame_type: selectFrameType.value as ChassisFrameType })
-  );
+  /** Untouched stock wheels are cleared, so that sanitize picks them again for the new body or discs. */
+  function clearedStockWheels(cfg: ChassisConfig): Partial<ChassisConfig> | null {
+    return isStockWheels(cfg)
+      ? Object.fromEntries(Object.keys(STOCK_WHEELS[cfg.chassis_type]).map((k) => [k, undefined]))
+      : null;
+  }
+
+  /** A bigger disc takes the rim up with it, keeping the outer size of the tyre. */
+  function applyBrakeSize(patch: Partial<ChassisConfig>) {
+    const cfg = appState.getChassisConfig();
+    applyConfigUpdate({ ...patch, ...(clearedStockWheels(cfg) ?? growWheelsForBrakes({ ...cfg, ...patch })) });
+  }
+
+  selectBodyType?.addEventListener('change', () => {
+    applyConfigUpdate({
+      ...clearedStockWheels(appState.getChassisConfig()),
+      chassis_type: selectBodyType.value as ChassisBodyType,
+    });
+  });
+  selectFrameType?.addEventListener('change', () => {
+    const frame = selectFrameType.value as ChassisFrameType;
+    // A tubular chassis is chosen by where the engine sits, so picking one moves the engine to match
+    const inFront = appState.getChassisConfig().engine_position === 'front';
+    const pos: EnginePosition | null =
+      frame === 'tubular_spaceframe' && !inFront ? 'front' : frame === 'tubular_mid' && inFront ? 'mid_rear' : null;
+    applyConfigUpdate({
+      frame_type: frame,
+      ...(pos ? { engine_position: pos, weight_balance_front_pct: ENGINE_POSITION_SPECS[pos].defaultFrontPct } : {}),
+    });
+  });
   selectBodyMat?.addEventListener('change', () =>
     applyConfigUpdate({ chassis_material: selectBodyMat.value as ChassisMaterial })
   );
@@ -1334,14 +1527,32 @@ export function createChassisController(hooks: {
     applyConfigUpdate({ brake_rear_pistons: Number(selectBrkRearPistons.value) as BrakePistonCount })
   );
   if (rangeBrakeFront) {
-    const onBF = () => applyConfigUpdate({ brake_front_size_mm: Number(rangeBrakeFront.value) });
+    const onBF = () => applyBrakeSize({ brake_front_size_mm: Number(rangeBrakeFront.value) });
     rangeBrakeFront.addEventListener('input', onBF);
     rangeBrakeFront.addEventListener('change', onBF);
   }
   if (rangeBrakeRear) {
-    const onBR = () => applyConfigUpdate({ brake_rear_size_mm: Number(rangeBrakeRear.value) });
+    const onBR = () => applyBrakeSize({ brake_rear_size_mm: Number(rangeBrakeRear.value) });
     rangeBrakeRear.addEventListener('input', onBR);
     rangeBrakeRear.addEventListener('change', onBR);
+  }
+  selectWheelDesign?.addEventListener('change', () =>
+    applyConfigUpdate({ wheel_design: selectWheelDesign.value as WheelDesign })
+  );
+  selectWheelMat?.addEventListener('change', () =>
+    applyConfigUpdate({ wheel_material: selectWheelMat.value as WheelMaterial })
+  );
+  selectWheelFinish?.addEventListener('change', () =>
+    applyConfigUpdate({ wheel_finish: selectWheelFinish.value as WheelFinish })
+  );
+  selectTireCompound?.addEventListener('change', () =>
+    applyConfigUpdate({ tire_compound: selectTireCompound.value as TireCompound })
+  );
+  for (const { input, key } of wheelRanges) {
+    if (!input) continue;
+    const onWheelRange = () => applyConfigUpdate({ [key]: Number(input.value) });
+    input.addEventListener('input', onWheelRange);
+    input.addEventListener('change', onWheelRange);
   }
   selectSuspFront?.addEventListener('change', () => {
     const st = selectSuspFront.value as SuspensionType;

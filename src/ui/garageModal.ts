@@ -2,7 +2,8 @@ import { DB_I18N } from '../i18n/common';
 import { getRotatingClue } from '../physics/easterEggs';
 import { appState } from '../state/appState';
 import { garageRepository } from '../storage/garageStorage';
-import type { ChassisConfig, EngineMode, EngineSnapshot, SavedEngine } from '../types/powertrain';
+import { fitChassisToEngine } from '../physics/tubularChassis';
+import type { ChassisConfig, EngineMode, EngineSnapshot, IceConfig, SavedEngine } from '../types/powertrain';
 
 export interface GarageModalHooks {
   captureSnapshot: () => EngineSnapshot | null;
@@ -25,6 +26,12 @@ function escHtml(str: unknown): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** A tubular chassis saved with an engine is built around it: show that wheelbase. */
+function builtWheelbaseMm(chassis: ChassisConfig, engine: { mode: EngineMode; config: object }): number {
+  const ice = engine.mode === 'electric' ? null : (engine.config as Partial<IceConfig>);
+  return fitChassisToEngine(chassis, ice, engine.mode === 'hybrid').wheelbase_mm;
 }
 
 function formatDateShort(isoStr: string | undefined): string {
@@ -127,7 +134,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
       const kw = Math.round(snap.peak_power_kw || 0);
       const nm = Math.round(snap.peak_torque_nm || 0);
       const chassisTxt = chCfg
-        ? ` · ${t.chassisBadgePrefix} (${chCfg.drivetrain_type} · ${chCfg.wheelbase_mm}mm)`
+        ? ` · ${t.chassisBadgePrefix} (${chCfg.drivetrain_type} · ${builtWheelbaseMm(chCfg, snap)}mm)`
         : '';
       savePreview.textContent = `${snap.summary} · ${kw} kW · ${nm} Nm${chassisTxt}`;
     }
@@ -219,7 +226,7 @@ export function createGarageModal(hooks: GarageModalHooks): GarageModalControlle
           : '';
 
         const chBadge = eng.chassis_config
-          ? `<span class="db-chassis-pill">${escHtml(t.chassisBadgePrefix)} · ${escHtml(eng.chassis_config.drivetrain_type)} ${Math.round(eng.chassis_config.wheelbase_mm)}mm</span>`
+          ? `<span class="db-chassis-pill">${escHtml(t.chassisBadgePrefix)} · ${escHtml(eng.chassis_config.drivetrain_type)} ${Math.round(builtWheelbaseMm(eng.chassis_config, eng))}mm</span>`
           : '';
 
         return `

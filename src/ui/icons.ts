@@ -1,7 +1,7 @@
 export type IconName =
   | 'block' | 'crank' | 'valve' | 'intake' | 'fuel' | 'exhaust' | 'gearbox' | 'electric' | 'chart' | 'tuner'
   | 'stator' | 'rotor' | 'inverter' | 'battery'
-  | 'car' | 'weight' | 'drivetrain' | 'brake' | 'suspension'
+  | 'car' | 'weight' | 'drivetrain' | 'brake' | 'wheel' | 'suspension'
   | 'track' | 'lap'
   | 'garage' | 'saved' | 'settings' | 'back' | 'close'
   | 'cut' | 'explode' | 'rotate' | 'reset' | 'all' | 'eye'
@@ -39,6 +39,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   drivetrain: '<path d="M3 4h3v6H3zM18 4h3v6h-3zM3 14h3v6H3zM18 14h3v6h-3z"/><path d="M6 7h12M6 17h12M12 7v3M12 14v3"/><circle cx="12" cy="12" r="2"/>',
   // brake disc and caliper
   brake: '<circle cx="11" cy="12" r="8"/><circle cx="11" cy="12" r="2.500"/><path d="M16 4.500a10 10 0 0 1 0 15l-2-3a6 6 0 0 0 0-9z"/>',
+  // tyre, rim and five spokes
+  wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500"/><path d="M12 10.500V6M13.400 11.500l4.300-1.400M12.900 13.200l2.600 3.700M11.100 13.200l-2.600 3.700M10.600 11.500l-4.300-1.400"/>',
   // coil spring between two mounts
   suspension: '<path d="M8 3h8M8 21h8M12 3v2M12 19v2"/><path d="M7 7l10-2-10 6 10-2-10 6 10-2-10 6 10-1"/>',
   track: '<path d="M7 4h9a4 4 0 0 1 1 8c-2 .500-3 1-2 3s0 5-4 5H7a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/><path d="M11 2v4"/>',

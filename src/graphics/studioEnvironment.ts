@@ -201,20 +201,21 @@ export function buildStudioEnvironment(
           pushPart('cyl', viewer.matTRS(brdX + 0.036, brdY + sy * (brdH * 0.46), sz * (brdW * 0.47), 0, 0, Math.PI * 0.5, 0.032, 0.045, 0.032), C_CHROME, [0.85, 68], 'negX', negXLim);
         }
       }
+      // Seen from inside the garage, the left of the board is +Z
       // Header bar + dyno telemetry grid & curve bars on the board
       pushPart('box', viewer.matTRS(brdX + 0.038, brdY + brdH * 0.39, 0, 0, 0, 0, 0.014, 0.075, brdW * 0.92), [0.09, 0.16, 0.24, 1.0], [0.5, 36], 'negX', negXLim);
-      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, -brdW * 0.30, 0, 0, 0, 0.016, 0.032, 0.92), accent, [1.22, -1.0], 'negX', negXLim);
-      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, brdW * 0.24, 0, 0, 0, 0.016, 0.026, 0.76), [0.22, 0.86, 0.98, 1.0], [1.18, -1.0], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, brdW * 0.30, 0, 0, 0, 0.016, 0.032, 0.92), accent, [1.22, -1.0], 'negX', negXLim);
+      pushPart('box', viewer.matTRS(brdX + 0.042, brdY + brdH * 0.39, -brdW * 0.24, 0, 0, 0, 0.016, 0.026, 0.76), [0.22, 0.86, 0.98, 1.0], [1.18, -1.0], 'negX', negXLim);
       if (!lowPerf) {
         // Subtle graph grid lines + dual dyno traces (Power red/amber & Torque cyan)
         for (let gy = -2; gy <= 1; gy++) {
-          pushPart('box', viewer.matTRS(brdX + 0.038, brdY + gy * 0.22, -0.58, 0, 0, 0, 0.008, 0.012, 2.35), [0.16, 0.22, 0.30, 1.0], [0.35, 24], 'negX', negXLim);
+          pushPart('box', viewer.matTRS(brdX + 0.038, brdY + gy * 0.22, 0.58, 0, 0, 0, 0.008, 0.012, 2.35), [0.16, 0.22, 0.30, 1.0], [0.35, 24], 'negX', negXLim);
         }
         const tqHeights = [0.24, 0.48, 0.62, 0.68, 0.66, 0.60, 0.50];
         const hpHeights = [0.10, 0.24, 0.40, 0.56, 0.72, 0.84, 0.80];
         for (let i = 0; i < 6; i++) {
-          const z0 = -1.62 + i * 0.34;
-          const z1 = z0 + 0.34;
+          const z0 = 1.62 - i * 0.34;
+          const z1 = z0 - 0.34;
           const yTq0 = brdY - 0.54 + tqHeights[i];
           const yTq1 = brdY - 0.54 + tqHeights[i + 1];
           const angTq = -Math.atan2(yTq1 - yTq0, z1 - z0);
@@ -235,12 +236,12 @@ export function buildStudioEnvironment(
           const sy = brdY + 0.24 - si * 0.19;
           const isLit = si < litBars;
           const sw = isLit ? 0.96 : 0.34 + ((si * 37) % 4) * 0.10;
-          pushPart('box', viewer.matTRS(brdX + 0.040, sy, 1.32, 0, 0, 0, 0.012, 0.045, 1.10), [0.11, 0.15, 0.21, 1.0], [0.45, 32], 'negX', negXLim);
+          pushPart('box', viewer.matTRS(brdX + 0.040, sy, -1.32, 0, 0, 0, 0.012, 0.045, 1.10), [0.11, 0.15, 0.21, 1.0], [0.45, 32], 'negX', negXLim);
           const barCol: Color4 = isLit
             ? (si % 2 === 0 ? accent : [0.24, 0.88, 0.72, 1.0])
             : [0.18, 0.24, 0.32, 1.0];
           const barSpec: Spec2 = isLit ? [1.22, -1.0] : [0.42, 28];
-          pushPart('box', viewer.matTRS(brdX + 0.044, sy, 1.32 - (1.10 - sw) * 0.5, 0, 0, 0, 0.014, 0.026, sw), barCol, barSpec, 'negX', negXLim);
+          pushPart('box', viewer.matTRS(brdX + 0.044, sy, -1.32 + (1.10 - sw) * 0.5, 0, 0, 0, 0.014, 0.026, sw), barCol, barSpec, 'negX', negXLim);
         }
       }
     }

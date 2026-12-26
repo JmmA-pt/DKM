@@ -70,6 +70,35 @@ export const CHASSIS_MENU: SideMenuConfig = {
       ],
     },
     {
+      id: 'wheels',
+      icon: 'wheel',
+      label: { pt: 'Jantes e Pneus', en: 'Wheels & Tyres' },
+      groups: [
+        {
+          label: { pt: 'Jantes', en: 'Wheels' },
+          items: [
+            'chassis-select-wheel-design',
+            'chassis-select-wheel-material',
+            'chassis-select-wheel-finish',
+            'chassis-range-wheel-front',
+            'chassis-range-wheel-rear',
+            'chassis-info-wheel',
+          ],
+        },
+        {
+          label: { pt: 'Pneus', en: 'Tyres' },
+          items: [
+            'chassis-select-tire-compound',
+            'chassis-range-tire-front-width',
+            'chassis-range-tire-front-aspect',
+            'chassis-range-tire-rear-width',
+            'chassis-range-tire-rear-aspect',
+            'chassis-info-tire',
+          ],
+        },
+      ],
+    },
+    {
       id: 'suspension',
       icon: 'suspension',
       label: { pt: 'Suspensão', en: 'Suspension' },

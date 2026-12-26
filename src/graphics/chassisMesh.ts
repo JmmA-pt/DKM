@@ -29,12 +29,11 @@ function chamferedSection(cy: number, halfH: number, halfW: number, chamfer: num
   ];
 }
 
-/** Smooth bell kick-up arch for clearing front/rear axle suspensions. */
-function axleKickup(x: number, axleX: number, halfWidth: number, height: number): number {
-  const u = (x - axleX) / Math.max(0.01, halfWidth);
-  if (Math.abs(u) >= 1) return 0;
-  const s = 0.5 * (1 + Math.cos(Math.PI * u));
-  return height * s * s;
+/** Rise of a frame rail at `x`: low between the axles, sweeping up to pass over the halfshafts and staying up to nose and tail. */
+export function railRise(x: number, o: Pick<SweptRailOptions, 'frontAxleX' | 'rearAxleX' | 'kickupH' | 'kickupSpan'>): number {
+  const past = Math.max(o.frontAxleX - x, x - o.rearAxleX) + 0.08;
+  const u = Math.max(0, Math.min(1, 1 + past / o.kickupSpan));
+  return o.kickupH * u * u * (3 - 2 * u);
 }
 
 export interface SweptRailOptions {
@@ -51,7 +50,7 @@ export interface SweptRailOptions {
 }
 
 /**
- * Hydroformed chassis frame rail running along X with smooth axle kick-up arches
+ * Hydroformed chassis frame rail running along X with smooth kick-ups over both axles
  * and chamfered box section (closed solid, centered around y=0, z=0).
  */
 export function buildSweptFrameRailMesh(opts: SweptRailOptions): MeshData {
@@ -63,9 +62,7 @@ export function buildSweptFrameRailMesh(opts: SweptRailOptions): MeshData {
   const levels = [];
   for (let i = 0; i <= n; i++) {
     const x = opts.x0 + ((opts.x1 - opts.x0) * i) / n;
-    const cy =
-      axleKickup(x, opts.frontAxleX, opts.kickupSpan, opts.kickupH) +
-      axleKickup(x, opts.rearAxleX, opts.kickupSpan * 1.08, opts.kickupH * 1.15);
+    const cy = railRise(x, opts);
     // Subtle taper at nose/tail crash zones
     const endFade = Math.min(
       1,
@@ -150,85 +147,6 @@ export function buildMonocoqueTubMesh(
     { t: 0, outer: outerFloor, holes: [innerHole] },
     { t: wallH, outer: rectOct(hx - 0.025, hz - 0.035, ch * 0.9), holes: [innerHole] },
   ]);
-  return b.build();
-}
-
-/**
- * Swept front aerodynamic splitter blade with tapered nose curvature and upturned side endplates.
- */
-export function buildAeroSplitterMesh(
-  chordX = 0.34,
-  halfSpanZ = 0.96,
-  thickY = 0.032,
-  endplateH = 0.11
-): MeshData {
-  const b = new SolidBuilder();
-  // Frame alongY: u = X (nose negative), v = Z
-  const pts: P2[] = [];
-  const segs = 12;
-  for (let i = 0; i <= segs; i++) {
-    const f = -1 + (2 * i) / segs;
-    const z = f * halfSpanZ;
-    const xFront = -chordX * (0.66 + 0.34 * Math.cos(f * Math.PI * 0.44));
-    pts.push([xFront, z]);
-  }
-  pts.push([chordX * 0.25, halfSpanZ * 0.94]);
-  pts.push([chordX * 0.25, -halfSpanZ * 0.94]);
-
-  b.prism(alongY(0, 0), [
-    { t: -thickY * 0.5, outer: pts },
-    { t: thickY * 0.5, outer: pts },
-  ]);
-
-  // Upright endplates on both tips
-  for (const sgn of [-1, 1]) {
-    const z0 = sgn * halfSpanZ - (sgn > 0 ? 0.018 : 0);
-    const z1 = z0 + 0.018;
-    b.box(-chordX * 0.72, chordX * 0.26, thickY * 0.48, thickY * 0.5 + endplateH, z0, z1, 0.005);
-  }
-  return b.build();
-}
-
-/**
- * Sculpted rising rear Venturi diffuser tray with vertical strake fins.
- */
-export function buildRearDiffuserMesh(
-  chordX = 0.34,
-  halfSpanZ = 0.86,
-  riseH = 0.13,
-  strakes = 5
-): MeshData {
-  const b = new SolidBuilder();
-  const rampT = 0.024;
-  // Ramp extruded along Z (CCW profile in XY: u = X, v = Y)
-  const rampProfile: P2[] = [
-    [-chordX * 0.5, 0],
-    [chordX * 0.5, riseH],
-    [chordX * 0.5, riseH + rampT],
-    [-chordX * 0.5, rampT],
-  ];
-  b.prism(alongZ(0, 0), [
-    { t: -halfSpanZ, outer: rampProfile },
-    { t: halfSpanZ, outer: rampProfile },
-  ]);
-
-  // Vertical splitter strakes tucked under the rising ramp
-  const count = Math.max(2, strakes);
-  for (let i = 0; i < count; i++) {
-    const f = count === 1 ? 0 : -1 + (2 * i) / (count - 1);
-    const zc = f * (halfSpanZ * 0.88);
-    const finH = 0.06 + (1 - Math.abs(f) * 0.25) * 0.04;
-    const finProfile: P2[] = [
-      [-chordX * 0.48, -0.02],
-      [chordX * 0.48, riseH - finH],
-      [chordX * 0.48, riseH + rampT * 0.5],
-      [-chordX * 0.48, rampT * 0.5],
-    ];
-    b.prism(alongZ(0, 0), [
-      { t: zc - 0.009, outer: finProfile },
-      { t: zc + 0.009, outer: finProfile },
-    ]);
-  }
   return b.build();
 }
 

@@ -10,6 +10,7 @@ import {
 import { matchesAfterBurnPhrase } from '../physics/jetPhysics';
 import { SECRET_CHASSIS } from '../physics/secretChassis';
 import { matchesOldDaysPhrase } from '../physics/steamPhysics';
+import { fitChassisToEngine } from '../physics/tubularChassis';
 import {
   clampVehicleWeightTonnes,
   computeFineTunerMetrics,
@@ -21,6 +22,7 @@ import {
 } from '../physics/fineTunerPhysics';
 import { appState } from '../state/appState';
 import type {
+  ChassisConfig,
   AppLang,
   EvConfig,
   FineTunerGoal,
@@ -277,7 +279,10 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
     }
     syncWeightInputs(vehicleWeightTonnes);
 
-    const chassisCfg = isChassisHost ? appState.getChassisConfig() : undefined;
+    // A tubular chassis grows around the engine; a secret car's own chassis gets the same fit below
+    const builtChassis = (cfg: ChassisConfig) =>
+      fitChassisToEngine(cfg, ctx.mode === 'electric' ? null : ctx.iceConfig, ctx.mode === 'hybrid');
+    const chassisCfg = isChassisHost ? builtChassis(appState.getChassisConfig()) : undefined;
     const chassisMetrics = chassisCfg ? computeChassisMetrics(chassisCfg) : null;
     const metrics = computeFineTunerMetrics({
       mode: ctx.mode as 'ice' | 'hybrid' | 'electric',
@@ -286,7 +291,7 @@ export function createFineTunerPanel(hooks: FineTunerHooks): FineTunerController
       vehicleWeightTonnes:
         chassisCfg && activeEasterEgg
           ? vehicleWeightTonnes -
-            computeChassisMetrics(SECRET_CHASSIS[activeEasterEgg.id]).totalWeightDeltaKg / 1000
+            computeChassisMetrics(builtChassis(SECRET_CHASSIS[activeEasterEgg.id])).totalWeightDeltaKg / 1000
           : vehicleWeightTonnes,
       peakPowerKw: ctx.peakPowerKw,
       peakTorqueNm: ctx.peakTorqueNm,

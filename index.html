@@ -2786,6 +2786,77 @@
                     </div>
                 </div>
 
+                <!-- Jantes e Pneus -->
+                <div class="config-page" id="chassis-cfg-page-wheels" data-chassis-pane="wheels">
+                    <div class="config-page-grid grid-cols-5-intake">
+                        <div class="campo-grupo">
+                            <label for="chassis-select-wheel-design" id="chassis-lbl-wheel-design">DESENHO DA JANTE</label>
+                            <select id="chassis-select-wheel-design" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-wheel-material" id="chassis-lbl-wheel-material">MATERIAL DA JANTE</label>
+                            <select id="chassis-select-wheel-material" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-wheel-finish" id="chassis-lbl-wheel-finish">ACABAMENTO DA JANTE</label>
+                            <select id="chassis-select-wheel-finish" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-wheel-front" id="chassis-lbl-wheel-front">JANTE DIANTEIRA</label>
+                                <strong class="chassis-slider-val" id="chassis-val-wheel-front">17"</strong>
+                            </div>
+                            <input type="range" id="chassis-range-wheel-front" class="chassis-range" min="13" max="22" step="1" value="17">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-wheel-rear" id="chassis-lbl-wheel-rear">JANTE TRASEIRA</label>
+                                <strong class="chassis-slider-val" id="chassis-val-wheel-rear">17"</strong>
+                            </div>
+                            <input type="range" id="chassis-range-wheel-rear" class="chassis-range" min="13" max="22" step="1" value="17">
+                        </div>
+                        <div class="chassis-page-info" id="chassis-info-wheel">
+                            <span class="chassis-sub-mass" id="chassis-mass-wheel">19.1 kg</span>
+                            <div class="chassis-sub-note" id="chassis-note-wheel"></div>
+                        </div>
+                        <div class="campo-grupo">
+                            <label for="chassis-select-tire-compound" id="chassis-lbl-tire-compound">COMPOSTO DO PNEU</label>
+                            <select id="chassis-select-tire-compound" class="input-cyber"></select>
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-tire-front-width" id="chassis-lbl-tire-front-width">LARGURA DIANTEIRA</label>
+                                <strong class="chassis-slider-val" id="chassis-val-tire-front-width">225 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-tire-front-width" class="chassis-range" min="155" max="355" step="10" value="225">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-tire-front-aspect" id="chassis-lbl-tire-front-aspect">PERFIL DIANTEIRO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-tire-front-aspect">45 %</strong>
+                            </div>
+                            <input type="range" id="chassis-range-tire-front-aspect" class="chassis-range" min="25" max="80" step="5" value="45">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-tire-rear-width" id="chassis-lbl-tire-rear-width">LARGURA TRASEIRA</label>
+                                <strong class="chassis-slider-val" id="chassis-val-tire-rear-width">225 mm</strong>
+                            </div>
+                            <input type="range" id="chassis-range-tire-rear-width" class="chassis-range" min="155" max="355" step="10" value="225">
+                        </div>
+                        <div class="campo-grupo">
+                            <div class="chassis-slider-head">
+                                <label for="chassis-range-tire-rear-aspect" id="chassis-lbl-tire-rear-aspect">PERFIL TRASEIRO</label>
+                                <strong class="chassis-slider-val" id="chassis-val-tire-rear-aspect">45 %</strong>
+                            </div>
+                            <input type="range" id="chassis-range-tire-rear-aspect" class="chassis-range" min="25" max="80" step="5" value="45">
+                        </div>
+                        <div class="chassis-page-info" id="chassis-info-tire">
+                            <div class="chassis-sub-note" id="chassis-note-tire"></div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Página 5: Suspensão (Dianteira/Traseira Independente) & Altura -->
                 <div class="config-page" id="chassis-cfg-page-4" data-chassis-pane="4">
                     <div class="config-page-grid grid-cols-5-intake">
@@ -2847,6 +2918,11 @@
                             <span id="chassis-sum-lbl-brakes">SISTEMA DE TRAVAGEM</span>
                             <strong id="chassis-sum-val-brakes">39.5 m (100–0) · 1.04 G</strong>
                             <small id="chassis-sum-sub-brakes">320/300 mm · 4/4P · Fade 54%</small>
+                        </div>
+                        <div class="summary-pill chassis-summary-pill">
+                            <span id="chassis-sum-lbl-wheels">JANTES &amp; PNEUS</span>
+                            <strong id="chassis-sum-val-wheels">225/45 R17</strong>
+                            <small id="chassis-sum-sub-wheels">Cinco Raios · Desportivo</small>
                         </div>
                     </div>
                 </div>

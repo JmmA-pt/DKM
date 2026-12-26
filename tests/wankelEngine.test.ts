@@ -88,6 +88,29 @@ describe('Wankel rotary CAD layout & kinematics', () => {
     }
   });
 
+  it('keeps the proportions of the Mazda 13B', () => {
+    const l = computeWankelLayout({
+      nRotors: 2,
+      wScale: 1,
+      porting: 'Side Port',
+      portCount: 4,
+      sealType: 'Aço 2mm OEM',
+    });
+    expect(l.R / l.e).toBeCloseTo(7, 6);
+    expect(l.housingW / l.R).toBeCloseTo(80 / 105, 6);
+    expect([l.statGearTeeth, l.rotGearTeeth]).toEqual([34, 51]);
+    // The rotor journal must swallow the main journal at full eccentricity
+    expect(l.eccR).toBeGreaterThan(l.mainR + l.e);
+    // 654 cc per chamber: 3√3 · R · e · width
+    const cc = (3 * Math.sqrt(3) * l.R * l.e * l.housingW) / l.mm ** 3 / 1000;
+    expect(cc).toBeCloseTo(654.7, 0);
+    for (let i = 1; i < l.bolts.length; i++) {
+      const [a, b] = [l.bolts[i - 1], l.bolts[i]];
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(3 * l.boltHoleR);
+    }
+    expect(l.jacketArcs.length).toBeGreaterThan(8);
+  });
+
   it('places bolts strictly inside the outer epitrochoid wall and clears spark plugs and port bosses', () => {
     for (const porting of WANKEL_PORTING_TYPES) {
       const l = computeWankelLayout({
@@ -97,7 +120,7 @@ describe('Wankel rotary CAD layout & kinematics', () => {
         portCount: 6,
         sealType: 'Cerâmica Carbono',
       });
-      expect(l.bolts.length).toBe(12);
+      expect(l.bolts.length).toBe(18);
       for (const [by, bz] of l.bolts) {
         const off = epitrochoidSignedOffset(by, bz, l.R, l.e);
         expect(off).toBeGreaterThan(l.boltHoleR + 0.01);
@@ -105,7 +128,7 @@ describe('Wankel rotary CAD layout & kinematics', () => {
       }
       // Check perpendicular spark plug anchors lie on the +Z waist
       const [ly, lz] = epitrochoidOffset(l.leadingPlug.theta, l.R, l.e, 0);
-      expect(lz).toBeGreaterThan(0.7);
+      expect(lz / l.R).toBeGreaterThan(0.8);
       expect(Math.hypot(l.leadingPlug.y - ly, l.leadingPlug.z - lz)).toBeLessThan(1e-6);
     }
   });
@@ -152,6 +175,7 @@ describe('Wankel rotary CAD meshes', () => {
         checkSolid(iron.iron, `${tag} iron.iron`);
         checkSolid(iron.stationaryGear, `${tag} iron.stationaryGear`);
         checkSolid(iron.bolts, `${tag} iron.bolts`);
+        checkSolid(iron.cover, `${tag} iron.cover`);
         if (iron.sidePorts) checkSolid(iron.sidePorts, `${tag} iron.sidePorts`);
         for (const [k, m] of Object.entries(shaft)) checkSolid(m, `${tag} shaft.${k}`);
         for (const [k, m] of Object.entries(rotor)) checkSolid(m, `${tag} rotor.${k}`);

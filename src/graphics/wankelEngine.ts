@@ -11,6 +11,10 @@ import type { MeshData } from './webglCore';
  *
  * Pure geometry module (no WebGL / DOM). Eccentric shaft runs along X; the cross-section
  * is the (Y, Z) plane with angle 0 pointing towards +Y and turning towards +Z.
+ *
+ * Proportions follow the Mazda 13B: 105 mm generating radius, 15 mm eccentricity, 80 mm
+ * housings, 43 / 74 mm journals, 34 / 51 tooth gears and 18 tension bolts. The iron width and
+ * the casting outline are estimated from photographs of dismantled engines.
  */
 
 export interface WankelInput {
@@ -43,9 +47,11 @@ export interface WankelRotorSpec {
 export interface WankelLayout {
   nRotors: number;
   wScale: number;
+  /** Model units per real millimetre. */
+  mm: number;
   /** Generating radius of the epitrochoid (equals rotor circumradius to apex center). */
   R: number;
-  /** Eccentricity (Mazda 13B ratio e / R ≈ 0.145). */
+  /** Eccentricity (Mazda 13B: R / e = 7). */
   e: number;
   /** Inner working wall offset from generating radius (small clearance for apex seal). */
   housingW: number;
@@ -68,6 +74,8 @@ export interface WankelLayout {
   sealThickness: number;
   sealRadialH: number;
   sumpY: number;
+  /** Water pump axis (y, z) on the front cover. */
+  pump: P2;
   porting: string;
   portCount: number;
   sealType: string;
@@ -87,9 +95,22 @@ export interface WankelLayout {
 }
 
 const GAP = 0.002;
-const STAT_TEETH = 12;
-const ROT_TEETH = 18;
-const GEAR_MODULE_SCALE = 1 / 3; // m = e / 3 so stat pitch = 2e and rotor pitch = 3e
+const STAT_TEETH = 34;
+const ROT_TEETH = 51;
+const GEAR_MODULE_SCALE = 4 / STAT_TEETH; // so stat pitch = 2e and rotor pitch = 3e
+/** Draws rotaries at the same size per millimetre as the piston engines (86 mm bore = 0.6). */
+const TRUE_SCALE = (105 * 0.6) / 86 / 0.96;
+
+/** Casting outline outside the oval, in mm: spark plug wall, mounting feet and flat pan rail. */
+const CASE_MM: P2[] = [
+  [103, 88], [103, 127], [-95, 125], [-150, 153], [-157, 153],
+  [-157, -157], [-140, -157], [-60, -120],
+];
+/** Triangular lightening windows between the oval and the feet, in mm. */
+const WINDOWS_MM: P2[][] = [
+  [[-106, 110], [-147, 143], [-147, 88]],
+  [[-100, -113], [-146, -88], [-146, -147]],
+];
 
 /** Exact Wankel epitrochoid point in (y, z) for generating radius R and eccentricity e. */
 export function epitrochoidPoint(theta: number, R: number, e: number): P2 {
@@ -128,69 +149,122 @@ function makeAnchor(theta: number, R: number, e: number, wallOffset = 0): Wankel
   return { y, z, ny, nz, theta };
 }
 
-/** Closed rotor flank curve in local (y, z) frame with apexes at 0, 2π/3, 4π/3. */
+/** Point on flank `k` at `u` (0..1 between its apexes): an arc through both, `flankBulge` high. */
+function flankPoint(rotorR: number, flankBulge: number, k: number, u: number, inset = 0): P2 {
+  const half = rotorR * Math.sin(Math.PI / 3);
+  const arcR = (half * half + flankBulge * flankBulge) / (2 * flankBulge);
+  const w = (2 * u - 1) * half;
+  const out = rotorR * 0.5 + flankBulge - arcR + Math.sqrt(arcR * arcR - w * w) - inset;
+  const mid = ((k + 0.5) / 3) * Math.PI * 2;
+  return [
+    Math.cos(mid) * out - Math.sin(mid) * w,
+    Math.sin(mid) * out + Math.cos(mid) * w,
+  ];
+}
+
+/**
+ * Closed rotor flank curve in local (y, z) frame with apexes at 0, 2π/3, 4π/3.
+ * `dent` sinks the middle of each flank, for the combustion recess.
+ */
 export function wankelRotorOutline(
   rotorR: number,
   flankBulge: number,
   perSide: number,
-  tipChamfer = 0.015
+  tipChamfer = 0.015,
+  dent: (u: number) => number = () => 0
 ): P2[] {
   const pts: P2[] = [];
   for (let k = 0; k < 3; k++) {
-    const a0 = (k / 3) * Math.PI * 2;
-    const a1 = ((k + 1) / 3) * Math.PI * 2;
-    const ay0 = Math.cos(a0) * rotorR;
-    const az0 = Math.sin(a0) * rotorR;
-    const ay1 = Math.cos(a1) * rotorR;
-    const az1 = Math.sin(a1) * rotorR;
-    const midA = (a0 + a1) * 0.5;
-    const outY = Math.cos(midA);
-    const outZ = Math.sin(midA);
-
     for (let s = 0; s < perSide; s++) {
       const u = s / perSide;
+      const [y, z] = flankPoint(rotorR, flankBulge, k, u, dent(u));
       // Slightly blunted apex shoulders match real machined rotor seal lands
-      const apexFade = Math.sin(Math.PI * u);
-      const bulge = flankBulge * Math.pow(Math.max(0, apexFade), 0.92);
-      const tipPull = s === 0 ? tipChamfer * rotorR : 0;
-      const py = (1 - u) * ay0 + u * ay1 + outY * bulge - Math.cos(a0) * tipPull;
-      const pz = (1 - u) * az0 + u * az1 + outZ * bulge - Math.sin(a0) * tipPull;
-      pts.push([py, pz]);
+      const keep = s === 0 ? 1 - tipChamfer : 1;
+      pts.push([y * keep, z * keep]);
     }
   }
   return pts;
 }
 
-/** Returns angular distance wrapped to [0, π]. */
-function angleDist(a: number, b: number): number {
-  const twoPi = Math.PI * 2;
-  const d = Math.abs((((a - b) % twoPi) + twoPi) % twoPi);
-  return d > Math.PI ? twoPi - d : d;
+/** Distance along the wall at `offset` outside the epitrochoid, from the plug-side waist (θ = π/2). */
+function wallArc(R: number, e: number, offset: number) {
+  const N = 720;
+  const start = Math.PI * 0.5;
+  const at = [0];
+  let prev = epitrochoidOffset(start, R, e, offset);
+  for (let i = 1; i <= N; i++) {
+    const p = epitrochoidOffset(start + (i / N) * Math.PI * 2, R, e, offset);
+    at.push(at[i - 1] + Math.hypot(p[0] - prev[0], p[1] - prev[1]));
+    prev = p;
+  }
+  const total = at[N];
+  return {
+    total,
+    distance(theta: number): number {
+      const f = (((theta - start) / (Math.PI * 2)) % 1 + 1) % 1 * N;
+      const i = Math.min(N - 1, Math.floor(f));
+      return at[i] + (at[i + 1] - at[i]) * (f - i);
+    },
+    theta(s: number): number {
+      const turns = Math.floor(s / total);
+      const r = s - turns * total;
+      const i = Math.min(N - 1, Math.max(0, at.findIndex((d) => d > r) - 1));
+      return start + (turns + (i + (r - at[i]) / (at[i + 1] - at[i])) / N) * Math.PI * 2;
+    },
+  };
 }
+
+/** Outer casting outline shared by housings and irons: the oval wall joined to `CASE_MM`. */
+function caseOutline({ R, e, wallT, mm }: WankelLayout, inset: number, segs: number): P2[] {
+  const TAU = Math.PI * 2;
+  const angle = ([y, z]: P2) => (Math.atan2(z, y) + TAU) % TAU;
+  const corners = CASE_MM.map(([y, z]): P2 => [y * mm, z * mm]);
+  const at = corners.map(angle);
+  const oval = epitrochoidRing(R, e, wallT, 360);
+  const ovalAt = oval.map(angle);
+  const hit = (p: P2, q: P2, a: number) => {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    return (p[0] * q[1] - p[1] * q[0]) / (c * (q[1] - p[1]) - s * (q[0] - p[0]));
+  };
+  const free = Array.from({ length: segs }, (_, i) => (i / segs) * TAU).filter((a) =>
+    at.every((c) => Math.abs(a - c) > 0.02)
+  );
+  return [...free, ...at].sort((a, b) => a - b).map((a) => {
+    const i = (ovalAt.findIndex((o, k) => k > 0 && o > a) + 360) % 360 || 359;
+    let r = i === 359 ? Math.hypot(...oval[359]) : hit(oval[i - 1], oval[i], a);
+    const j = at.findIndex((c, k) => k > 0 && a >= at[k - 1] - 1e-9 && a <= c + 1e-9);
+    if (j > 0) r = Math.max(r, hit(corners[j - 1], corners[j], a));
+    return [Math.cos(a) * (r - inset), Math.sin(a) * (r - inset)];
+  });
+}
+
+const caseWindows = (mm: number): P2[][] =>
+  WINDOWS_MM.map((w) => w.map(([y, z]): P2 => [y * mm, z * mm]));
 
 /** Computes complete geometric layout for a 1–4 rotor Wankel engine. */
 export function computeWankelLayout(input: WankelInput): WankelLayout {
   const nRotors = Math.max(1, Math.min(4, Math.round(input.nRotors || 2)));
-  const wScale = Math.max(0.75, Math.min(1.26, input.wScale || 1));
+  const wScale = Math.max(0.75, Math.min(1.26, input.wScale || 1)) * TRUE_SCALE;
   const R = 0.96 * wScale;
-  const e = 0.145 * R;
-  const housingW = 0.48 * wScale;
-  const ironW = 0.145 * wScale;
+  const mm = R / 105;
+  const e = 15 * mm;
+  const housingW = 80 * mm;
+  const ironW = 45 * mm;
   const pitchX = housingW + ironW;
   const stackW = nRotors * pitchX + ironW;
-  const halfLenX = Math.max(0.78, stackW * 0.5 + 0.1);
-  const wallT = 0.24 * wScale;
-  const mainR = 0.11 * Math.min(1.12, Math.max(0.86, wScale));
-  const eccR = mainR + e * 1.04;
+  const halfLenX = stackW * 0.5 + 0.1;
+  const wallT = 30 * mm;
+  const mainR = 21.5 * mm;
+  const eccR = 37 * mm;
 
   const isPeripheralPort = input.porting === 'Peripheral Port';
   const isSixPort = input.portCount === 6;
 
   // Match Mazda 13B phase layout; spark plugs sit symmetrically around +Z minor waist (θ = π/2)
-  const leadingPlug = makeAnchor(Math.PI * 0.5 + 0.19, R, e, 0);
-  const trailingPlug = makeAnchor(Math.PI * 0.5 - 0.17, R, e, 0);
+  const leadingPlug = makeAnchor(Math.PI * 0.5 + 0.35, R, e, 0);
+  const trailingPlug = makeAnchor(Math.PI * 0.5 - 0.38, R, e, 0);
   // Exhaust port sits on the lower -Z lobe; peripheral intake sits on the upper -Z lobe
-  const exhaustPort = makeAnchor(-Math.PI * 0.5 - 0.34, R, e, 0);
+  const exhaustPort = makeAnchor(-Math.PI * 0.5 - 0.68, R, e, 0);
   const intakePort = makeAnchor(-Math.PI * 0.5 + 0.44, R, e, 0);
 
   const phases = computeUnitFireAngles('WANKEL', nRotors, true).map((ang) => -ang);
@@ -206,50 +280,39 @@ export function computeWankelLayout(input: WankelInput): WankelLayout {
     return { x0: cx - ironW * 0.5, x1: cx + ironW * 0.5 };
   });
 
-  // 12 tension bolts on outer epitrochoid ring, nudged clear of spark plugs and port bosses
-  const boltOffset = wallT * 0.56;
-  const boltHoleR = 0.029 * wScale;
-  const avoidedAngles = [
-    leadingPlug.theta,
-    trailingPlug.theta,
-    exhaustPort.theta,
-    ...(isPeripheralPort ? [intakePort.theta] : []),
-  ];
-  const bolts: P2[] = [];
-  const boltAngles: number[] = [];
-  const rawCount = 12;
-  for (let i = 0; i < rawCount; i++) {
-    let theta = (i / rawCount) * Math.PI * 2 + 0.12;
-    for (const avoid of avoidedAngles) {
-      if (angleDist(theta, avoid) < 0.16) {
-        const diff = (((theta - avoid + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        theta = avoid + (diff >= 0 ? 0.19 : -0.19);
-      }
+  // Tension bolts evenly spread along the wall, moved clear of spark plugs and ports
+  const boltOffset = 17 * mm;
+  const boltHoleR = 5.3 * mm;
+  const wall = wallArc(R, e, boltOffset);
+  const obstacles = [
+    { theta: leadingPlug.theta, half: 12 * mm },
+    { theta: trailingPlug.theta, half: 12 * mm },
+    { theta: exhaustPort.theta, half: 26 * mm },
+    ...(isPeripheralPort ? [{ theta: intakePort.theta, half: 26 * mm }] : []),
+  ].map((o) => ({ s: wall.distance(o.theta), half: o.half }));
+  const apart = (a: number, b: number) =>
+    ((((a - b) / wall.total + 0.5) % 1 + 1) % 1 - 0.5) * wall.total;
+  const boltAt = Array.from({ length: 18 }, (_, i) => {
+    let s = (i / 18) * wall.total;
+    for (const o of obstacles) {
+      const d = apart(s, o.s);
+      const clear = o.half + boltHoleR + mm;
+      if (Math.abs(d) < clear) s = o.s + (d >= 0 ? clear : -clear);
     }
-    boltAngles.push(theta);
-    bolts.push(epitrochoidOffset(theta, R, e, boltOffset));
-  }
+    return s;
+  }).sort((a, b) => a - b);
+  const bolts = boltAt.map((s) => epitrochoidOffset(wall.theta(s), R, e, boltOffset));
 
-  // Build non-overlapping coolant jacket arcs in clear spans between adjacent bolts/ports
-  const sortedNorm = boltAngles
-    .map((a) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2))
-    .sort((a, b) => a - b);
+  // Coolant passages fill the wall between neighbouring bolts, except across plugs and ports
   const jacketArcs: Array<[number, number]> = [];
-  const arcMargin = 0.12;
-  for (let i = 0; i < sortedNorm.length; i++) {
-    const a0 = sortedNorm[i] + arcMargin;
-    const next = i + 1 < sortedNorm.length ? sortedNorm[i + 1] : sortedNorm[0] + Math.PI * 2;
-    const a1 = next - arcMargin;
-    if (a1 - a0 < 0.18) continue;
-    const mid = 0.5 * (a0 + a1);
-    const hitsPort =
-      angleDist(mid, exhaustPort.theta) < 0.20 ||
-      angleDist(mid, leadingPlug.theta) < 0.13 ||
-      angleDist(mid, trailingPlug.theta) < 0.13 ||
-      (isPeripheralPort && angleDist(mid, intakePort.theta) < 0.22);
-    if (hitsPort) continue;
-    jacketArcs.push([a0, a1]);
-  }
+  boltAt.forEach((s, i) => {
+    const s0 = s + 9.5 * mm;
+    const s1 = (boltAt[i + 1] ?? boltAt[0] + wall.total) - 9.5 * mm;
+    const half = (s1 - s0) * 0.5;
+    if (half < 4 * mm) return;
+    if (obstacles.some((o) => Math.abs(apart(s0 + half, o.s)) < half + o.half)) return;
+    jacketArcs.push([wall.theta(s0), wall.theta(s1)]);
+  });
 
   const sealThickness =
     input.sealType === 'Aço Nitretado 3mm'
@@ -258,13 +321,14 @@ export function computeWankelLayout(input: WankelInput): WankelLayout {
         ? 0.026 * wScale
         : 0.024 * wScale;
 
-  // Max safe midpoint distance is R - 2e = 0.71 R; chord midpoint = 0.5 R -> bulge 0.155 R leaves safe crescent gap
-  const rotorFlankBulge = 0.155 * R;
-  const rotorRecessDepth = 0.044 * R;
+  // The housing waist comes within R - 2e = 0.714 R of the rotor centre; the chord sits at 0.5 R
+  const rotorFlankBulge = 0.2 * R;
+  const rotorRecessDepth = 6.5 * mm;
 
   return {
     nRotors,
     wScale,
+    mm,
     R,
     e,
     housingW,
@@ -279,12 +343,13 @@ export function computeWankelLayout(input: WankelInput): WankelLayout {
     rotGearTeeth: ROT_TEETH,
     statPitchR: 2 * e,
     rotPitchR: 3 * e,
-    rotorW: housingW * 0.90,
+    rotorW: housingW * 0.965,
     rotorFlankBulge,
     rotorRecessDepth,
     sealThickness,
     sealRadialH: 0.056 * wScale,
-    sumpY: -(R + e + wallT) - 0.01,
+    sumpY: CASE_MM[4][0] * mm,
+    pump: [82 * mm, 22 * mm],
     porting: input.porting,
     portCount: input.portCount,
     sealType: input.sealType,
@@ -441,45 +506,29 @@ export function buildWankelHousingMeshes(
   const innerHole = epitrochoidRing(R, e, linerOuterOff + GAP, segs);
   const boltHoles = bolts.map((b) => circleHole(b, boltHoleR + GAP, holeSegs));
 
-  const housing = new SolidBuilder().prism(alongX(), [
-    { t: -halfW, outer: epitrochoidRing(R, e, wallT - cham, segs), holes: [innerHole, ...boltHoles] },
-    { t: -halfW + cham, outer: epitrochoidRing(R, e, wallT, segs), holes: [innerHole, ...boltHoles] },
-    { t: halfW - cham, outer: epitrochoidRing(R, e, wallT, segs), holes: [innerHole, ...boltHoles] },
-    { t: halfW, outer: epitrochoidRing(R, e, wallT - cham, segs), holes: [innerHole, ...boltHoles] },
-  ]);
-
-  // Cooling fins integrated around the upper & lower major lobes (distinct from bolt bosses)
-  for (let fi = -1; fi <= 1; fi++) {
-    const fx = fi * (housingW * 0.27);
-    const finW = 0.016 * layout.wScale;
-    const finH = 0.068 * layout.wScale;
-    const topY = R + e + wallT + finH * 0.5 - 0.02 * layout.wScale;
-    housing.box(fx - finW, fx + finW, topY - finH * 0.5, topY + finH * 0.5, -0.44 * R, 0.44 * R, 0.004 * layout.wScale);
-  }
-
-  // Hollow water jacket cavities + matching closed coolant solid (GAP inside each cavity)
-  const jacketIn = linerOuterOff + 0.042 * layout.wScale;
-  const jacketOut = wallT - 0.036 * layout.wScale;
+  // Coolant passages run right through the housing, as closed water columns
+  const jacketIn = 8 * layout.mm;
+  const jacketOut = 25 * layout.mm;
+  const arcSegs = hi ? 6 : 3;
+  const jackets = layout.jacketArcs.map(([a0, a1]) =>
+    jacketBandOutline(R, e, a0, a1, jacketIn, jacketOut, arcSegs)
+  );
   const water = new SolidBuilder();
-  if (jacketOut - jacketIn > 0.04 * layout.wScale) {
-    const jx0 = -halfW + 0.05 * layout.wScale;
-    const jx1 = halfW - 0.05 * layout.wScale;
-    const arcSegs = hi ? 8 : 4;
-    for (const [a0, a1] of layout.jacketArcs) {
-      const cavityLoop = jacketBandOutline(R, e, a0, a1, jacketIn, jacketOut, arcSegs);
-      const waterLoop = jacketBandOutline(R, e, a0 + 0.015, a1 - 0.015, jacketIn + GAP, jacketOut - GAP, arcSegs);
-      housing.cavity((b) =>
-        b.prism(alongX(), [
-          { t: jx0, outer: cavityLoop },
-          { t: jx1, outer: cavityLoop },
-        ])
-      );
-      water.prism(alongX(), [
-        { t: jx0 + GAP, outer: waterLoop },
-        { t: jx1 - GAP, outer: waterLoop },
-      ]);
-    }
+  for (const [a0, a1] of layout.jacketArcs) {
+    const loop = jacketBandOutline(R, e, a0 + 0.008, a1 - 0.008, jacketIn + GAP, jacketOut - GAP, arcSegs);
+    water.prism(alongX(), [
+      { t: -halfW + GAP, outer: loop },
+      { t: halfW - GAP, outer: loop },
+    ]);
   }
+
+  const holes = [innerHole, ...boltHoles, ...jackets, ...caseWindows(layout.mm)];
+  const housing = new SolidBuilder().prism(alongX(), [
+    { t: -halfW, outer: caseOutline(layout, cham, segs), holes },
+    { t: -halfW + cham, outer: caseOutline(layout, 0, segs), holes },
+    { t: halfW - cham, outer: caseOutline(layout, 0, segs), holes },
+    { t: halfW, outer: caseOutline(layout, cham, segs), holes },
+  ]);
 
   // Closed hard-chrome / Nikasil steel trochoid working liner sleeve
   const liner = new SolidBuilder().prism(alongX(), [
@@ -493,33 +542,50 @@ export function buildWankelHousingMeshes(
   const plugCeramic = new SolidBuilder();
 
   const portSegs = hi ? 20 : 12;
-  const exhF = radialFrame(0, layout.exhaustPort.y, layout.exhaustPort.z, layout.exhaustPort.ny, layout.exhaustPort.nz);
-  bosses.tube(exhF, wallT * 0.45, wallT + 0.065 * layout.wScale, 0.066 * layout.wScale, 0.112 * layout.wScale, portSegs);
-  bosses.tube(exhF, wallT + 0.04 * layout.wScale, wallT + 0.08 * layout.wScale, 0.066 * layout.wScale, 0.132 * layout.wScale, portSegs);
+  const { mm } = layout;
+  const port = ({ y, z, ny, nz }: WankelAnchor) => {
+    const f = radialFrame(0, y, z, ny, nz);
+    bosses.tube(f, 4 * mm, wallT + 7 * mm, 19 * mm, 24 * mm, portSegs);
+    bosses.tube(f, wallT + 2 * mm, wallT + 9 * mm, 19 * mm, 30 * mm, portSegs);
+    // Manifold studs on opposite corners of the flange
+    for (const s of [-1, 1]) {
+      const stud = radialFrame(s * 25 * mm, y - nz * s * 25 * mm, z + ny * s * 25 * mm, ny, nz);
+      bosses.cylinder(stud, wallT - 6 * mm, wallT + 4 * mm, 9 * mm, hi ? 12 : 8);
+      bosses.cylinder(stud, wallT, wallT + 24 * mm, 4 * mm, hi ? 8 : 6);
+    }
+  };
+  port(layout.exhaustPort);
+  if (layout.isPeripheralPort) port(layout.intakePort);
 
-  if (layout.isPeripheralPort) {
-    const intF = radialFrame(0, layout.intakePort.y, layout.intakePort.z, layout.intakePort.ny, layout.intakePort.nz);
-    bosses.tube(intF, wallT * 0.45, wallT + 0.07 * layout.wScale, 0.072 * layout.wScale, 0.118 * layout.wScale, portSegs);
-    bosses.tube(intF, wallT + 0.045 * layout.wScale, wallT + 0.085 * layout.wScale, 0.072 * layout.wScale, 0.138 * layout.wScale, portSegs);
+  // Threaded lugs on the crown of the casting
+  for (const s of [-1, 1]) {
+    const lug = makeAnchor(s * 0.16 + 0.1, R, e);
+    bosses.cylinder(
+      radialFrame(s * 17 * mm, lug.y, lug.z, lug.ny, lug.nz),
+      wallT - 4 * mm,
+      wallT + 9 * mm,
+      9 * mm,
+      hi ? 14 : 8
+    );
   }
 
   for (const plug of [layout.leadingPlug, layout.trailingPlug]) {
     const pF = radialFrame(0, plug.y, plug.z, plug.ny, plug.nz);
-    bosses.cylinder(pF, wallT * 0.45, wallT + 0.03 * layout.wScale, 0.062 * layout.wScale, hi ? 14 : 8);
+    bosses.cylinder(pF, wallT * 0.45, wallT + 0.03 * layout.wScale, 12 * mm, hi ? 16 : 8);
     // Hex metal plug shell
-    plugShell.cylinder(pF, wallT + 0.028 * layout.wScale, wallT + 0.095 * layout.wScale, 0.042 * layout.wScale, 6);
+    plugShell.cylinder(pF, wallT + 0.028 * layout.wScale, wallT + 0.095 * layout.wScale, 9 * mm, 6);
     // Ribbed ceramic insulator + HT boot tip
     plugCeramic.lathe(
       pF,
       [
         [wallT + 0.095 * layout.wScale, 0],
-        [wallT + 0.095 * layout.wScale, 0.032 * layout.wScale],
-        [wallT + 0.125 * layout.wScale, 0.034 * layout.wScale],
-        [wallT + 0.135 * layout.wScale, 0.025 * layout.wScale],
-        [wallT + 0.155 * layout.wScale, 0.034 * layout.wScale],
-        [wallT + 0.165 * layout.wScale, 0.026 * layout.wScale],
-        [wallT + 0.195 * layout.wScale, 0.038 * layout.wScale],
-        [wallT + 0.22 * layout.wScale, 0.038 * layout.wScale],
+        [wallT + 0.095 * layout.wScale, 0.048 * layout.wScale],
+        [wallT + 0.125 * layout.wScale, 0.051 * layout.wScale],
+        [wallT + 0.135 * layout.wScale, 0.038 * layout.wScale],
+        [wallT + 0.155 * layout.wScale, 0.051 * layout.wScale],
+        [wallT + 0.165 * layout.wScale, 0.039 * layout.wScale],
+        [wallT + 0.195 * layout.wScale, 0.057 * layout.wScale],
+        [wallT + 0.22 * layout.wScale, 0.057 * layout.wScale],
         [wallT + 0.22 * layout.wScale, 0],
       ],
       hi ? 12 : 8
@@ -541,11 +607,12 @@ export interface WankelIronMeshes {
   stationaryGear: MeshData;
   bolts: MeshData;
   sidePorts: MeshData | null;
+  cover: MeshData;
 }
 
 /**
  * Epitrochoid-matched iron housing plates (end & intermediate plates), tension tie-bolts
- * with hex heads/nuts spanning the whole stack, fixed 12-tooth stationary phasing gears,
+ * with hex heads/nuts spanning the whole stack, fixed 34-tooth stationary phasing gears,
  * and recessed kidney-shaped side intake port inserts reflecting the configured porting.
  */
 export function buildWankelIronMeshes(
@@ -555,7 +622,7 @@ export function buildWankelIronMeshes(
   const hi = detail === 'hi';
   const segs = hi ? 64 : 32;
   const holeSegs = hi ? 10 : 6;
-  const { R, e, ironW, wallT, mainR, boltHoleR, bolts, statPitchR } = layout;
+  const { R, e, ironW, mainR, boltHoleR, bolts, statPitchR, mm } = layout;
   const halfW = ironW * 0.5;
   const cham = 0.012 * layout.wScale;
   const journalHoleR = mainR + 0.008 * layout.wScale;
@@ -565,15 +632,15 @@ export function buildWankelIronMeshes(
     ...bolts.map((b) => circleHole(b, boltHoleR + GAP, holeSegs)),
   ];
 
-  // Slightly oversized outer skirt blends cleanly onto the oil sump flange
+  holes.push(...caseWindows(layout.mm));
   const iron = new SolidBuilder().prism(alongX(), [
-    { t: -halfW, outer: epitrochoidRing(R, e, wallT - cham * 0.5, segs), holes },
-    { t: -halfW + cham, outer: epitrochoidRing(R, e, wallT + 0.006 * layout.wScale, segs), holes },
-    { t: halfW - cham, outer: epitrochoidRing(R, e, wallT + 0.006 * layout.wScale, segs), holes },
-    { t: halfW, outer: epitrochoidRing(R, e, wallT - cham * 0.5, segs), holes },
+    { t: -halfW, outer: caseOutline(layout, cham * 0.5, segs), holes },
+    { t: -halfW + cham, outer: caseOutline(layout, -0.006 * layout.wScale, segs), holes },
+    { t: halfW - cham, outer: caseOutline(layout, -0.006 * layout.wScale, segs), holes },
+    { t: halfW, outer: caseOutline(layout, cham * 0.5, segs), holes },
   ]);
 
-  // Fixed 12-tooth external phasing gear (protrudes from the iron face into rotor recess)
+  // Fixed 34-tooth external phasing gear (protrudes from the iron face into rotor recess)
   const gearModule = e * GEAR_MODULE_SCALE;
   const statOuter = externalGearOutline(
     layout.statGearTeeth,
@@ -583,21 +650,20 @@ export function buildWankelIronMeshes(
     0
   );
   const statHole = circleHole([0, 0], mainR + 0.006 * layout.wScale, hi ? 20 : 12);
-  const gearLen = layout.housingW * 0.145;
+  const gearLen = layout.housingW * 0.18;
   const stationaryGear = new SolidBuilder().prism(alongX(), [
     { t: -gearLen * 0.5, outer: statOuter, holes: [statHole] },
     { t: gearLen * 0.5, outer: statOuter, holes: [statHole] },
   ]);
 
-  // Perimeter tension tie-bolts spanning all housings & irons with front/rear hex heads + washers
+  // Perimeter tension tie-bolts spanning all housings & irons with rear hex heads; they thread into the front iron
   const boltsBuilder = new SolidBuilder();
   const halfStack = layout.stackW * 0.5;
   const shaftR = boltHoleR * 0.72;
   const headR = boltHoleR * 1.48;
   for (const [by, bz] of bolts) {
     const f = alongX(by, bz);
-    boltsBuilder.cylinder(f, -halfStack - 0.012 * layout.wScale, halfStack + 0.012 * layout.wScale, shaftR, 6);
-    boltsBuilder.cylinder(f, -halfStack - 0.046 * layout.wScale, -halfStack - 0.006 * layout.wScale, headR, 6);
+    boltsBuilder.cylinder(f, -halfStack + 8 * mm, halfStack + 0.012 * layout.wScale, shaftR, 6);
     boltsBuilder.cylinder(f, halfStack + 0.006 * layout.wScale, halfStack + 0.046 * layout.wScale, headR, 6);
   }
 
@@ -608,18 +674,18 @@ export function buildWankelIronMeshes(
     const isStreet = layout.porting === 'Street Port';
     const isHalfBridge = layout.porting === 'Half-Bridge';
     const isFullBridge = layout.porting === 'Full-Bridge';
-    const aStart = -Math.PI * 0.5 + (isStreet || isFullBridge ? 0.18 : 0.28);
-    const aEnd = -Math.PI * 0.5 + (isFullBridge ? 0.96 : isHalfBridge ? 0.88 : isStreet ? 0.82 : 0.68);
-    const thick = (isFullBridge ? 0.125 : isStreet ? 0.105 : 0.088) * layout.wScale;
-    const portOutline = kidneyPortOutline(0.64 * R, thick, aStart, aEnd, hi ? 10 : 6);
+    const aStart = -Math.PI * 0.5 + (isStreet || isFullBridge ? 0.52 : 0.62);
+    const aEnd = -Math.PI * 0.5 + (isFullBridge ? 1.3 : isHalfBridge ? 1.26 : isStreet ? 1.24 : 1.14);
+    const thick = (isFullBridge ? 14 : isStreet ? 13 : 11.5) * mm;
+    const portOutline = kidneyPortOutline(0.74 * R, thick, aStart, aEnd, hi ? 10 : 6);
     portB.prism(alongX(), [
       { t: -0.012 * layout.wScale, outer: portOutline },
       { t: 0.012 * layout.wScale, outer: portOutline },
     ]);
     if (isHalfBridge || isFullBridge) {
       const bridgeOutline = kidneyPortOutline(
-        0.79 * R,
-        (isFullBridge ? 0.042 : 0.032) * layout.wScale,
+        0.93 * R,
+        (isFullBridge ? 4.5 : 3.5) * mm,
         aStart + 0.04,
         aEnd - 0.02,
         hi ? 8 : 4
@@ -630,7 +696,7 @@ export function buildWankelIronMeshes(
       ]);
     }
     if (layout.isSixPort) {
-      const auxOutline = kidneyPortOutline(0.68 * R, 0.068 * layout.wScale, aEnd + 0.08, aEnd + 0.36, hi ? 6 : 4);
+      const auxOutline = kidneyPortOutline(0.8 * R, 8 * mm, aEnd + 0.08, aEnd + 0.36, hi ? 6 : 4);
       portB.prism(alongX(), [
         { t: -0.011 * layout.wScale, outer: auxOutline },
         { t: 0.011 * layout.wScale, outer: auxOutline },
@@ -639,11 +705,32 @@ export function buildWankelIronMeshes(
     sidePorts = portB.build();
   }
 
+  // Aluminium front cover with the water pump housing on its upper side
+  const front = -layout.stackW * 0.5;
+  const coverOut: P2[] = [
+    [70, -62], [96, -20], [96, 48], [70, 84], [0, 104], [-90, 112], [-152, 128],
+    [-152, -128], [-90, -112], [0, -96],
+  ].map(([y, z]): P2 => [y * mm, z * mm]);
+  const coverIn = coverOut.map(([y, z]): P2 => [y * 0.95, z * 0.95]);
+  const snout = [circleHole([0, 0], 30 * mm, hi ? 24 : 12)];
+  const cover = new SolidBuilder().prism(alongX(), [
+    { t: front - 30 * mm, outer: coverIn, holes: snout },
+    { t: front - 26 * mm, outer: coverOut, holes: snout },
+    { t: front, outer: coverOut, holes: snout },
+  ]);
+  const pump = alongX(...layout.pump);
+  cover.cylinder(pump, front - 42 * mm, front - 28 * mm, 36 * mm, hi ? 28 : 14);
+  cover.cylinder(pump, front - 56 * mm, front - 40 * mm, 13 * mm, hi ? 16 : 10);
+  for (const [y, z] of coverOut) {
+    cover.cylinder(alongX(y * 0.93, z * 0.93), front - 35 * mm, front - 28 * mm, 5.5 * mm, 6);
+  }
+
   return {
     iron: iron.build(),
     stationaryGear: stationaryGear.build(),
     bolts: boltsBuilder.build(),
     sidePorts,
+    cover: cover.build(),
   };
 }
 
@@ -683,7 +770,7 @@ export function buildWankelShaftMeshes(
     const ey = e * Math.cos(r.phase);
     const ez = e * Math.sin(r.phase);
     const lobeF = alongX(ey, ez);
-    const lx0 = r.x - housingW * 0.28;
+    const lx0 = r.x - housingW * 0.27;
     const lx1 = r.x + housingW * 0.34;
     const cham = 0.016 * layout.wScale;
 
@@ -727,8 +814,8 @@ export interface WankelRotorMeshes {
 /**
  * Single triangular Wankel rotor built around its own center (0, 0) in (Y, Z) with apexes
  * at 0, 2π/3, 4π/3. Includes chamfered cast body, eccentric bearing bore, 3 sculpted
- * combustion bathtub recesses, exact 18-tooth internal phasing ring gear (3:2 with the
- * fixed 12-tooth stationary gear), apex seal blades + corner seal buttons, and dual oil
+ * combustion bathtub recesses, exact 51-tooth internal phasing ring gear (3:2 with the
+ * fixed 34-tooth stationary gear), apex seal blades + corner seal buttons, and dual oil
  * control / flank side seals on both faces.
  */
 export function buildWankelRotorMeshes(
@@ -736,63 +823,81 @@ export function buildWankelRotorMeshes(
   detail: MeshDetail
 ): WankelRotorMeshes {
   const hi = detail === 'hi';
-  const perSide = hi ? 14 : 7;
-  const { R, e, eccR, rotorW, rotorFlankBulge, rotPitchR, sealThickness, sealRadialH } = layout;
+  const perSide = hi ? 26 : 8;
+  const { R, e, eccR, rotorW, rotorFlankBulge, rotPitchR, sealThickness, sealRadialH, mm } = layout;
   const halfW = rotorW * 0.5;
   const cham = 0.014 * layout.wScale;
   const bodyR = R - 0.008 * layout.wScale;
   const boreR = eccR + 0.004 * layout.wScale;
+  const ringSegs = hi ? 32 : 16;
+  const gearOuterR = 53 * mm;
+  const gx0 = -layout.housingW * 0.48;
+  const gx1 = -layout.housingW * 0.31;
 
-  const boreHole = circleHole([0, 0], boreR, hi ? 24 : 12);
-  const bodyOuter = wankelRotorOutline(bodyR, rotorFlankBulge, perSide, 0.016);
-  const bodyOuterCham = wankelRotorOutline(bodyR - cham * 0.45, rotorFlankBulge - cham * 0.25, perSide, 0.016);
-
+  // Rounded combustion bathtub sunk into each flank, deepest along its middle
+  const tubHalfX = rotorW * 0.29;
+  const dentAt = (x: number) => (u: number) => {
+    const q = Math.pow((u - 0.5) / 0.27, 4) + Math.pow(x / tubHalfX, 4);
+    const f = Math.max(0, Math.min(1, (1 - q) * 1.6));
+    return layout.rotorRecessDepth * f * f * (3 - 2 * f);
+  };
+  const outline = (x: number) => wankelRotorOutline(bodyR, rotorFlankBulge, perSide, 0.016, dentAt(x));
+  const edge = wankelRotorOutline(bodyR - cham * 0.45, rotorFlankBulge - cham * 0.25, perSide, 0.016);
+  const bore = (r: number) => [circleHole([0, 0], r, ringSegs)];
+  const tubSteps = hi ? 14 : 4;
+  // The bore opens out around the ring gear on one face and around the ribbed hub on the other
+  const hubX = rotorW * 0.32;
   const body = new SolidBuilder().prism(alongX(), [
-    { t: -halfW, outer: bodyOuterCham, holes: [boreHole] },
-    { t: -halfW + cham, outer: bodyOuter, holes: [boreHole] },
-    { t: halfW - cham, outer: bodyOuter, holes: [boreHole] },
-    { t: halfW, outer: bodyOuterCham, holes: [boreHole] },
+    { t: -halfW, outer: edge, holes: bore(gearOuterR) },
+    { t: -halfW + cham, outer: outline(halfW), holes: bore(gearOuterR) },
+    { t: gx1, outer: outline(halfW), holes: bore(gearOuterR) },
+    { t: gx1 + 0.4 * mm, outer: outline(halfW), holes: bore(boreR) },
+    ...Array.from({ length: tubSteps + 1 }, (_, i) => {
+      const x = tubHalfX * ((2 * i) / tubSteps - 1);
+      return { t: x, outer: outline(x), holes: bore(boreR) };
+    }),
+    { t: hubX, outer: outline(halfW), holes: bore(boreR) },
+    { t: hubX + 0.4 * mm, outer: outline(halfW), holes: bore(gearOuterR) },
+    { t: halfW - cham, outer: outline(halfW), holes: bore(gearOuterR) },
+    { t: halfW, outer: edge, holes: bore(gearOuterR) },
   ]);
-
-  // Burnished concave combustion bathtub recess flush on each of the 3 rotor flanks
-  const recess = new SolidBuilder();
-  const recessLenX = rotorW * 0.62;
-  for (let k = 0; k < 3; k++) {
-    const midA = ((k + 0.5) / 3) * Math.PI * 2;
-    const my = Math.cos(midA);
-    const mz = Math.sin(midA);
-    const ty = -mz;
-    const tz = my;
-    const flankDist = bodyR * 0.5 + rotorFlankBulge;
-    const pHalf = bodyR * 0.34;
-    const pThick = 0.022 * layout.wScale;
-    const py = my * (flankDist - pThick * 0.28);
-    const pz = mz * (flankDist - pThick * 0.28);
-    const corners: P2[] = [
-      [py - ty * pHalf - my * pThick * 0.5, pz - tz * pHalf - mz * pThick * 0.5],
-      [py + ty * pHalf - my * pThick * 0.5, pz + tz * pHalf - mz * pThick * 0.5],
-      [py + ty * (pHalf * 0.88) + my * pThick * 0.45, pz + tz * (pHalf * 0.88) + mz * pThick * 0.45],
-      [py - ty * (pHalf * 0.88) + my * pThick * 0.45, pz - tz * (pHalf * 0.88) + mz * pThick * 0.45],
+  body.tube(alongX(), hubX, halfW - 2 * mm, boreR, boreR + 5 * mm, ringSegs);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const at = (r: number, w: number): P2 => [c * r - s * w, s * r + c * w];
+    const rib = [
+      at(boreR + 4 * mm, -2 * mm), at(gearOuterR + mm, -2 * mm),
+      at(gearOuterR + mm, 2 * mm), at(boreR + 4 * mm, 2 * mm),
     ];
-    recess.prism(alongX(), [
-      { t: -recessLenX * 0.5, outer: corners },
-      { t: recessLenX * 0.5, outer: corners },
-    ]);
+    body.prism(alongX(), [{ t: hubX, outer: rib }, { t: halfW - 4 * mm, outer: rib }]);
   }
 
-  // Exact 18-tooth internal phasing ring gear on the -X face (wraps stationary 12T gear)
+  // Dark mouths of the lightening holes behind each apex, on both faces
+  const recess = new SolidBuilder();
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    for (const [along, side, r] of [[78, 0, 7.5], [70, 14, 4.5], [70, -14, 4.5]]) {
+      const f = alongX(
+        (Math.cos(a) * along - Math.sin(a) * side) * mm,
+        (Math.sin(a) * along + Math.cos(a) * side) * mm
+      );
+      for (const s of [-1, 1]) {
+        const [t0, t1] = [s * (halfW - mm), s * (halfW + 0.3 * mm)].sort((p, q) => p - q);
+        recess.cylinder(f, t0, t1, r * mm, hi ? 16 : 8);
+      }
+    }
+  }
+
+  // Exact 51-tooth internal phasing ring gear on the -X face (wraps the stationary 34T gear)
   const gearModule = e * GEAR_MODULE_SCALE;
   const gearHole = internalGearHole(
     layout.rotGearTeeth,
     rotPitchR,
     gearModule * 0.80,
-    gearModule * 1.05,
-    Math.PI / layout.rotGearTeeth
+    gearModule * 1.05
   );
-  const gearOuterR = Math.min(rotPitchR + 0.58 * e, bodyR * 0.5 + rotorFlankBulge - 0.05 * layout.wScale);
-  const gearOuter = circleHole([0, 0], gearOuterR, hi ? 28 : 16);
-  const gx0 = -layout.housingW * 0.48;
-  const gx1 = -layout.housingW * 0.35;
+  const gearOuter = circleHole([0, 0], gearOuterR, ringSegs);
   const gear = new SolidBuilder().prism(alongX(), [
     { t: gx0, outer: gearOuter, holes: [gearHole] },
     { t: gx1, outer: gearOuter, holes: [gearHole] },
@@ -822,7 +927,7 @@ export function buildWankelRotorMeshes(
     ]);
 
     // Front & rear circular corner seal buttons
-    const cBtnR = Math.max(0.022 * layout.wScale, sealThickness * 1.05);
+    const cBtnR = 4.5 * mm;
     const cy = ny * (bodyR - cBtnR * 1.15);
     const cz = nz * (bodyR - cBtnR * 1.15);
     seals.cylinder(alongX(cy, cz), -halfW - 0.01 * layout.wScale, -halfW + 0.004 * layout.wScale, cBtnR, hi ? 10 : 6);
@@ -832,39 +937,26 @@ export function buildWankelRotorMeshes(
   // Curved side seals tracing each flank + dual concentric oil control rings on both faces
   const sideSeals = new SolidBuilder();
   const sStripThick = 0.014 * layout.wScale;
-  const oilRingIn = boreR + 0.028 * layout.wScale;
-  const oilRingOut = oilRingIn + 0.022 * layout.wScale;
-  const oilRingSegs = hi ? 24 : 14;
+  const oilRingIn = 55 * mm;
+  const oilRingOut = 57.5 * mm;
+  const oilRingSegs = hi ? 40 : 16;
   for (const sgnX of [-1, 1]) {
     const faceIn = sgnX * (halfW - 0.003 * layout.wScale);
     const faceOut = sgnX * (halfW + 0.012 * layout.wScale);
     const t0 = Math.min(faceIn, faceOut);
     const t1 = Math.max(faceIn, faceOut);
-    // Concentric oil control scraper ring around eccentric bearing hub (on +X face; -X has internal gear)
-    if (sgnX > 0) {
-      sideSeals.tube(alongX(), t0, t1, oilRingIn, oilRingOut, oilRingSegs);
-      sideSeals.tube(alongX(), t0, t1, oilRingOut + 0.032 * layout.wScale, oilRingOut + 0.05 * layout.wScale, oilRingSegs);
-    }
+    // Two concentric oil control rings around the bore
+    sideSeals.tube(alongX(), t0, t1, oilRingIn, oilRingOut, oilRingSegs);
+    sideSeals.tube(alongX(), t0, t1, oilRingOut + 2.5 * mm, oilRingOut + 5 * mm, oilRingSegs);
     // 3 flank side seal strips connecting adjacent corner seals
     for (let k = 0; k < 3; k++) {
-      const a0 = (k / 3) * Math.PI * 2;
-      const a1 = ((k + 1) / 3) * Math.PI * 2;
-      const midA = (a0 + a1) * 0.5;
-      const outY = Math.cos(midA);
-      const outZ = Math.sin(midA);
       const outerStrip: P2[] = [];
       const innerStrip: P2[] = [];
-      const steps = hi ? 8 : 4;
+      const steps = hi ? 14 : 5;
       for (let s = 0; s <= steps; s++) {
         const u = 0.08 + (s / steps) * 0.84;
-        const bulge = rotorFlankBulge * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.92);
-        const py = (1 - u) * Math.cos(a0) * bodyR + u * Math.cos(a1) * bodyR + outY * bulge;
-        const pz = (1 - u) * Math.sin(a0) * bodyR + u * Math.sin(a1) * bodyR + outZ * bulge;
-        outerStrip.push([py - outY * 0.045 * layout.wScale, pz - outZ * 0.045 * layout.wScale]);
-        innerStrip.push([
-          py - outY * (0.045 * layout.wScale + sStripThick),
-          pz - outZ * (0.045 * layout.wScale + sStripThick),
-        ]);
+        outerStrip.push(flankPoint(bodyR, rotorFlankBulge, k, u, 4 * mm));
+        innerStrip.push(flankPoint(bodyR, rotorFlankBulge, k, u, 4 * mm + sStripThick));
       }
       const stripLoop = [...outerStrip, ...innerStrip.reverse()];
       sideSeals.prism(alongX(), [

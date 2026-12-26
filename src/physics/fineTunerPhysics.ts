@@ -13,6 +13,7 @@ import type {
   VehicleArchetypeId,
 } from '../types/powertrain';
 import { computeChassisMetrics } from './chassisPhysics';
+import { fitChassisToEngine } from './tubularChassis';
 import { computeEvDyno, computeIdealRotorKg, evaluateEvLimits, TOPOLOGY_UNIT_COUNTS } from './evPhysics';
 import {
   computeIdealDamperKg,
@@ -738,7 +739,11 @@ export function computeFineTunerMetrics(params: {
   lang: AppLang;
 }): FineTunerMetrics {
   const arch = VEHICLE_ARCHETYPES[params.archetypeId] || VEHICLE_ARCHETYPES.gt;
-  const chassisM = params.chassisConfig ? computeChassisMetrics(params.chassisConfig) : null;
+  const chassisM = params.chassisConfig
+    ? computeChassisMetrics(
+        fitChassisToEngine(params.chassisConfig, params.mode === 'electric' ? null : params.iceConfig, params.mode === 'hybrid')
+      )
+    : null;
   const weightT = clampVehicleWeightTonnes(
     params.vehicleWeightTonnes + (chassisM ? chassisM.totalWeightDeltaKg / 1000 : 0)
   );
@@ -1820,8 +1825,11 @@ export function evaluateFineTunerAi(params: {
 
   // Chassis-specific evaluation & recommendations when running inside Chassis Garage
   const chassisDiffs: string[] = [];
-  if (params.chassisConfig) {
-    const cc = params.chassisConfig;
+  const builtChassis =
+    params.chassisConfig &&
+    fitChassisToEngine(params.chassisConfig, params.mode === 'electric' ? null : params.iceConfig, params.mode === 'hybrid');
+  if (builtChassis) {
+    const cc = builtChassis;
     const cm = computeChassisMetrics(cc);
     const highPower = m.powerToWeightKwPerT >= 220 || intent.archId === 'track' || intent.archId === 'supercar' || intent.archId === 'hypercar';
     const isOffroad = intent.archId === 'offroad';
@@ -1901,10 +1909,10 @@ export function evaluateFineTunerAi(params: {
           )
             .slice(0, 5)
             .join(' · ')
-        : params.chassisFocus && params.chassisConfig
+        : params.chassisFocus && builtChassis
           ? en
-            ? `Chassis calibrated: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_front_pistons}/${params.chassisConfig.brake_rear_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
-            : `Chassis calibrado: ${params.chassisConfig.drivetrain_type} · ${params.chassisConfig.wheelbase_mm}×${params.chassisConfig.track_width_mm} mm · ${params.chassisConfig.brake_front_pistons}/${params.chassisConfig.brake_rear_pistons}P (${params.chassisConfig.brake_front_size_mm}/${params.chassisConfig.brake_rear_size_mm} mm)`
+            ? `Chassis calibrated: ${builtChassis.drivetrain_type} · ${builtChassis.wheelbase_mm}×${builtChassis.track_width_mm} mm · ${builtChassis.brake_front_pistons}/${builtChassis.brake_rear_pistons}P (${builtChassis.brake_front_size_mm}/${builtChassis.brake_rear_size_mm} mm)`
+            : `Chassis calibrado: ${builtChassis.drivetrain_type} · ${builtChassis.wheelbase_mm}×${builtChassis.track_width_mm} mm · ${builtChassis.brake_front_pistons}/${builtChassis.brake_rear_pistons}P (${builtChassis.brake_front_size_mm}/${builtChassis.brake_rear_size_mm} mm)`
           : en
             ? `No major changes needed (${baseTargetSummary})`
             : `Sem ajustes necessários (${baseTargetSummary})`;

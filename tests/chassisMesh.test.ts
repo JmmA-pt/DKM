@@ -1,6 +1,5 @@
 import { describe, it } from 'vitest';
 import {
-  buildAeroSplitterMesh,
   buildBrakeCaliperMesh,
   buildBrakeHatMesh,
   buildBrakeRotorMesh,
@@ -12,7 +11,6 @@ import {
   buildInboardRockerMesh,
   buildKnuckleUprightMesh,
   buildMonocoqueTubMesh,
-  buildRearDiffuserMesh,
   buildShockTowerMesh,
   buildSwayBarMesh,
   buildSweptFrameRailMesh,
@@ -37,8 +35,6 @@ describe('chassis procedural CAD solids (chassisMesh)', () => {
     );
     checkSolid(buildShockTowerMesh(0.138, 0.084, 0.34, 20), 'shock tower');
     checkSolid(buildMonocoqueTubMesh(1.4, 1.35, 0.052, 0.26, 0.095), 'monocoque tub');
-    checkSolid(buildAeroSplitterMesh(0.34, 0.92, 0.034, 0.11), 'aero splitter');
-    checkSolid(buildRearDiffuserMesh(0.32, 0.84, 0.13, 5), 'rear diffuser');
   });
 
   it('builds closed, outward-facing manifold solids for suspension, knuckles, and sway bars', () => {

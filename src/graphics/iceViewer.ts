@@ -22,7 +22,7 @@ import {
   cutSide,
 } from './engineBlock';
 import { buildStudioEnvironment } from './studioEnvironment';
-import { ExhaustParticleSystem, type ExhaustEmitterTip } from './particleSystem';
+import { ExhaustParticleSystem, explodeTips, type ExhaustEmitterTip } from './particleSystem';
 import {
   buildCrankMeshes,
   buildPistonMeshes,
@@ -100,6 +100,7 @@ interface WankelMeshes {
     stationaryGear: MeshBuffer;
     bolts: MeshBuffer;
     sidePorts: MeshBuffer | null;
+    cover: MeshBuffer;
   };
   shaft: Record<keyof ReturnType<typeof buildWankelShaftMeshes>, MeshBuffer>;
   rotor: Record<keyof ReturnType<typeof buildWankelRotorMeshes>, MeshBuffer>;
@@ -483,6 +484,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
         dz: 0,
         r: t.r ?? 0.06,
         hot: Boolean(t.hot),
+        explode: t.explode,
       }));
       this.exhaustParticles.updateExhaust({
         dt: dt / slowDiv,
@@ -491,10 +493,10 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
         throttle01: Math.max(0, Math.min(1, (this.hooks.getThrottlePct() || 0) / 100)),
         gear: this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : undefined,
         fuel: this.config.combustivel || 'Gasolina 95',
-        muffler: this.config.exhaustMuffler || 'sport',
-        isRotary: this.config.formato === 'Wankel',
+        muffler: resolveExhaustMuffler(this.config.exhaustType, this.config.exhaustMuffler),
+        isRotary: this.config.formato === 'WANKEL',
         isTurbo: /turbo/i.test(this.config.admissao || ''),
-        tips,
+        tips: explodeTips(tips, this.getExplodeScale()),
         scale: 1.0,
       });
     } else if (!cadParticlesOn && this.exhaustParticles.getActiveCount() > 0) {
@@ -1162,7 +1164,7 @@ addExhaustDownstreamSystem({ lanesZ, yLine, xStartPipe, xMid, xJunc, xCat, xMuf,
     for (const tp of tipPositions) {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.08, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR, 0.32, tipR), st.tipCol, [0.85, 72]);
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(xTip + 0.25, yLine, tp.tz, 0, 0, Math.PI * 0.5, tipR * 0.82, 0.02, tipR * 0.82), [0.06, 0.07, 0.09, 1.0], [0.1, 8]);
-        this.exhaustTips.push({ dir: 1, x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' || exMuffler === 'Sem Silenciador' });
+        this.exhaustTips.push({ dir: 1, x: xTip + 0.26, y: yLine, z: tp.tz, r: tipR * 0.90, hot: exType === 'Straight Pipe' || exType === 'Inconel 4-1' || exType === 'Titânio Valvetronic' || exMuffler === 'Sem Silenciador', explode: this.currentInspectMeta?.explode });
     }
 
     for (let pi = 0; pi < pathItems.length; pi++) {
@@ -2710,6 +2712,7 @@ private buildWankelMeshes(input: WankelInput): WankelLayout {
                 stationaryGear: this.makeMesh(ironData.stationaryGear),
                 bolts: this.makeMesh(ironData.bolts),
                 sidePorts: ironData.sidePorts ? this.makeMesh(ironData.sidePorts) : null,
+                cover: this.makeMesh(ironData.cover),
             },
             shaft: upload(buildWankelShaftMeshes(layout, detail)),
             rotor: upload(buildWankelRotorMeshes(layout, detail)),
@@ -3907,19 +3910,20 @@ rebuildScene() {
     } else {
         // Motor Wankel Rotativo CAD (1 a 4 rotores epitrocoidais com geometria estanque)
         const nRotors = Math.max(1, Math.min(4, n));
-        const wScale = Math.max(0.75, Math.min(1.26, ((this.config.bore || 86) + (this.config.stroke || 86)) / 172.0));
+        const sizeScale = Math.max(0.75, Math.min(1.26, ((this.config.bore || 86) + (this.config.stroke || 86)) / 172.0));
         const isPeripheralPort = this.config.camshaft === 'Peripheral Port';
         const isSixPort = parseInt(String(this.config.numValvulas), 10) === 6;
         const wLayout = this.buildWankelMeshes({
             nRotors,
-            wScale,
+            wScale: sizeScale,
             porting: this.config.camshaft || 'Side Port',
             portCount: isSixPort ? 6 : 4,
             sealType: vType || 'Aço 2mm OEM',
         });
+        const wScale = wLayout.wScale;
         const detailKey: MeshDetail = appState.isPerfEnabled() ? 'lo' : 'hi';
         const wSet = this.wankel?.[detailKey];
-        const rotorR = wLayout.R;
+        const { R: rotorR, mm } = wLayout;
         const housingW = wLayout.housingW;
         const pitchX = wLayout.pitchX;
         const stackW = wLayout.stackW;
@@ -3927,7 +3931,7 @@ rebuildScene() {
         maxSpanZ = wLayout.R + wLayout.e + wLayout.wallT + 0.16 * wScale;
         const startRx = wLayout.rotors[0].x;
 
-        // Ferro dianteiro, intermédios e traseiro + carcaças epitrocoidais + pernos de tensão + carretos fixos 12T
+        // Ferro dianteiro, intermédios e traseiro + carcaças epitrocoidais + pernos de tensão + carretos fixos 34T
         this.setInspectMeta(inspectMetas.block);
         const addWankelMesh = (
             target: ScenePart[],
@@ -3956,10 +3960,12 @@ rebuildScene() {
             const span = wLayout.irons[i];
             const px = (span.x0 + span.x1) * 0.5;
             const isEnd = i === 0 || i === wLayout.irons.length - 1;
-            const ironColor: Color4 = isEnd ? C_HEAD : C_BLOCK;
+            // As placas laterais da Mazda são de ferro fundido, mesmo com carcaças de alumínio
+            const ironColor: Color4 = matOpt === 'Alumínio' ? [0.24, 0.26, 0.30, 1.0] : isEnd ? C_HEAD : C_BLOCK;
             addWankelMesh(this.staticTrans, wSet?.iron.iron, this.matTRS(px, 0, 0, 0, 0, 0, 1, 1, 1), ironColor, BLK_SPEC, ironOuterBox(px));
         }
-        // Pernos de tensão perimetrais contínuos com cabeças sextavadas e porcas
+        addWankelMesh(this.staticTrans, wSet?.iron.cover, this.matTRS(0, 0, 0, 0, 0, 0, 1, 1, 1), C_BLOCK, BLK_SPEC);
+        // Pernos de tensão perimetrais, apertados por trás e roscados na placa dianteira
         addWankelMesh(this.staticOpaque, wSet?.iron.bolts, this.matTRS(0, 0, 0, 0, 0, 0, 1, 1, 1), C_BOLT, [0.80, 64]);
 
         const wSealColor: Color4 =
@@ -3995,37 +4001,39 @@ rebuildScene() {
             addWankelMesh(this.staticOpaque, wSet?.housing.bosses, idMat, C_BLOCK, BLK_SPEC);
             addWankelMesh(this.staticOpaque, wSet?.housing.plugShell, idMat, C_BOLT, [0.78, 60]);
             addWankelMesh(this.staticOpaque, wSet?.housing.plugCeramic, idMat, [0.88, 0.90, 0.94, 1.0], [0.62, 46]);
-            // Carreto estacionário fixo 12T (encaixa com o carreto interno 18T do rotor, razão exata 3:2)
+            // Carreto estacionário fixo 34T (encaixa com o carreto interno 51T do rotor, razão exata 3:2)
             addWankelMesh(
                 this.staticOpaque,
                 wSet?.iron.stationaryGear,
-                this.matTRS(rx - housingW * 0.425, 0, 0, 0, 0, 0, 1, 1, 1),
-                C_BRASS,
-                [0.78, 62]
+                this.matTRS(rx - housingW * 0.405, 0, 0, 0, 0, 0, 1, 1, 1),
+                [0.60, 0.63, 0.68, 1.0],
+                [0.74, 58]
             );
             // Janelas laterais de admissão (kidney ports) refletindo o porting selecionado
             if (wSet?.iron.sidePorts) {
-                addWankelMesh(
-                    this.staticOpaque,
-                    wSet.iron.sidePorts,
-                    this.matTRS(rx - housingW * 0.495, 0, 0, 0, 0, 0, 1, 1, 1),
-                    [0.09, 0.11, 0.15, 1.0],
-                    [0.32, 20]
-                );
+                for (const side of [-1, 1]) {
+                    addWankelMesh(
+                        this.staticOpaque,
+                        wSet.iron.sidePorts,
+                        this.matTRS(rx + side * (housingW * 0.5 + 0.011 * wScale), 0, 0, 0, 0, 0, 1, 1, 1),
+                        [0.09, 0.11, 0.15, 1.0],
+                        [0.32, 20]
+                    );
+                }
             }
             // Cabos HT das velas Leading & Trailing até à régua de ignição superior
             this.addPipe(
                 this.staticOpaque,
-                [[rx, leadBootY, leadBootZ], [rx, leadBootY + 0.42 * wScale, leadBootZ + 0.16 * wScale], [rx, 1.32 * rotorR, 0.56 * rotorR]],
-                0.017 * wScale,
+                [[rx, leadBootY, leadBootZ - 6 * mm], [rx, leadBootY, leadBootZ + 24 * mm], [rx - 9 * mm, 60 * mm, leadBootZ + 34 * mm], [rx - 9 * mm, 152 * mm, 84 * mm]],
+                3.6 * mm,
                 [0.16, 0.18, 0.22, 1.0],
                 [0.24, 18]
             );
             this.addPipe(
                 this.staticOpaque,
-                [[rx, trailBootY, trailBootZ], [rx, trailBootY + 0.34 * wScale, trailBootZ + 0.14 * wScale], [rx, 1.32 * rotorR, 0.56 * rotorR]],
-                0.017 * wScale,
-                [0.72, 0.20, 0.20, 1.0],
+                [[rx, trailBootY, trailBootZ - 6 * mm], [rx, trailBootY, trailBootZ + 18 * mm], [rx + 9 * mm, 80 * mm, trailBootZ + 24 * mm], [rx + 9 * mm, 152 * mm, 84 * mm]],
+                3.6 * mm,
+                [0.10, 0.30, 0.66, 1.0],
                 [0.26, 20]
             );
 
@@ -4037,32 +4045,60 @@ rebuildScene() {
                 rotorR: wLayout.R - 0.008 * wScale,
                 flankBulge: wLayout.rotorFlankBulge,
                 rotorW: wLayout.rotorW,
-                cRotor: C_PISTON,
-                cRecess: [0.22, 0.25, 0.30, 1.0],
+                cRotor: pMatOpt === 'Alumínio' ? [0.50, 0.51, 0.53, 1.0] : C_PISTON,
+                cRecess: [0.10, 0.11, 0.13, 1.0],
                 cSeal: wSealColor,
                 cSideSeal: [0.58, 0.62, 0.68, 1.0],
-                cGear: C_BRASS,
+                cGear: [0.52, 0.55, 0.60, 1.0],
                 cShaft: C_CRANK,
                 leadPlug: wLayout.leadingPlug,
                 trailPlug: wLayout.trailingPlug,
             });
         }
 
-        // Cárter inferior encostado à base epitrocoidal + tampa superior / bobinas + filtro óleo + motor de arranque
+        // Cárter de chapa preta na base plana, bobinas, filtro de óleo no topo e bocal de enchimento
         const sumpY = wLayout.sumpY;
-        this.sumpY = sumpY - 0.33;
-        const sumpSpanZ = 1.62 * rotorR;
-        this.addPart(this.staticTrans, 'bevelBox', this.matTRS(0, sumpY + 0.16, 0, 0, 0, 0, stackW * 0.96, 0.22, sumpSpanZ), C_BLOCK, BLK_SPEC);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 0.02, 0, 0, 0, 0, stackW * 1.01, 0.11, sumpSpanZ * 1.08), C_SUMP, [0.44, 28]);
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 0.18, 0, 0, 0, 0, stackW * 0.92, 0.22, sumpSpanZ * 0.96), C_SUMP, [0.38, 22]);
-        for (let f = -2; f <= 2; f++) {
-            this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 0.31, f * 0.17 * rotorR, 0, 0, 0, stackW * 0.84, 0.03, 0.03), C_BLOCK, [0.5, 32]);
+        const panDepth = 78 * mm;
+        this.sumpY = sumpY - panDepth;
+        const C_PAN: Color4 = [0.07, 0.08, 0.09, 1.0];
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 3 * mm, 0, 0, 0, 0, stackW * 1.01, 6 * mm, 318 * mm), C_PAN, [0.44, 34]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, sumpY - 18 * mm, 0, 0, 0, 0, stackW * 0.94, 30 * mm, 262 * mm), C_PAN, [0.44, 34]);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(stackW * 0.14, sumpY - panDepth * 0.62, 0, 0, 0, 0, stackW * 0.62, panDepth * 0.76, 236 * mm), C_PAN, [0.44, 34]);
+        this.addPart(this.staticOpaque, 'hex', this.matTRS(stackW * 0.3, sumpY - panDepth * 0.7, 122 * mm, Math.PI * 0.5, 0, 0, 9 * mm, 12 * mm, 9 * mm), C_BOLT, [0.74, 56]);
+        const panBolts = 4 * nRotors + 2;
+        for (let i = 0; i < panBolts; i++) {
+            const bx = stackW * (((i + 0.5) / panBolts) - 0.5);
+            for (const s of [-1, 1]) {
+                this.addPart(this.staticOpaque, 'hex', this.matTRS(bx, sumpY - 8 * mm, s * 148 * mm, 0, 0, 0, 5.5 * mm, 6 * mm, 5.5 * mm), C_BOLT, [0.72, 54]);
+            }
         }
-        // Tampa / régua de bobinas superior + tampão de óleo
-        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, wLayout.R + wLayout.e + wLayout.wallT + 0.09 * wScale, 0, 0, 0, 0, stackW * 0.92, 0.10, 0.96 * rotorR), C_VALVE, [0.58, 50]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.62, wLayout.R + wLayout.e + wLayout.wallT + 0.17 * wScale, 0.16, 0, 0, 0, 0.088, 0.06, 0.088), C_BOLT, [0.72, 54]);
-        this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.34, -0.35 * rotorR, 1.18 * rotorR, 0.45, 0, 0, 0.11, 0.24, 0.11), C_FILTER, [0.55, 44]);
-        this.addStarterMotor(halfLenX * 0.56, -0.78 * rotorR, 1.04 * rotorR);
+        this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, 160 * mm, 84 * mm, 0, 0, 0, Math.max(pitchX * (nRotors - 1), 0) + 52 * mm, 26 * mm, 40 * mm), C_PAN, [0.4, 30]);
+        for (const spec of wLayout.rotors) {
+            this.addPart(this.staticOpaque, 'cyl', this.matTRS(spec.x, 134 * mm, 76 * mm, 0, 0, 0, 7 * mm, 32 * mm, 7 * mm), C_BOLT, [0.72, 54]);
+        }
+        const rearIronX = (stackW - wLayout.ironW) * 0.5;
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(rearIronX, 148 * mm, 78 * mm, 0, 0, 0, 24 * mm, 26 * mm, 24 * mm), C_BLOCK, BLK_SPEC);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(rearIronX, 196 * mm, 78 * mm, 0, 0, 0, 32 * mm, 74 * mm, 32 * mm), C_FILTER, [0.55, 44]);
+        const fillX = wLayout.irons[Math.min(1, nRotors - 1)].x0 + wLayout.ironW * 0.5;
+        this.addPipe(this.staticOpaque, [[fillX, 70 * mm, 122 * mm], [fillX, 112 * mm, 130 * mm], [fillX, 178 * mm, 138 * mm]], 13 * mm, C_PAN, [0.4, 30]);
+        this.addPart(this.staticOpaque, 'cyl', this.matTRS(fillX, 182 * mm, 139 * mm, 0.12, 0, 0, 20 * mm, 13 * mm, 20 * mm), C_PAN, [0.3, 20]);
+        this.addStarterMotor(halfLenX * 0.56, -0.78 * rotorR, 1.52 * rotorR);
+        if (adm !== 'Supercompressor' && adm !== 'Twincharge') {
+            // Correia da bomba de água, movida pela polia da cambota
+            this.setInspectMeta(inspectMetas.timing);
+            const [py, pz] = wLayout.pump;
+            const beltX = -halfLenX - 0.24;
+            const pr = 42 * mm;
+            this.dynamicRotors.push({
+                type: 'pulley', cx: beltX, cy: py, cz: pz, r: pr, thick: 0.08, speedMult: 1.2,
+                colorRim: C_PAN, colorHub: C_BOLT
+            });
+            this.addAccessoryBelt([
+                [beltX, py, pz - pr], [beltX, 0, -0.27], [beltX, -0.19, -0.19], [beltX, -0.27, 0], [beltX, -0.19, 0.19],
+                [beltX, 0, 0.27], [beltX, py, pz + pr], [beltX, py + pr * 0.7, pz + pr * 0.7], [beltX, py + pr, pz],
+                [beltX, py + pr * 0.7, pz - pr * 0.7], [beltX, py, pz - pr]
+            ], 0.018, C_BELT, [0.15, 10]);
+        }
 
         // Coletores de escape (-Z inferior), runners de admissão ancorados nas flanges e rampa de injeção
         this.setInspectMeta(inspectMetas.exhaust);
@@ -4087,14 +4123,17 @@ rebuildScene() {
         for (let rIdx = 0; rIdx < nRotors; rIdx++) {
             const rx = startRx + rIdx * pitchX;
             rotorRunnersX.push(rx);
-            this.addPipe(this.staticOpaque, [[rx, exhPortY, exhPortZ], [rx, exhY, exhZ]], 0.078 * wScale, C_EXHAUST, [0.4, 28]);
+            this.addPipe(this.staticOpaque, [[rx, exhPortY, exhPortZ], [rx, exhY, exhZ]], 20 * mm, C_EXHAUST, [0.4, 28]);
             if (isPeripheralPort) {
-                this.addPipe(this.staticOpaque, [[rx, intPortY, intPortZ], [rx, intY - 0.14 * wScale, intPortZ - 0.12 * wScale], [rx, intY, intZ]], 0.088 * wScale, C_RUNNER, intApp.rSpec);
+                this.addPipe(this.staticOpaque, [[rx, intPortY, intPortZ], [rx, intPortY + 14 * mm, intPortZ - 44 * mm], [rx, intY - 0.14 * wScale, intPortZ - 40 * mm], [rx, intY, intZ]], 21 * mm, C_RUNNER, intApp.rSpec);
             } else {
-                const sidePortX = rx - housingW * 0.5 - wLayout.ironW * 0.5;
-                this.addPipe(this.staticOpaque, [[sidePortX, 0.42 * rotorR, -0.92 * rotorR], [rx, 1.18 * rotorR, -0.82 * rotorR], [rx, intY, intZ]], 0.078 * wScale, C_RUNNER, intApp.rSpec);
+                // Cada câmara respira pelas duas placas: secundária na ponta, primária na intermédia
+                for (const side of [-1, 1]) {
+                    const portX = rx + side * (housingW * 0.5 + wLayout.ironW * 0.28);
+                    this.addPipe(this.staticOpaque, [[portX, 52 * mm, -112 * mm], [portX, 62 * mm, -165 * mm], [rx + side * 24 * mm, 130 * mm, -168 * mm], [rx + side * 20 * mm, intY, intZ]], 15 * mm, C_RUNNER, intApp.rSpec);
+                }
                 if (isSixPort) {
-                    this.addPipe(this.staticOpaque, [[rx + pitchX * 0.28, 0.58 * rotorR, -0.86 * rotorR], [rx + pitchX * 0.16, 1.24 * rotorR, -0.64 * rotorR], [rx, intY, intZ]], 0.052 * wScale, C_RUNNER, intApp.rSpec);
+                    this.addPipe(this.staticOpaque, [[rx + pitchX * 0.42, 84 * mm, -104 * mm], [rx + pitchX * 0.42, 98 * mm, -148 * mm], [rx, 160 * mm, -130 * mm], [rx, intY, intZ]], 10 * mm, C_RUNNER, intApp.rSpec);
                 }
             }
             if (isCarb) {
@@ -4113,9 +4152,9 @@ rebuildScene() {
         exhaustAnchors = [[halfLenX + 0.42, exhY - 0.12, exhZ]];
 
         if (adm === 'Atmosférico') {
-            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: false, intType, app: intApp, boreScale: wScale });
+            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: false, intType, app: intApp, boreScale: sizeScale });
         } else if (adm === 'Turbo') {
-            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: wScale });
+            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: sizeScale });
             const t = this.addTurboUnit(0, exhY, exhZ - 0.42, 1.08, -1);
             exhaustAnchors = [t.downpipeOut];
             const icX = -halfLenX - 1.18;
@@ -4132,7 +4171,7 @@ rebuildScene() {
             }
             this.addConeFilter(halfLenX + 0.52, intY + 0.24, intZ, 1);
         } else if (adm === 'Biturbo') {
-            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: wScale });
+            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: sizeScale });
             const isSeq = turboCfg === 'Sequencial';
             const t1 = this.addTurboUnit(-halfLenX * 0.40, exhY, exhZ - 0.42, isSeq ? 0.76 : 0.92, -1, isSeq ? 'primary' : 'all');
             const t2 = this.addTurboUnit( halfLenX * 0.40, exhY, exhZ - 0.42, isSeq ? 1.10 : 0.92, -1, isSeq ? 'secondary' : 'all');
@@ -4146,7 +4185,7 @@ rebuildScene() {
             this.addCoolerPipe([t2.compOut, [t1.compOut[0], 0.30, exhZ - 0.52], [icX, 0.24, -0.64]], 0.064, C_PIPE, [0.62, 52], [0, 1]);
             this.addCoolerPipe([[icX, 0.15, 0.64], [icX + 0.32, intY, intZ], [-halfLenX * 0.90, intY, intZ]], 0.084, C_PIPE, [0.62, 52], [0, 1]);
         } else if (adm === 'Quad Turbo') {
-            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: wScale });
+            this.addSideIntakeAssembly({ halfLenX, py: intY, pz: intZ, plenumW: plenW, runnersX: rotorRunnersX, feedDirX: -1, isBoosted: true, intType, app: intApp, boreScale: sizeScale });
             const icX = -halfLenX - 1.18;
             this.addIntercooler(icX, 0.06, 0, 0.26, 0.78, 1.50);
             const isSeq = turboCfg === 'Sequencial';
@@ -4536,7 +4575,7 @@ renderGL() {
         this.recordHoverProxy('cyl', this.matTRS(c.x, yPis, zPisGlobal, c.angle, 0, 0, c.cylR * 0.88, c.pistonH * 0.95, c.cylR * 0.88), dMetas.piston);
     }
 
-    // Veio excêntrico CAD contínuo, rotores epitrocoidais Wankel, carretos internos 18T e selos
+    // Veio excêntrico CAD contínuo, rotores epitrocoidais Wankel, carretos internos 51T e selos
     const wSet = this.wankel?.[lowPerf > 0.5 ? 'lo' : 'hi'];
     if (this.wankel && wSet && this.dynamicWankel.length) {
         const shaftM = this.matTRS(0, 0, 0, this.crankAngle, 0, 0, 1, 1, 1);

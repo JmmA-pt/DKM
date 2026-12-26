@@ -15,6 +15,7 @@ import {
   computeVehicleDragForceN,
   DEFAULT_CHASSIS_CONFIG,
 } from './chassisPhysics';
+import { fitChassisToEngine } from './tubularChassis';
 import {
   computeEvPhysicalDimensionsAndWeight,
   computeIcePhysicalDimensionsAndWeight,
@@ -1164,9 +1165,15 @@ function computeEquilibriumTopSpeedMs(
 function resolveVehicleParams(input: TrackVehicleInput) {
   const hasExplicitArchetypeOnly = Boolean(input.archetypeId && !input.chassisConfig);
   // A secret car laps the same whatever is on the chassis page: its archetype was tuned on the default chassis
-  const chassis =
-    input.chassisConfig ?? (hasExplicitArchetypeOnly ? DEFAULT_CHASSIS_CONFIG : appState.getChassisConfig());
-  const chassisM = computeChassisMetrics(chassis);
+  // A tubular chassis is built around the engine, so its wheelbase may be longer than the chosen one
+  const chassis = fitChassisToEngine(
+    input.chassisConfig ?? (hasExplicitArchetypeOnly ? DEFAULT_CHASSIS_CONFIG : appState.getChassisConfig()),
+    input.mode === 'electric' ? null : input.iceConfig,
+    input.mode === 'hybrid'
+  );
+  const metrics = computeChassisMetrics(chassis);
+  // muBase already carries the tyre's grip (through lateralGripMult), so launch must not count it again
+  const chassisM = { ...metrics, launchGripMult: metrics.launchGripMult / metrics.tireGripMult };
   const chassisDyn = computeChassisTrackDynamics(chassis);
 
   const archId: VehicleArchetypeId = input.archetypeId || chassisDyn.archetypeHint;

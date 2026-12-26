@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  explodeTips,
+  type ExhaustSimInput,
   ExhaustParticleSystem,
   PARTICLE_FLOATS,
   PARTICLE_KIND_FLAME,
@@ -52,7 +54,7 @@ describe('ExhaustParticleSystem', () => {
       throttle01: 0.9,
       gear: 2,
       fuel: 'Gasolina 98',
-      muffler: 'straight',
+      muffler: 'Sem Silenciador',
       tips: [tip],
     });
     // Sharp lift-off -> backfire pop!
@@ -63,7 +65,7 @@ describe('ExhaustParticleSystem', () => {
       throttle01: 0.0,
       gear: 2,
       fuel: 'Gasolina 98',
-      muffler: 'straight',
+      muffler: 'Sem Silenciador',
       tips: [tip],
     });
     expect(sys.isBackfiring()).toBe(true);
@@ -72,6 +74,41 @@ describe('ExhaustParticleSystem', () => {
     expect(packed.smokeCount).toBeGreaterThan(0);
     expect(packed.additiveData[9]).toBe(PARTICLE_KIND_FLAME);
     expect(packed.additiveData.length).toBeGreaterThanOrEqual(packed.additiveCount * PARTICLE_FLOATS);
+  });
+
+  // Flames and sparks of a gear change at high rpm
+  const shift = (input: Partial<ExhaustSimInput>) => {
+    const sys = new ExhaustParticleSystem(128);
+    const run = { dt: 0.02, isOn: true, rpmRatio: 0.7, throttle01: 1, fuel: 'Gasolina 98', tips: [tip], ...input };
+    sys.updateExhaust({ ...run, gear: 1 });
+    // The revs drop with the shift
+    sys.updateExhaust({ ...run, gear: 2, rpmRatio: 0.38 });
+    sys.updateExhaust({ ...run, gear: 2, rpmRatio: 0.38 }); // flames fade in
+    return sys.pack().additiveCount;
+  };
+
+  it('backfires on a gear change, harder through a freer muffler', () => {
+    const oem = shift({ muffler: 'OEM Câmara' });
+    expect(oem).toBeGreaterThan(0);
+    expect(shift({ muffler: 'Sem Silenciador' })).toBeGreaterThan(oem);
+    expect(shift({ muffler: 'Sem Silenciador', fuel: 'Diesel' })).toBe(0);
+  });
+
+  it('smokes white on E85, as the garage names it', () => {
+    const red = (fuel: string) => {
+      const sys = new ExhaustParticleSystem(64);
+      for (let i = 0; i < 15; i++) {
+        sys.updateExhaust({ dt: 0.03, isOn: true, rpmRatio: 0.4, throttle01: 0.2, fuel, tips: [tip] });
+      }
+      return sys.pack().smokeData[4];
+    };
+    expect(red('Etanol (E85)')).toBeGreaterThan(red('Gasolina 98'));
+  });
+
+  it('moves the tips along with the exploded exhaust', () => {
+    const apart = { ...tip, explode: [0, 1, -2] };
+    expect(explodeTips([apart], 0)[0]).toBe(apart);
+    expect(explodeTips([apart], 0.5)[0]).toMatchObject({ x: 1.5, y: 0.7, z: -1 });
   });
 
   it('emits buoyant white steam clouds in updateSteam', () => {

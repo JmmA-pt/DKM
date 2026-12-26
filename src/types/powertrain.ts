@@ -70,6 +70,7 @@ export type ChassisBodyType =
 export type ChassisFrameType =
   | 'perimeter_rails'
   | 'tubular_spaceframe'
+  | 'tubular_mid'
   | 'monocoque_tub'
   | 'spaceframe_honeycomb'
   | 'ladder_heavy'
@@ -98,7 +99,33 @@ export type SuspensionMaterial =
 
 export type EnginePosition = 'front' | 'mid' | 'mid_rear' | 'rear';
 
-export interface ChassisConfig {
+export type WheelDesign = 'multi_spoke' | 'five_spoke' | 'mesh' | 'steel_holes' | 'aero_cover' | 'beadlock';
+export type WheelMaterial = 'steel' | 'cast_alu' | 'forged_alu' | 'magnesium' | 'carbon';
+export type WheelFinish = 'silver' | 'anthracite' | 'bronze' | 'gold' | 'white';
+export type TireCompound =
+  | 'eco'
+  | 'touring'
+  | 'sport'
+  | 'semi_slick'
+  | 'slick'
+  | 'wet'
+  | 'all_terrain'
+  | 'drag';
+
+export interface WheelSetup {
+  wheel_design: WheelDesign;
+  wheel_material: WheelMaterial;
+  wheel_finish: WheelFinish;
+  wheel_front_in: number;
+  wheel_rear_in: number;
+  tire_compound: TireCompound;
+  tire_front_width_mm: number;
+  tire_rear_width_mm: number;
+  tire_front_aspect: number;
+  tire_rear_aspect: number;
+}
+
+export interface ChassisConfig extends Partial<WheelSetup> {
   chassis_type: ChassisBodyType;
   frame_type: ChassisFrameType;
   chassis_material: ChassisMaterial;
@@ -135,6 +162,8 @@ export interface ChassisMetrics {
   drivetrainEfficiency: number;
   launchGripMult: number;
   lateralGripMult: number;
+  /** Tyre share of lateralGripMult against the stock set. */
+  tireGripMult: number;
   brakeDecelG: number;
   brakeDistance100To0M: number;
   thermalFadeResistancePct: number;
@@ -146,6 +175,7 @@ export interface ChassisMetrics {
     brakes: number;
     diff: number;
     suspension: number;
+    wheels: number;
   };
 }
 

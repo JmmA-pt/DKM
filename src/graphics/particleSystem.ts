@@ -4,6 +4,8 @@
  * and buoyant steam plumes.
  */
 
+import type { ExhaustMuffler } from '../physics/icePhysics';
+
 export const PARTICLE_KIND_SMOKE = 0;
 export const PARTICLE_KIND_FLAME = 1;
 export const PARTICLE_KIND_SPARK = 2;
@@ -24,7 +26,28 @@ export interface ExhaustEmitterTip {
   r: number;
   /** True for hot/straight-pipe/race tips that backfire more aggressively */
   hot?: boolean;
+  /** How far the exhaust moves away in the exploded view */
+  explode?: readonly number[];
 }
+
+/** The tips where the exploded view has moved them (0 = assembled, 1 = fully apart). */
+export function explodeTips(tips: readonly ExhaustEmitterTip[], scale: number): readonly ExhaustEmitterTip[] {
+  if (scale < 0.001) return tips;
+  return tips.map((t) => {
+    const [ex, ey, ez] = t.explode ?? [0, 0, 0];
+    return { ...t, x: t.x + ex * scale, y: t.y + ey * scale, z: t.z + ez * scale };
+  });
+}
+
+/** How strongly the engine backfires through each muffler. */
+const MUFFLER_BACKFIRE: Record<ExhaustMuffler, number> = {
+  'OEM Câmara': 0.45,
+  'Ressonador / Glasspack': 0.8,
+  'Straight-Through': 0.95,
+  'Twin-Chamber Muscle': 1.1,
+  Valvetronic: 1.25,
+  'Sem Silenciador': 1.45,
+};
 
 export interface ExhaustSimInput {
   dt: number;
@@ -33,7 +56,7 @@ export interface ExhaustSimInput {
   throttle01: number;
   gear?: number;
   fuel: string;
-  muffler?: string;
+  muffler?: ExhaustMuffler;
   isRotary?: boolean;
   isTurbo?: boolean;
   tips: readonly ExhaustEmitterTip[];
@@ -96,6 +119,7 @@ export class ExhaustParticleSystem {
   // Engine transient detection for realistic backfire pops & bangs
   private prevThrottle = 0;
   private prevGear = 1;
+  private prevRpmRatio = 0;
   private backfireTimeLeft = 0;
   private backfireIntensity = 0;
   private popCooldown = 0;
@@ -325,22 +349,18 @@ export class ExhaustParticleSystem {
     const scale = input.scale ?? 1.0;
     const isDiesel = fuel === 'Diesel' || fuel === 'Biodiesel';
     const isNitro = fuel === 'Nitrometano';
-    const isE85 = fuel === 'Etanol E85' || fuel === 'Metanol';
-    const muff = input.muffler || 'sport';
-    const mufflerBackfireMult =
-      muff === 'straight' ? 1.45
-      : muff === 'titanium' ? 1.25
-      : muff === 'sport' ? 0.95
-      : muff === 'oem' ? 0.45
-      : 0.25; // silent
+    const isE85 = fuel === 'Etanol (E85)' || fuel === 'Metanol';
+    const mufflerBackfireMult = MUFFLER_BACKFIRE[input.muffler ?? 'OEM Câmara'];
 
     if (isOn && tips.length > 0) {
       // 1. Detect throttle lift-off overrun, gear shifts, and rev-limiter cut
       const dThrottle = throttle01 - this.prevThrottle;
+      // The revs have already dropped when an upshift shows
+      const shiftRpm = Math.max(rpmRatio, this.prevRpmRatio);
       const gearChanged =
         typeof input.gear === 'number' &&
         input.gear !== this.prevGear &&
-        rpmRatio > 0.45;
+        shiftRpm > 0.45;
 
       if (!isDiesel) {
         if (dThrottle < -0.18 && this.prevThrottle > 0.30 && rpmRatio > 0.34) {
@@ -354,9 +374,9 @@ export class ExhaustParticleSystem {
           this.backfireIntensity = Math.max(this.backfireIntensity, Math.min(1.5, strength));
           this.triggerBackfire(tips, this.backfireIntensity, isNitro, scale);
           this.popCooldown = 0.065;
-        } else if (gearChanged && mufflerBackfireMult >= 0.45) {
+        } else if (gearChanged) {
           // High-RPM upshift/downshift ignition-cut bang
-          const strength = (0.7 + rpmRatio * 0.65) * mufflerBackfireMult;
+          const strength = (0.7 + shiftRpm * 0.65) * mufflerBackfireMult;
           this.backfireTimeLeft = Math.max(this.backfireTimeLeft, 0.16);
           this.backfireIntensity = Math.max(this.backfireIntensity, Math.min(1.4, strength));
           this.triggerBackfire(tips, this.backfireIntensity, isNitro, scale);
@@ -476,6 +496,7 @@ export class ExhaustParticleSystem {
     }
 
     this.prevThrottle = throttle01;
+    this.prevRpmRatio = rpmRatio;
     if (typeof input.gear === 'number') this.prevGear = input.gear;
   }
 

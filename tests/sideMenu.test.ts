@@ -29,7 +29,7 @@ describe('menuItemIds', () => {
 describe('setIcon', () => {
   it('draws every icon as a CSS mask', () => {
     const names = Object.keys(ICON_PATHS) as IconName[];
-    expect(names.length).toBe(35);
+    expect(names.length).toBe(36);
     for (const name of names) {
       const props: Record<string, string> = {};
       const el = {

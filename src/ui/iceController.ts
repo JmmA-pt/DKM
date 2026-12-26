@@ -26,6 +26,7 @@ import {
   computeInGearRevRate,
 } from '../physics/chassisPhysics';
 import { computeIcePhysicalDimensionsAndWeight } from '../physics/fineTunerPhysics';
+import { fitChassisToEngine } from '../physics/tubularChassis';
 import { createGearRatioControls } from './gearRatioControls';
 import {
   computeDamperWeightStats,
@@ -495,7 +496,7 @@ export function createIceController(
 
   /** Climb of the revs while the engine pulls the car of the chassis page. */
   function getInGearRevRate(p: IceConfig, torqueNm: number): number {
-    const chassis = appState.getChassisConfig();
+    const chassis = fitChassisToEngine(appState.getChassisConfig(), p, hybridEnabled);
     const metrics = computeChassisMetrics(chassis);
     return computeInGearRevRate({
       torqueNm,
