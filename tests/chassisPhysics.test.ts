@@ -56,7 +56,7 @@ describe('Chassis Garage Physics', () => {
 
     const flagship = sanitizeChassisConfig({
       chassis_type: 'grand_limo',
-      frame_type: 'spaceframe_honeycomb',
+      frame_type: 'tubular_spaceframe',
       chassis_material: 'titanium_aluminum',
       suspension_front_type: 'inboard_mag_pushrod',
       suspension_rear_type: 'air_adaptive',

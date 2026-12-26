@@ -70,9 +70,7 @@ export type ChassisBodyType =
 export type ChassisFrameType =
   | 'perimeter_rails'
   | 'tubular_spaceframe'
-  | 'tubular_mid'
   | 'monocoque_tub'
-  | 'spaceframe_honeycomb'
   | 'ladder_heavy'
   | 'twin_spar_backbone';
 export type ChassisMaterial =

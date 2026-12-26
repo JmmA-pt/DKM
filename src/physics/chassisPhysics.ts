@@ -132,22 +132,11 @@ export const CHASSIS_FRAME_TYPE_SPECS: Record<
   },
   tubular_spaceframe: {
     id: 'tubular_spaceframe',
-    labelPt: 'Tubular · Motor Dianteiro',
-    labelEn: 'Tubular · Front Engine',
-    notePt: 'Treliça tubular com roll-cage que se adapta ao motor montado à frente',
-    noteEn: 'Triangulated spaceframe + roll cage that adapts to the front-mounted engine',
+    labelPt: 'Tubular / Spaceframe',
+    labelEn: 'Tubular / Spaceframe',
+    notePt: 'Treliça tubular com roll-cage que se adapta ao motor, à frente ou atrás do habitáculo',
+    noteEn: 'Triangulated spaceframe + roll cage that adapts to the engine, ahead of or behind the cabin',
     color: [0.34, 0.72, 0.88, 1.0],
-    spec: [0.84, 66],
-    massMult: 0.86,
-    rigidityBonus: 0.035,
-  },
-  tubular_mid: {
-    id: 'tubular_mid',
-    labelPt: 'Tubular · Motor Central / Traseiro',
-    labelEn: 'Tubular · Mid / Rear Engine',
-    notePt: 'Treliça tubular com roll-cage que se adapta ao motor atrás do habitáculo',
-    noteEn: 'Triangulated spaceframe + roll cage that adapts to an engine behind the cabin',
-    color: [0.92, 0.44, 0.30, 1.0],
     spec: [0.84, 66],
     massMult: 0.86,
     rigidityBonus: 0.035,
@@ -162,17 +151,6 @@ export const CHASSIS_FRAME_TYPE_SPECS: Record<
     spec: [0.50, 38],
     massMult: 0.78,
     rigidityBonus: 0.048,
-  },
-  spaceframe_honeycomb: {
-    id: 'spaceframe_honeycomb',
-    labelPt: 'Spaceframe + Monocoque Favo de Mel',
-    labelEn: 'Spaceframe / Honeycomb Monocoque',
-    notePt: 'Célula central em favo de mel combinada com subquadros tubulares espaciais dianteiro e traseiro',
-    noteEn: 'Honeycomb monocoque survival cell mated to triangulated front & rear tubular spaceframes',
-    color: [0.64, 0.70, 0.76, 1.0],
-    spec: [0.90, 76],
-    massMult: 0.92,
-    rigidityBonus: 0.052,
   },
   twin_spar_backbone: {
     id: 'twin_spar_backbone',
@@ -1017,9 +995,9 @@ export function sanitizeChassisConfig(raw: Partial<ChassisConfig> | null | undef
     ...sanitizeWheels(src, chassis_type, brake_front_size_mm, brake_rear_size_mm),
     chassis_type,
     frame_type:
-      // The two tubular chassis follow the engine position
-      src.frame_type === 'tubular_spaceframe' || src.frame_type === 'tubular_mid'
-        ? engPos === 'front' ? 'tubular_spaceframe' : 'tubular_mid'
+      // Saved cars may still have the old names of the tubular frame
+      ['tubular_mid', 'spaceframe_honeycomb'].includes(src.frame_type as string)
+        ? 'tubular_spaceframe'
         : src.frame_type && src.frame_type in CHASSIS_FRAME_TYPE_SPECS
           ? src.frame_type
           : DEFAULT_CHASSIS_CONFIG.frame_type,
@@ -1496,13 +1474,13 @@ export function computeChassisTrackDynamics(raw: ChassisConfig): ChassisTrackDyn
   const rideDownforceFactor = 1 - rideHeightClamped * 0.0028;
 
   const frameAeroFactor =
-    cfg.frame_type === 'monocoque_tub' || cfg.frame_type === 'spaceframe_honeycomb'
+    cfg.frame_type === 'monocoque_tub'
       ? 0.97
       : cfg.frame_type === 'ladder_heavy'
         ? 1.04
         : 1.0;
   const frameDownforceBonus =
-    (cfg.frame_type === 'monocoque_tub' || cfg.frame_type === 'spaceframe_honeycomb') && base.downforceClA >= 0.15
+    cfg.frame_type === 'monocoque_tub' && base.downforceClA >= 0.15
       ? 0.04
       : 0;
 

@@ -32,10 +32,10 @@ function wheels(
   };
 }
 
-/** Steel road car with a front engine: what most of the secret cars start from. All of them wear a tubular frame. */
+/** Steel road car with a front engine: what most of the secret cars start from. */
 const ROAD: ChassisConfig = {
   chassis_type: 'unibody_coupe',
-  frame_type: 'tubular_spaceframe',
+  frame_type: 'perimeter_rails',
   chassis_material: 'high_strength_steel',
   drivetrain_type: 'RWD',
   drivetrain_material: 'carbon_steel',
@@ -64,7 +64,7 @@ const ROAD: ChassisConfig = {
 const HYPER: ChassisConfig = {
   ...ROAD,
   chassis_type: 'hypercar_monocoque',
-  frame_type: 'tubular_mid',
+  frame_type: 'monocoque_tub',
   chassis_material: 'carbon_monocoque',
   drivetrain_material: 'carbon_fiber',
   brake_type: 'carbon_ceramic',
@@ -84,7 +84,7 @@ const HYPER: ChassisConfig = {
 
 const RACER: ChassisConfig = {
   ...ROAD,
-  frame_type: 'tubular_mid',
+  frame_type: 'monocoque_tub',
   chassis_material: 'carbon_monocoque',
   drivetrain_material: 'carbon_fiber',
   brake_type: 'carbon_ceramic',
@@ -118,7 +118,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1670,
     vehicle_length_mm: 5020,
     vehicle_width_mm: 2000,
-    curb_ballast_kg: 470,
+    curb_ballast_kg: 350,
     ...wheels('five_spoke', 'forged_alu', 'anthracite', 'drag', '315/40R18'),
   },
   koenigsegg_50_tt_v8: {
@@ -129,7 +129,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1700,
     vehicle_length_mm: 4610,
     vehicle_width_mm: 2030,
-    curb_ballast_kg: 740,
+    curb_ballast_kg: 760,
     ...wheels('multi_spoke', 'carbon', 'anthracite', 'semi_slick', '265/35R20', '325/30R21'),
   },
   koenigsegg_why_shift: {
@@ -140,7 +140,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1700,
     vehicle_length_mm: 4560,
     vehicle_width_mm: 2050,
-    curb_ballast_kg: 790,
+    curb_ballast_kg: 810,
     ...wheels('multi_spoke', 'carbon', 'anthracite', 'semi_slick', '275/35R19', '345/30R20'),
   },
   koenigsegg_tfg: {
@@ -154,11 +154,12 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1700,
     vehicle_length_mm: 4980,
     vehicle_width_mm: 1990,
-    curb_ballast_kg: 1180,
+    curb_ballast_kg: 1200,
     ...wheels('five_spoke', 'carbon', 'anthracite', 'sport', '295/30R21', '315/30R22'),
   },
   vtec_kicked_in: {
     ...ROAD,
+    frame_type: 'twin_spar_backbone', // the high X-bone frame: a structural centre tunnel
     brake_rear_pistons: 1,
     brake_front_size_mm: 300,
     brake_rear_size_mm: 280,
@@ -169,7 +170,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1490,
     vehicle_length_mm: 4140,
     vehicle_width_mm: 1750,
-    curb_ballast_kg: 290,
+    curb_ballast_kg: 260,
     ...wheels('five_spoke', 'cast_alu', 'silver', 'sport', '205/55R16', '225/50R16'),
   },
   audi_s1: {
@@ -191,11 +192,12 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1480,
     vehicle_length_mm: 4240,
     vehicle_width_mm: 1860,
-    curb_ballast_kg: 70,
+    curb_ballast_kg: -40,
     ...wheels('mesh', 'magnesium', 'white', 'semi_slick', '235/45R17'),
   },
   yamahas_revenge: {
     ...ROAD,
+    frame_type: 'monocoque_tub',
     chassis_material: 'carbon_monocoque',
     drivetrain_material: 'carbon_fiber',
     brake_type: 'carbon_ceramic',
@@ -212,7 +214,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1580,
     vehicle_length_mm: 4510,
     vehicle_width_mm: 1900,
-    curb_ballast_kg: 790,
+    curb_ballast_kg: 820,
     ...wheels('multi_spoke', 'forged_alu', 'anthracite', 'sport', '265/35R20', '305/30R20'),
   },
   r32_relic: {
@@ -225,7 +227,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1480,
     vehicle_length_mm: 4550,
     vehicle_width_mm: 1760,
-    curb_ballast_kg: 220,
+    curb_ballast_kg: 100,
     ...wheels('five_spoke', 'forged_alu', 'silver', 'sport', '225/50R16'),
   },
   forbidden_v16: {
@@ -244,7 +246,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1700,
     vehicle_length_mm: 4670,
     vehicle_width_mm: 2050,
-    curb_ballast_kg: 1150,
+    curb_ballast_kg: 1200,
     ...wheels('multi_spoke', 'forged_alu', 'silver', 'sport', '285/35R20', '345/30R21'),
   },
   tokyo_titan: {
@@ -257,7 +259,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1520,
     vehicle_length_mm: 4520,
     vehicle_width_mm: 1810,
-    curb_ballast_kg: 330,
+    curb_ballast_kg: 210,
     ...wheels('five_spoke', 'cast_alu', 'silver', 'sport', '235/45R17', '255/40R17'),
   },
   brap_machine: {
@@ -271,7 +273,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1460,
     vehicle_length_mm: 4290,
     vehicle_width_mm: 1760,
-    curb_ballast_kg: 310,
+    curb_ballast_kg: 190,
     ...wheels('five_spoke', 'cast_alu', 'silver', 'sport', '225/50R16'),
   },
   le_mans_1991: {
@@ -284,12 +286,12 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1520,
     vehicle_length_mm: 4780,
     vehicle_width_mm: 1990,
-    curb_ballast_kg: 480,
+    curb_ballast_kg: 500,
     ...wheels('mesh', 'magnesium', 'gold', 'slick', '305/30R18', '355/35R18'),
   },
   crimson_twelve_head: {
     ...ROAD,
-    frame_type: 'tubular_mid',
+    frame_type: 'tubular_spaceframe',
     brake_rear_pistons: 4,
     brake_front_size_mm: 310,
     brake_rear_size_mm: 310,
@@ -312,7 +314,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1480,
     vehicle_length_mm: 4680,
     vehicle_width_mm: 1780,
-    curb_ballast_kg: 290,
+    curb_ballast_kg: 170,
     ...wheels('five_spoke', 'forged_alu', 'silver', 'sport', '245/45R17'),
   },
   nissan_r34_jdm_legend: {
@@ -326,7 +328,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1490,
     vehicle_length_mm: 4600,
     vehicle_width_mm: 1790,
-    curb_ballast_kg: 400,
+    curb_ballast_kg: 280,
     ...wheels('multi_spoke', 'forged_alu', 'anthracite', 'sport', '245/40R18'),
   },
   nissan_r35_godzilla: {
@@ -346,7 +348,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1600,
     vehicle_length_mm: 4660,
     vehicle_width_mm: 1900,
-    curb_ballast_kg: 540,
+    curb_ballast_kg: 420,
     ...wheels('multi_spoke', 'forged_alu', 'anthracite', 'sport', '255/40R20', '285/35R20'),
   },
   f1_v10_screaming: {
@@ -358,7 +360,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1440,
     vehicle_length_mm: 4550,
     vehicle_width_mm: 1800,
-    curb_ballast_kg: 170,
+    curb_ballast_kg: 190,
     ...wheels('multi_spoke', 'magnesium', 'anthracite', 'slick', '305/55R13', '355/45R13'),
   },
   vw_19_tdi_squid: {
@@ -379,7 +381,7 @@ export const SECRET_CHASSIS: Record<string, ChassisConfig> = {
     track_width_mm: 1500,
     vehicle_length_mm: 4150,
     vehicle_width_mm: 1740,
-    curb_ballast_kg: 380,
+    curb_ballast_kg: 270,
     ...wheels('multi_spoke', 'cast_alu', 'silver', 'touring', '195/65R15'),
   },
 };

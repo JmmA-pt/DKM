@@ -143,7 +143,7 @@ describe('tubular layout', () => {
       expect(fitChassisToEngine(cfg, engine('I', 4)), pos).toBe(cfg);
       expect(fitChassisToEngine(cfg, null), pos).toBe(cfg);
     }
-    const other = { ...chassis('front'), frame_type: 'spaceframe_honeycomb' as const };
+    const other = { ...chassis('front'), frame_type: 'monocoque_tub' as const };
     expect(fitChassisToEngine(other, v16)).toBe(other);
   });
 
@@ -154,17 +154,23 @@ describe('tubular layout', () => {
 });
 
 describe('tubular frame types', () => {
-  it('pairs the frame with the engine position', () => {
-    expect(chassis('front').frame_type).toBe('tubular_spaceframe');
-    expect(chassis('mid_rear').frame_type).toBe('tubular_mid');
-    expect(sanitizeChassisConfig({ frame_type: 'tubular_mid', engine_position: 'front' }).frame_type).toBe('tubular_spaceframe');
-    expect(sanitizeChassisConfig({ frame_type: 'monocoque_tub', engine_position: 'rear' }).frame_type).toBe('monocoque_tub');
-    const { tubular_spaceframe: a, tubular_mid: b } = CHASSIS_FRAME_TYPE_SPECS;
-    expect([b.massMult, b.rigidityBonus]).toEqual([a.massMult, a.rigidityBonus]);
+  it('is one frame, whatever the engine position', () => {
+    for (const engine_position of ['front', 'mid', 'mid_rear', 'rear'] as const) {
+      for (const frame_type of Object.keys(CHASSIS_FRAME_TYPE_SPECS) as ChassisConfig['frame_type'][]) {
+        expect(sanitizeChassisConfig({ frame_type, engine_position })).toMatchObject({ frame_type, engine_position });
+      }
+      // names from before the tubular frames became one, in saved cars
+      for (const old of ['tubular_mid', 'spaceframe_honeycomb']) {
+        const cfg = sanitizeChassisConfig({ frame_type: old as ChassisConfig['frame_type'], engine_position });
+        expect(cfg).toMatchObject({ frame_type: 'tubular_spaceframe', engine_position });
+      }
+    }
   });
 
-  it('does not stretch the tubular secret cars', () => {
-    for (const id of ['audi_s1', 'crimson_twelve_head'] as const) {
+  it('is worn by the one secret car that has it, unstretched', () => {
+    const tubular = Object.keys(SECRET_CHASSIS).filter((id) => SECRET_CHASSIS[id].frame_type === 'tubular_spaceframe');
+    expect(tubular).toEqual(['crimson_twelve_head']);
+    for (const id of tubular) {
       const cfg = { ...DEFAULT_ICE_SAMPLE, ...ENGINE_EASTER_EGGS.find((e) => e.id === id)!.config } as IceConfig;
       const car = SECRET_CHASSIS[id];
       expect(fitChassisToEngine(car, cfg), id).toBe(car);

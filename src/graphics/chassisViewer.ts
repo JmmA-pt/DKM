@@ -127,7 +127,6 @@ const RAIL_FRAMES: Partial<Record<ChassisConfig['frame_type'], { depth: number; 
   perimeter_rails: { depth: 0.115, clearanceMm: 130 },
   twin_spar_backbone: { depth: 0.115, clearanceMm: 130 },
   monocoque_tub: { depth: 0.125, clearanceMm: 110 },
-  spaceframe_honeycomb: { depth: 0.125, clearanceMm: 110 },
   ladder_heavy: { depth: 0.165, clearanceMm: 200 },
 };
 /** Side of the car where the front propshaft runs, past gearbox and engine. */
@@ -1705,9 +1704,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     const frameFinish = bodyMatSpec.spec;
     const accentColor = bodySpec.color;
     const isLadder = c.frame_type === 'ladder_heavy';
-    const isSpaceframe = layout !== null || c.frame_type === 'spaceframe_honeycomb';
-    const isMono =
-      c.frame_type === 'monocoque_tub' || c.frame_type === 'spaceframe_honeycomb';
+    const isMono = c.frame_type === 'monocoque_tub';
     const isBackbone = c.frame_type === 'twin_spar_backbone';
 
     const addStrut = (
@@ -1752,7 +1749,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     };
 
     const railHeight = RAIL_FRAMES[c.frame_type]?.depth ?? 0;
-    const railWidth = isLadder ? 0.125 : isSpaceframe ? 0.075 : 0.105;
+    const railWidth = isLadder ? 0.125 : 0.105;
     const effectiveRailZ = isBackbone ? Math.max(0.18, railHalfZ * 0.36) : railHalfZ;
 
     // Hydroformed swept rails: low along the cabin, up and over the halfshafts at both axles
@@ -1762,7 +1759,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       kickupH: Math.max(0.05, wheelY + 0.066 + railHeight * 0.5 - frameY),
       kickupSpan: 0.44,
     };
-    const railYAt = (x: number) => frameY + (isSpaceframe ? 0 : railRise(x, rise));
+    const railYAt = (x: number) => frameY + (layout ? 0 : railRise(x, rise));
     const pushRails = (x0: number, x1: number, halfZ: number) => {
       const mesh = this.uploadOwned(
         buildSweptFrameRailMesh({ ...rise, x0, x1, height: railHeight, width: railWidth, stations: 48 })
@@ -1783,19 +1780,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         addStrut([frontX * 0.4 - 0.04, frameY, sz * effectiveRailZ], [forkF, frameY, sz * railHalfZ], 0.045, frameColor, frameFinish, sz, M.frame);
         addStrut([rearX * 0.4 + 0.04, frameY, sz * effectiveRailZ], [forkR, frameY, sz * railHalfZ], 0.045, frameColor, frameFinish, sz, M.frame);
       }
-    } else if (!isSpaceframe) {
-      pushRails(frontNoseX, rearTailX, railHalfZ);
     } else if (!layout) {
-      for (const sz of [-railHalfZ, railHalfZ]) {
-        pushOp(
-          'cyl',
-          this.matTRS(railCenterX, frameY, sz, 0, 0, Math.PI * 0.5, 0.042, railTotalLen, 0.042),
-          frameColor,
-          frameFinish,
-          M.frame,
-          sz >= 0 ? 1 : -1
-        );
-      }
+      pushRails(frontNoseX, rearTailX, railHalfZ);
     }
     for (const sz of [-effectiveRailZ, effectiveRailZ]) this.registerGuide([railCenterX, frameY, sz], M.frame);
 
@@ -1824,18 +1810,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         frameFinish,
         M.frame
       );
-      if (c.frame_type === 'spaceframe_honeycomb') {
-        for (let hi = 0; hi < 5; hi++) {
-          const rx = cabFrontX + 0.08 + (hi * (cabLen - 0.16)) / 4;
-          pushOp(
-            'bevelBox',
-            this.matTRS(rx, frameY + 0.005, 0, 0, 0, 0, 0.045, 0.075, tubWidth * 0.96),
-            accentColor,
-            S_CNC,
-            M.frame
-          );
-        }
-      }
     }
 
     const roofY = frameY + (c.chassis_type === 'hypercar_monocoque' || c.chassis_type === 'open_wheel_buggy' ? 1.064 : 1.244);
@@ -1867,59 +1841,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         const [x, y, z] = at(n.p);
         pushOp('sphere', this.matTRS(x, y, z, 0, 0, 0, r, r, r), col, spec, meta, n.p[2] < 0 ? -1 : 1);
       }
-    } else if (isSpaceframe) {
-      // Full triangulated automotive Spaceframe: front bay trusses + cabin roll cage + rear subframe buttresses
-      const bayUpperY = railY + 0.44;
-      const sillZ = Math.max(railHalfZ + 0.08, outerSillZ);
-      const roofZ = sillZ * 0.72;
-      const aTopX = Math.min(cabRearX - 0.24, cabFrontX + Math.min(0.46, cabLen * 0.34));
-      const bTopX = cabRearX - 0.12;
-
-      for (const sz of [-1, 1]) {
-        const rz = sz * railHalfZ;
-        const oz = sz * sillZ;
-        const rfz = sz * roofZ;
-        const noseZ = sz * railHalfZ * 0.76;
-
-        // 1. Front nose & shock-tower triangulated truss
-        addStrut([frontNoseX + 0.08, frameY + 0.32, noseZ], [frontX, bayUpperY + 0.02, rz], 0.030, frameColor, frameFinish, sz);
-        addStrut([frontX, bayUpperY + 0.02, rz], [cabFrontX, bayUpperY, oz * 0.90], 0.030, frameColor, frameFinish, sz);
-        addStrut([frontNoseX, frameY, noseZ], [frontNoseX + 0.08, frameY + 0.32, noseZ], 0.028, frameColor, frameFinish, sz);
-        addStrut([frontNoseX, frameY, noseZ], [frontX, bayUpperY + 0.02, rz], 0.024, frameColor, frameFinish, sz);
-        // The halfshaft passes between these legs
-        for (const dx of [-0.2, 0.2]) addStrut([frontX + dx, frameY, rz], [frontX, bayUpperY + 0.02, rz], 0.030, frameColor, frameFinish, sz);
-        addStrut([frontX, frameY, rz], [cabFrontX, bayUpperY, oz * 0.90], 0.024, frameColor, frameFinish, sz);
-        addStrut([frontX, bayUpperY + 0.02, rz], [cabFrontX, frameY, rz], 0.024, frameColor, frameFinish, sz);
-        addStrut([cabFrontX, frameY, rz], [cabFrontX, bayUpperY, oz * 0.90], 0.032, frameColor, frameFinish, sz);
-
-        // 2. Cabin lower sills, upper beltline, door X-brace & full A/B pillar roll cage
-        addStrut([cabFrontX, frameY, oz], [cabRearX, frameY, oz], 0.034, frameColor, frameFinish, sz);
-        addStrut([cabFrontX, bayUpperY, oz * 0.90], [cabRearX, bayUpperY, oz * 0.92], 0.032, frameColor, frameFinish, sz);
-        addStrut([cabFrontX, frameY, oz], [cabRearX, bayUpperY, oz * 0.92], 0.024, accentColor, S_PAINT, sz);
-        addStrut([cabFrontX, bayUpperY, oz * 0.90], [cabRearX, frameY, oz], 0.024, frameColor, frameFinish, sz);
-        addStrut([cabFrontX, bayUpperY, oz * 0.90], [aTopX, roofY, rfz], 0.030, accentColor, S_PAINT, sz);
-        addStrut([aTopX, roofY, rfz], [bTopX, roofY, rfz], 0.030, accentColor, S_PAINT, sz);
-        addStrut([bTopX, roofY, rfz], [cabRearX, frameY, oz], 0.034, accentColor, S_PAINT, sz);
-
-        // 3. Rear C-pillar buttresses & rear subframe triangulation
-        addStrut([bTopX, roofY, rfz], [rearX, bayUpperY + 0.02, rz], 0.028, accentColor, S_PAINT, sz);
-        addStrut([cabRearX, bayUpperY, oz * 0.92], [rearX, bayUpperY + 0.02, rz], 0.030, frameColor, frameFinish, sz);
-        addStrut([rearX, bayUpperY + 0.02, rz], [rearTailX - 0.06, frameY + 0.32, noseZ], 0.028, frameColor, frameFinish, sz);
-        // The halfshaft passes between these legs
-        for (const dx of [-0.2, 0.2]) addStrut([rearX + dx, frameY, rz], [rearX, bayUpperY + 0.02, rz], 0.030, frameColor, frameFinish, sz);
-        addStrut([cabRearX, frameY, rz], [rearX, bayUpperY + 0.02, rz], 0.024, frameColor, frameFinish, sz);
-        addStrut([rearX, bayUpperY + 0.02, rz], [rearTailX, frameY, noseZ], 0.024, frameColor, frameFinish, sz);
-        addStrut([rearTailX, frameY, noseZ], [rearTailX - 0.06, frameY + 0.32, noseZ], 0.026, frameColor, frameFinish, sz);
-      }
-
-      // Transverse cross-bars (front crash bar, cowl hoop, windshield header, main hoop, roof X, rear shock brace)
-      addStrut([frontNoseX + 0.08, frameY + 0.32, -railHalfZ * 0.76], [frontNoseX + 0.08, frameY + 0.32, railHalfZ * 0.76], 0.028, frameColor, frameFinish);
-      addStrut([frontX, bayUpperY + 0.04, -railHalfZ], [frontX, bayUpperY + 0.04, railHalfZ], 0.026, accentColor, S_PAINT);
-      addStrut([aTopX, roofY, -roofZ], [aTopX, roofY, roofZ], 0.028, accentColor, S_PAINT);
-      addStrut([bTopX, roofY, -roofZ], [bTopX, roofY, roofZ], 0.030, accentColor, S_PAINT);
-      addStrut([aTopX, roofY, -roofZ], [bTopX, roofY, roofZ], 0.022, frameColor, frameFinish);
-      addStrut([cabRearX, bayUpperY, -sillZ * 0.92], [cabRearX, bayUpperY, sillZ * 0.92], 0.028, frameColor, frameFinish);
-      addStrut([rearX, bayUpperY + 0.02, -railHalfZ], [rearX, bayUpperY + 0.02, railHalfZ], 0.026, accentColor, S_PAINT);
     }
 
     // Body accents of the closed frames: pickup bed rails and bumper, side sill skirts of the road cars
@@ -1964,7 +1885,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
 
     // Stamped/CNC conical shock tower domes at all 4 corners
-    const towerY = isSpaceframe ? railY + 0.13 : railYAt(rearX) - 0.02;
+    const towerY = railYAt(rearX) - 0.02;
     const shockTowerMesh = this.uploadOwned(buildShockTowerMesh(0.138, 0.084, 0.34, 20));
     for (const ax of layout ? [] : [frontX, rearX]) {
       const signX = ax < 0 ? -1 : 1;

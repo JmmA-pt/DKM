@@ -23,7 +23,7 @@ const MM = (2700 / 3.1) * (4 / 15);    // frame mm per unit of the 3D engine mod
 const P2_HYBRIDS = ['HEV Paralelo P2', 'HEV Power-Split', 'PHEV P2+P4', 'Hypercar MGU-K+H'];
 
 export function isTubular(cfg: Pick<ChassisConfig, 'frame_type'>): boolean {
-  return cfg.frame_type === 'tubular_spaceframe' || cfg.frame_type === 'tubular_mid';
+  return cfg.frame_type === 'tubular_spaceframe';
 }
 
 const num = (v: unknown, fallback: number) => (Number(v) || fallback);

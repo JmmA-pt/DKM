@@ -1170,9 +1170,6 @@ export function createChassisController(hooks: {
       'chassis-val-wheelbase',
       grownMm ? `${cfg.wheelbase_mm} → ${built.wheelbase_mm} mm (${engName})` : `${cfg.wheelbase_mm} mm`
     );
-    // Both follow each other: the frame picks the engine position and the position picks the tubular frame
-    if (selectFrameType) selectFrameType.value = cfg.frame_type;
-    if (selectEngPos) selectEngPos.value = cfg.engine_position;
     setTxt('chassis-val-track-width', `${cfg.track_width_mm} mm`);
     setTxt('chassis-val-weight-balance', balStr);
     setTxt('chassis-val-brake-front', `${cfg.brake_front_size_mm} mm`);
@@ -1451,17 +1448,9 @@ export function createChassisController(hooks: {
       chassis_type: selectBodyType.value as ChassisBodyType,
     });
   });
-  selectFrameType?.addEventListener('change', () => {
-    const frame = selectFrameType.value as ChassisFrameType;
-    // A tubular chassis is chosen by where the engine sits, so picking one moves the engine to match
-    const inFront = appState.getChassisConfig().engine_position === 'front';
-    const pos: EnginePosition | null =
-      frame === 'tubular_spaceframe' && !inFront ? 'front' : frame === 'tubular_mid' && inFront ? 'mid_rear' : null;
-    applyConfigUpdate({
-      frame_type: frame,
-      ...(pos ? { engine_position: pos, weight_balance_front_pct: ENGINE_POSITION_SPECS[pos].defaultFrontPct } : {}),
-    });
-  });
+  selectFrameType?.addEventListener('change', () =>
+    applyConfigUpdate({ frame_type: selectFrameType.value as ChassisFrameType })
+  );
   selectBodyMat?.addEventListener('change', () =>
     applyConfigUpdate({ chassis_material: selectBodyMat.value as ChassisMaterial })
   );
