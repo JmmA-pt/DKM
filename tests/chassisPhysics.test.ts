@@ -17,6 +17,8 @@ import {
   resolveSimPhysicsFlags,
   sanitizeChassisConfig,
   SIM_PHYSICS_PRESETS,
+  START_CHASSIS_CONFIG,
+  STOCK_SIZES,
   SUSPENSION_MATERIAL_SPECS,
   SUSPENSION_TYPE_SPECS,
 } from '../src/physics/chassisPhysics';
@@ -394,6 +396,18 @@ describe('Chassis Garage Physics', () => {
         expect(times[gears - 1]).toBeLessThan(60);
       }
     }
+  });
+
+  it('gives each body type its own size', () => {
+    for (const [chassis_type, size] of Object.entries(STOCK_SIZES)) {
+      // inside the slider limits, with both axles under the body
+      expect(sanitizeChassisConfig({ chassis_type, ...size } as Partial<ChassisConfig>)).toMatchObject(size);
+      expect(size.vehicle_length_mm - size.wheelbase_mm).toBeGreaterThan(1200);
+      expect(size.vehicle_width_mm - size.track_width_mm).toBeGreaterThan(200);
+    }
+    expect(START_CHASSIS_CONFIG).toMatchObject(STOCK_SIZES.hatch_compact);
+    expect(DEFAULT_CHASSIS_CONFIG).toMatchObject(STOCK_SIZES.unibody_coupe);
+    expect(STOCK_SIZES.hypercar_monocoque.wheelbase_mm - STOCK_SIZES.hatch_compact.wheelbase_mm).toBeGreaterThan(500);
   });
 
   it('applies the 3 simulation physics presets and enforces a real aerodynamic wall past 300 km/h', () => {

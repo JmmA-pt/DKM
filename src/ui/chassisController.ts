@@ -23,6 +23,7 @@ import {
   SUSPENSION_MATERIAL_SPECS,
   SUSPENSION_TYPE_SPECS,
   type ChassisOptionSpec,
+  STOCK_SIZES,
 } from '../physics/chassisPhysics';
 import { computeEvDyno } from '../physics/evPhysics';
 import {
@@ -1443,9 +1444,11 @@ export function createChassisController(hooks: {
   }
 
   selectBodyType?.addEventListener('change', () => {
+    const chassis_type = selectBodyType.value as ChassisBodyType;
     applyConfigUpdate({
       ...clearedStockWheels(appState.getChassisConfig()),
-      chassis_type: selectBodyType.value as ChassisBodyType,
+      ...STOCK_SIZES[chassis_type],
+      chassis_type,
     });
   });
   selectFrameType?.addEventListener('change', () =>

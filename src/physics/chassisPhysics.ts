@@ -115,6 +115,21 @@ export const CHASSIS_BODY_TYPE_SPECS: Record<
   },
 };
 
+const bodySize = (wheelbase_mm: number, track_width_mm: number, vehicle_length_mm: number, vehicle_width_mm: number) => ({
+  wheelbase_mm, track_width_mm, vehicle_length_mm, vehicle_width_mm,
+});
+
+/** Typical size of each body type, taken when it is picked: wheelbase, track, length, width. */
+export const STOCK_SIZES: Record<ChassisBodyType, ReturnType<typeof bodySize>> = {
+  hatch_compact: bodySize(2570, 1500, 4050, 1720),
+  unibody_coupe: bodySize(2700, 1620, 4620, 1880),
+  sedan_gt: bodySize(2950, 1620, 4950, 1890),
+  grand_limo: bodySize(3400, 1700, 5400, 2100),
+  hypercar_monocoque: bodySize(3150, 1660, 5000, 2000), // Le Mans prototype
+  open_wheel_buggy: bodySize(3050, 1560, 4700, 1860),
+  pickup_truck: bodySize(3270, 1620, 5370, 1920),
+};
+
 export const CHASSIS_FRAME_TYPE_SPECS: Record<
   ChassisFrameType,
   ChassisOptionSpec<ChassisFrameType> & { massMult: number; rigidityBonus: number }

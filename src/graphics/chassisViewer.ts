@@ -222,6 +222,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         halfW,
         // Wheel centre outboard of the track line; narrow tyres move out so the spokes keep depth in front of the caliper
         off: Math.max(halfW - 0.05, 0.168 - 0.86 * halfW),
+        rollerLen: halfW * 2 + 0.16,
         rollerY: WHEEL_Y - Math.sqrt((outerR + ROLLER_R) ** 2 - ROLLER_X ** 2),
         size: `${widthMm}/${aspect} R${rimIn}`,
       };
@@ -2313,13 +2314,14 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // ================= 5. IN-GROUND 4WD CHASSIS DYNO PIT, SAFETY CURBS & EDDY-CURRENT DRUMS =================
     const floorY = -1.35;
-    const pitSpanZ = trackHalfZ * 2 + 0.84;
+    const pitHalfZ = ({ off, rollerLen }: typeof wheels.front) => off + rollerLen * 0.5 + 0.09;
+    const pitSpanZ = 2 * (trackHalfZ + Math.max(pitHalfZ(wheels.front), pitHalfZ(wheels.rear)));
     const dynoTrimCol: Color4 = [0.16, 0.74, 0.86, 1.0];
     const dynoSteelCol: Color4 = [0.22, 0.25, 0.30, 1.0];
     const dynoBedCol: Color4 = [0.09, 0.11, 0.14, 1.0];
 
     for (const ax of [frontX, rearX]) {
-      const { rollerY } = ax === frontX ? wheels.front : wheels.rear;
+      const { rollerY, rollerLen, off } = ax === frontX ? wheels.front : wheels.rear;
       // Bearing pedestals reach up from the pit bed to the roller axle
       const pedBot = floorY - 0.02;
       const pedH = rollerY + 0.065 - pedBot;
@@ -2356,8 +2358,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           S_CAST
         );
         // Pillow-block bearing pedestals flanking each wheel's twin dyno cylinders
-        const rotCenterZ = side * (trackHalfZ + 0.10);
-        for (const bz of [rotCenterZ - 0.27, rotCenterZ + 0.27]) {
+        const rotCenterZ = side * (trackHalfZ + off);
+        for (const bz of [-1, 1].map((s) => rotCenterZ + s * (rollerLen * 0.5 + 0.02))) {
           pushOp(
             'bevelBox',
             this.matTRS(ax, pedBot + pedH * 0.5, bz, 0, 0, 0, 0.56, pedH, 0.055),
@@ -2732,16 +2734,15 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // ================= SPINNING IN-GROUND CHASSIS DYNO ROLLERS =================
     const rollerR = ROLLER_R;
-    const rollerLen = 0.50;
     const rollerBodyCol: Color4 = [0.34, 0.38, 0.44, 1.0];
     const rollerRingCol: Color4 = [0.16, 0.74, 0.86, 1.0];
 
     for (const ax of [frontX, rearX]) {
-      const { rollerY, outerR } = ax === frontX ? wheels.front : wheels.rear;
+      const { rollerY, outerR, rollerLen, off } = ax === frontX ? wheels.front : wheels.rear;
       // Same surface speed as the tyre above
       const rollerAng = -ang * (outerR / rollerR);
       for (const side of [-1, 1]) {
-        const rz = side * (trackHalfZ + 0.10);
+        const rz = side * (trackHalfZ + off);
         for (const rOffX of [-ROLLER_X, ROLLER_X]) {
           const rx = ax + rOffX;
           this.drawDynamicItem(
@@ -2776,7 +2777,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
             this.matTRS(
               rx,
               rollerY,
-              rz + side * (rollerLen * 0.54),
+              rz + side * (rollerLen * 0.5 + 0.02),
               Math.PI * 0.5,
               0,
               rollerAng,
