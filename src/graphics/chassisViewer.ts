@@ -129,6 +129,8 @@ const RAIL_FRAMES: Partial<Record<ChassisConfig['frame_type'], { depth: number; 
   monocoque_tub: { depth: 0.125, clearanceMm: 110 },
   ladder_heavy: { depth: 0.165, clearanceMm: 200 },
 };
+/** SUV or pickup, whatever the frame: air under it, and how much higher the shock towers and differentials sit. */
+const PICKUP = { clearanceMm: 380, towerLift: 0.25, diffLift: 0.15 };
 /** Side of the car where the front propshaft runs, past gearbox and engine. */
 const SHAFT_Z = 0.25;
 /** Twin dyno rollers under each wheel: radius and distance from the axle along the car. */
@@ -376,7 +378,6 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     };
     const c = this.config;
     const { frontX, rearX, trackHalfZ } = this.getAxleCoords();
-    const wheelY = WHEEL_Y;
     const { crankY: railY, frameY } = this.heights();
     const front = c.drivetrain_type !== 'RWD';
     const rear = c.drivetrain_type !== 'FWD';
@@ -384,6 +385,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     if (snap.mode === 'electric') {
       const { topology } = snap.config as EvConfig;
       const k = EV_SCALE;
+      const motorY = topology === 'In-Wheel' ? WHEEL_Y : this.diffY();
       this.evModel ??= new EvMotor3DViewer(this.canvas, hooks, true);
       this.evModel.setConfig({
         ...toViewerConfig(snap.config),
@@ -393,7 +395,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
           halfTrack: trackHalfZ / k,
           frontDrive: !rear,
           pack: {
-            y: (frameY + 45 / FRAME_MM - wheelY) / k,
+            y: (frameY + 45 / FRAME_MM - motorY) / k,
             len: (rearX * 2 - 1.15) / k,
             // Between the rails
             width: (this.tubular ? trackHalfZ * 0.98 : Math.max(0.38, trackHalfZ * 0.43) * 2 - 0.14) / k,
@@ -403,7 +405,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       const both = topology !== 'Single' && topology !== 'In-Wheel';
       this.cad = {
         model: this.evModel,
-        pos: [0, wheelY, 0],
+        pos: [0, motorY, 0],
         scale: k,
         turned: false,
         tailX: 0,
@@ -445,7 +447,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         tailX: (d * (lenHalf - 0.05 - engX)) / k,
         coolerBehind: c.engine_position !== 'front',
         axleX: (d * ((eFront ? frontX : rearX) - engX)) / k,
-        axleY: (wheelY - crankY) / k,
+        axleY: (this.diffY() - crankY) / k,
         axleSide: d * (eFront ? -1 : 1),
         pack: {
           x: (d * ((packX0 + packX1) * 0.5 - engX)) / k,
@@ -491,15 +493,25 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
   private heights(): { crankY: number; frameY: number } {
     const { front, rear } = this.wheelSpec();
     const ground = WHEEL_Y - Math.min(front.outerR, rear.outerR) + this.config.ride_height_mm / FRAME_MM;
+    const pickup = this.isPickup();
     if (this.tubular) {
-      const frameY = ground + (CLEARANCE_MM + 22) / FRAME_MM;
+      const frameY = ground + ((pickup ? PICKUP.clearanceMm : CLEARANCE_MM) + 22) / FRAME_MM;
       return { crankY: frameY - this.tubular.floorMm / FRAME_MM, frameY };
     }
     const { depth, clearanceMm } = RAIL_FRAMES[this.config.frame_type]!;
-    const frameY = ground + clearanceMm / FRAME_MM + depth * 0.5;
+    const frameY = ground + (pickup ? PICKUP.clearanceMm : clearanceMm) / FRAME_MM + depth * 0.5;
     // The exhaust of a rear engine runs under its sump
     const under = this.sumpMm + (this.config.engine_position === 'rear' ? 110 : 10);
     return { crankY: frameY + depth * 0.5 + under / FRAME_MM, frameY };
+  }
+
+  private isPickup(): boolean {
+    return this.config.chassis_type === 'pickup_truck';
+  }
+
+  /** Height of the differentials: level with the wheels, or up with the frame of a pickup. */
+  private diffY(): number {
+    return WHEEL_Y + (this.isPickup() ? PICKUP.diffLift : 0);
   }
 
   /** The front propshaft runs beside the engine, to a small differential next to the sump. */
@@ -511,10 +523,11 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
   }
 
   private diffSpot(isFront: boolean): { y: number; z: number; scale: number } {
-    if (this.cad?.ownDiffs) return { y: WHEEL_Y, z: 0, scale: 1 };
-    if (!isFront || !this.sideShaft()) return { y: WHEEL_Y, z: 0, scale: 0.65 };
+    const axisY = this.diffY();
+    if (this.cad?.ownDiffs) return { y: this.cad.pos[1], z: 0, scale: 1 };
+    if (!isFront || !this.sideShaft()) return { y: axisY, z: 0, scale: 0.65 };
     // Level with the sump, which the far halfshaft crosses
-    const y = this.config.engine_position === 'front' ? Math.min(WHEEL_Y, this.heights().crankY - 0.125) : WHEEL_Y;
+    const y = this.config.engine_position === 'front' ? Math.min(axisY, this.heights().crankY - 0.125) : axisY;
     return { y, z: SHAFT_Z + 0.05, scale: 0.45 };
   }
 
@@ -1757,7 +1770,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     const rise = {
       frontAxleX: frontX,
       rearAxleX: rearX,
-      kickupH: Math.max(0.05, wheelY + 0.066 + railHeight * 0.5 - frameY),
+      kickupH: Math.max(0.05, wheelY + 0.066 + railHeight * 0.5 - frameY) + (this.isPickup() ? PICKUP.towerLift : 0),
       kickupSpan: 0.44,
     };
     const railYAt = (x: number) => frameY + (layout ? 0 : railRise(x, rise));
@@ -1821,7 +1834,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         sillHalfMm: Math.max(railHalfZ + 0.08, outerSillZ) * FRAME_MM,
         maxHalfMm: (trackHalfZ - 0.05) * FRAME_MM - 45,
         roofMm: (roofY - frameY) * FRAME_MM,
-        axleMm: (wheelY - railY) * FRAME_MM,
+        axleMm: (this.diffY() - railY) * FRAME_MM,
         tunnelHalfMm: this.sideShaft() ? 320 : 230,
         noseMm: (frontNoseX - frontX) * FRAME_MM,
         tailMm: (rearTailX - frontX) * FRAME_MM,
@@ -2135,7 +2148,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       const knuckleTopY = wheelY + 0.20;
       const knuckleBotY = wheelY - 0.16;
       const frameBotY = frameY;
-      const frameTopY = wheelY + 130 / FRAME_MM;
+      const frameTopY = Math.max(wheelY + 130 / FRAME_MM, frameY + (this.isPickup() ? 200 / FRAME_MM : 0));
       // Spring and pushrod stand on the lower wishbone, beside the halfshaft
       const legX = ax - signX * 0.1;
 
