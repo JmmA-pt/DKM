@@ -134,16 +134,14 @@ export class EvMotor3DViewer extends BaseMotor3DViewer {
     const floorY = viewMode === 'all' || viewMode === 'battery' || topo === 'In-Wheel' ? -1.45 : -1.18;
     const accent: Color4 = [0.22, 0.74, 0.96, 1.0];
     this._lastEnvFloorY = floorY;
-    this.envOpaque = this.embedded ? [] : buildStudioEnvironment(this, { floorY, accent });
-    this._staticSorted = false;
-    this._needsRender = true;
+    this.setEnvParts(this.embedded ? [] : buildStudioEnvironment(this, { floorY, accent }));
   }
 
   private ensureSceneEnv(): void {
     const viewMode = this.config.viewMode || 'engine';
     const topo = this.config.topology || 'Single';
     const floorY = viewMode === 'all' || viewMode === 'battery' || topo === 'In-Wheel' ? -1.45 : -1.18;
-    if (this.envOpaque.length === 0 || this._lastEnvFloorY !== floorY) {
+    if (!this.hasEnv() || this._lastEnvFloorY !== floorY) {
       this.rebuildEnv();
     } else {
       this._staticSorted = false;
@@ -1069,7 +1067,7 @@ private buildMountedScene(topo: string, m: NonNullable<EvViewerConfig['mount']>)
 rebuildScene() {
     this.staticOpaque = [];
     this.staticTrans = [];
-    this.envOpaque = [];
+    this.setEnvParts([]);
     this.dynamicRotors = [];
     this.dynamicEvRotors = [];
     this.hvPaths = [];
@@ -1265,18 +1263,7 @@ renderGL() {
 
     this.drawPartListWithAssembly(this.staticOpaque);
 
-    if (this.envOpaque && this.envOpaque.length) {
-        for (const item of this.envOpaque) {
-            if (item.clipSide === 'posZ' && eye[2] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'negZ' && eye[2] < (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'posX' && eye[0] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'negX' && eye[0] < (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'ceil' && eye[1] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'floor' && eye[1] < (item.clipLim ?? 0)) continue;
-            const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-            this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-        }
-    }
+    this.drawEnv(eye, viewProj);
 
     // Rotores elétricos dinâmicos (N52 V-Shape, Halbach Array, Gaiola Cobre, EESM Bobinado, Manga Carbono, Fluxo Axial)
     const C_ROTOR_STEEL = [0.36, 0.40, 0.48, 1.0];

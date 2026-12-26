@@ -1,5 +1,15 @@
 import { insetFraming, type ViewInset } from './viewInset';
 import { appState } from '../state/appState';
+import {
+  INSTANCE_STRIDE_BYTES,
+  packInstancedBatches,
+  type PbrMaterial,
+} from './pbrMaterials';
+import {
+  type ExhaustParticleSystem,
+  PARTICLE_FLOATS,
+  PARTICLE_STRIDE_BYTES,
+} from './particleSystem';
 
 export type MeshType =
   | 'box'
@@ -62,6 +72,29 @@ export interface ScenePart {
   cut?: SectionCut;
   /** Colour of the exposed section; defaults to a lighter shade of `color`. */
   section?: Color4;
+  /** Optional explicit PBR parameters used when CAD Realism mode is active. */
+  pbr?: PbrMaterial;
+}
+
+export interface InstancedBatchBuffer {
+  type: MeshType;
+  clipSide: string | null;
+  clipLim: number;
+  count: number;
+  vbo: WebGLBuffer | null;
+}
+
+interface InstancedProgramLocations {
+  aPos: number;
+  aNorm: number;
+  aInstRow0: number;
+  aInstRow1: number;
+  aInstRow2: number;
+  aInstColor: number;
+  aInstPbr: number;
+  uViewProj: WebGLUniformLocation | null;
+  uCamPos: WebGLUniformLocation | null;
+  uCinematic: WebGLUniformLocation | null;
 }
 
 /** Up to two planes that slice closed solids open; shared by every part they apply to. */
@@ -174,6 +207,19 @@ export abstract class BaseMotor3DViewer {
   public staticOpaque: ScenePart[] = [];
   public staticTrans: ScenePart[] = [];
   public envOpaque: ScenePart[] = [];
+  public envBatches: InstancedBatchBuffer[] = [];
+  private instExt: ANGLE_instanced_arrays | null = null;
+  private instProg: WebGLProgram | null = null;
+  private instLoc: InstancedProgramLocations | null = null;
+  private particleProg: WebGLProgram | null = null;
+  private particleLoc: {
+    aPosSize: number;
+    aColor: number;
+    aMeta: number;
+    uViewProj: WebGLUniformLocation | null;
+    uScalePx: WebGLUniformLocation | null;
+  } | null = null;
+  private particleVbo: WebGLBuffer | null = null;
 
   public _normTmp = new Float32Array(9);
   public _boundMesh: MeshBuffer | null = null;
@@ -284,6 +330,65 @@ export abstract class BaseMotor3DViewer {
     const gl = this.gl;
     if (!gl) return;
 
+    const pbrLibGlsl = `
+      float pbrD_GGX(float NdotH, float rough) {
+        float a = max(0.04, rough * rough);
+        float a2 = a * a;
+        float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+        return a2 / max(3.14159265 * d * d, 1e-4);
+      }
+      float pbrG_Smith(float NdotV, float NdotL, float rough) {
+        float r = rough + 1.0;
+        float k = (r * r) * 0.125;
+        float gv = NdotV / max(NdotV * (1.0 - k) + k, 1e-4);
+        float gl = NdotL / max(NdotL * (1.0 - k) + k, 1e-4);
+        return gv * gl;
+      }
+      vec3 pbrF_Schlick(float cosT, vec3 F0) {
+        return F0 + (vec3(1.0) - F0) * pow(clamp(1.0 - cosT, 0.0, 1.0), 5.0);
+      }
+      vec3 pbrEvalLight(vec3 N, vec3 V, vec3 L, vec3 rad, vec3 albLin, float metal, float rough, float cc, vec3 F0) {
+        float NdotL = max(dot(N, L), 0.0);
+        if (NdotL <= 0.0) return vec3(0.0);
+        float NdotV = max(dot(N, V), 1e-4);
+        vec3 H = normalize(L + V);
+        float NdotH = max(dot(N, H), 0.0);
+        float HdotV = max(dot(H, V), 0.0);
+        float D = pbrD_GGX(NdotH, rough);
+        float G = pbrG_Smith(NdotV, NdotL, rough);
+        vec3 F = pbrF_Schlick(HdotV, F0);
+        vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-3);
+        vec3 kD = (vec3(1.0) - F) * (1.0 - metal);
+        vec3 diff = kD * albLin * 0.31830989;
+        vec3 outCol = (diff + spec) * rad * NdotL;
+        if (cc > 0.01) {
+          float Dc = pbrD_GGX(NdotH, 0.12);
+          float Gc = pbrG_Smith(NdotV, NdotL, 0.12);
+          vec3 Fc = pbrF_Schlick(HdotV, vec3(0.04));
+          outCol += (Dc * Gc * Fc) / max(4.0 * NdotV * NdotL, 1e-3) * rad * NdotL * cc;
+        }
+        return outCol;
+      }
+      vec3 pbrStudioIBL(vec3 R, vec3 N, float rough) {
+        float blur = clamp(rough, 0.04, 1.0);
+        float sky = smoothstep(-0.25 - blur * 0.25, 0.78, R.y);
+        vec3 base = mix(vec3(0.014, 0.017, 0.024), vec3(0.13, 0.16, 0.21), sky);
+        float tubeZ = smoothstep(0.55 - blur * 0.35, 0.94, R.y) * smoothstep(0.20, 0.88, 1.0 - abs(abs(R.z) - 0.36) * 2.0);
+        float tubeX = smoothstep(0.52 - blur * 0.35, 0.92, R.y) * smoothstep(0.20, 0.86, 1.0 - abs(abs(R.x) - 0.42) * 1.9);
+        float sideRim = smoothstep(0.30, 0.92, abs(R.x)) * (1.0 - blur * 0.65);
+        float floorBounce = smoothstep(0.10, -0.80, R.y) * 0.08;
+        float sharpGain = mix(1.05, 0.14, blur);
+        return base
+          + vec3(1.0, 0.98, 0.95) * (tubeZ * 0.52 + tubeX * 0.36) * sharpGain
+          + vec3(0.46, 0.64, 0.88) * sideRim * 0.18
+          + vec3(0.20, 0.16, 0.13) * floorBounce
+          + vec3(0.025, 0.032, 0.044) * (0.5 + 0.5 * N.y);
+      }
+      vec3 pbrAces(vec3 x) {
+        return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+      }
+    `;
+
     const vsSrc = `
       attribute vec3 aPos;
       attribute vec3 aNorm;
@@ -312,6 +417,7 @@ export abstract class BaseMotor3DViewer {
       uniform vec4 uClipA;
       uniform vec4 uClipB;
       uniform vec4 uSection;
+      ${pbrLibGlsl}
       void main() {
         if (dot(vWorldPos, uClipA.xyz) > uClipA.w || dot(vWorldPos, uClipB.xyz) > uClipB.w) discard;
         if (uSection.a > 0.5 && !gl_FrontFacing) {
@@ -389,6 +495,36 @@ export abstract class BaseMotor3DViewer {
         float vertAo = mix(0.62, 1.0, smoothstep(-1.35, 0.75, vWorldPos.y));
         float cavAo = mix(0.70, 1.0, smoothstep(-0.65, 0.45, N.y));
         float ao = vertAo * cavAo;
+
+        // True Cook-Torrance GGX PBR + Studio IBL + ACES Filmic path (active ONLY in CAD Realism mode)
+        if (cad > 0.5) {
+          vec3 albLin = pow(max(baseCol, vec3(0.002)), vec3(2.2));
+          float pbrRough = clamp(rough + (castNoise - 0.5) * 0.06 * (1.0 - isMirror) + isBrushed * (latheGrain - 0.5) * 0.08, 0.05, 0.96);
+          float pbrMetal = clamp(metal, 0.0, 1.0);
+          float pbrCC = clamp(isClearcoat * 0.85 + isCarbon * 0.65, 0.0, 1.0);
+          vec3 F0 = mix(vec3(0.04), albLin, pbrMetal);
+          vec3 L4 = normalize(vec3(0.08, 0.24, 0.96));
+          vec3 Lo = vec3(0.0);
+          Lo += pbrEvalLight(N, V, L1, vec3(1.18, 1.12, 1.04), albLin, pbrMetal, pbrRough, pbrCC, F0);
+          Lo += pbrEvalLight(N, V, L2, vec3(0.38, 0.50, 0.66), albLin, pbrMetal, pbrRough, pbrCC, F0);
+          Lo += pbrEvalLight(N, V, L3, vec3(0.16, 0.14, 0.12), albLin, pbrMetal, pbrRough, pbrCC, F0);
+          Lo += pbrEvalLight(N, V, L4, vec3(0.20, 0.22, 0.26), albLin, pbrMetal, pbrRough, pbrCC, F0);
+          float NdotV = max(dot(N, V), 1e-4);
+          vec3 Fenv = pbrF_Schlick(NdotV, F0);
+          vec3 kDenv = (vec3(1.0) - Fenv) * (1.0 - pbrMetal);
+          vec3 irrad = mix(vec3(0.028, 0.034, 0.046), vec3(0.14, 0.16, 0.20), 0.5 + 0.5 * N.y);
+          vec3 envRefl = pbrStudioIBL(R, N, pbrRough);
+          vec3 ambPbr = (kDenv * albLin * irrad + Fenv * envRefl * mix(0.88, 0.26, pbrRough)) * pow(ao, 1.45);
+          if (pbrCC > 0.01) {
+            vec3 Fcc = pbrF_Schlick(NdotV, vec3(0.04));
+            ambPbr += Fcc * pbrStudioIBL(R, N, 0.10) * pbrCC * 0.48 * ao;
+          }
+          vec3 hdr = (Lo * mix(0.58, 1.0, ao) + ambPbr) * 0.82;
+          vec3 mapped = pow(pbrAces(hdr), vec3(0.4545));
+          gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), uColor.a);
+          return;
+        }
+
         float aoPow = mix(ao, pow(ao, mix(1.24, 1.48, cad)), cin);
 
         float hemi = 0.5 + 0.5 * N.y;
@@ -527,6 +663,220 @@ export abstract class BaseMotor3DViewer {
       uClipB: gl.getUniformLocation(prog, 'uClipB'),
       uSection: gl.getUniformLocation(prog, 'uSection'),
     };
+
+    // Instanced PBR shader program for procedural garage rendering (CAD Realism mode)
+    this.instExt = gl.getExtension('ANGLE_instanced_arrays');
+    if (this.instExt) {
+      const instVsSrc = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec4 aInstRow0;
+        attribute vec4 aInstRow1;
+        attribute vec4 aInstRow2;
+        attribute vec4 aInstColor;
+        attribute vec4 aInstPbr;
+        uniform mat4 uViewProj;
+        varying vec3 vNorm;
+        varying vec3 vWorldPos;
+        varying vec4 vColor;
+        varying vec4 vPbr;
+        void main() {
+          vec4 p4 = vec4(aPos, 1.0);
+          vec3 wp = vec3(dot(aInstRow0, p4), dot(aInstRow1, p4), dot(aInstRow2, p4));
+          vec3 c0 = vec3(aInstRow0.x, aInstRow1.x, aInstRow2.x);
+          vec3 c1 = vec3(aInstRow0.y, aInstRow1.y, aInstRow2.y);
+          vec3 c2 = vec3(aInstRow0.z, aInstRow1.z, aInstRow2.z);
+          vec3 n0 = cross(c1, c2);
+          vec3 n1 = cross(c2, c0);
+          vec3 n2 = cross(c0, c1);
+          vNorm = normalize(n0 * aNorm.x + n1 * aNorm.y + n2 * aNorm.z);
+          vWorldPos = wp;
+          vColor = aInstColor;
+          vPbr = aInstPbr;
+          gl_Position = uViewProj * vec4(wp, 1.0);
+        }
+      `;
+      const instFsSrc = `
+        precision mediump float;
+        varying vec3 vNorm;
+        varying vec3 vWorldPos;
+        varying vec4 vColor;
+        varying vec4 vPbr;
+        uniform vec3 uCamPos;
+        uniform float uCinematic;
+        ${pbrLibGlsl}
+        void main() {
+          float emiss = vPbr.w;
+          if (emiss > 0.01) {
+            gl_FragColor = vec4(clamp(vColor.rgb * emiss, 0.0, 1.0), vColor.a);
+            return;
+          }
+          vec3 N = normalize(vNorm);
+          vec3 V = normalize(uCamPos - vWorldPos);
+          float noiseA = fract(sin(dot(floor(vWorldPos * 28.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          float noiseB = fract(sin(dot(floor(vWorldPos * 95.0 + vec3(2.3, 5.1, 1.7)), vec3(19.31, 61.17, 47.23))) * 29173.31);
+          float metal = clamp(vPbr.x, 0.0, 1.0);
+          float rough = clamp(vPbr.y + (noiseA - 0.5) * 0.05, 0.04, 0.98);
+          float cc = clamp(vPbr.z, 0.0, 1.0);
+          vec3 nBump = vec3(noiseB - 0.5, noiseA - 0.5, noiseB - 0.5) * 0.035 * (1.0 - cc * 0.7);
+          N = normalize(N + nBump);
+          vec3 R = reflect(-V, N);
+          vec3 albLin = pow(max(vColor.rgb * (1.0 + (noiseA - 0.5) * 0.04), vec3(0.002)), vec3(2.2));
+          vec3 F0 = mix(vec3(0.04), albLin, metal);
+          vec3 L1 = normalize(vec3(0.55, 0.88, 0.65));
+          vec3 L2 = normalize(vec3(-0.78, 0.35, -0.55));
+          vec3 L3 = normalize(vec3(0.15, -0.65, 0.72));
+          vec3 L4 = normalize(vec3(0.08, 0.24, 0.96));
+          vec3 Lo = vec3(0.0);
+          Lo += pbrEvalLight(N, V, L1, vec3(1.05, 1.01, 0.96), albLin, metal, rough, cc, F0);
+          Lo += pbrEvalLight(N, V, L2, vec3(0.32, 0.42, 0.56), albLin, metal, rough, cc, F0);
+          Lo += pbrEvalLight(N, V, L3, vec3(0.14, 0.13, 0.12), albLin, metal, rough, cc, F0);
+          Lo += pbrEvalLight(N, V, L4, vec3(0.16, 0.18, 0.22), albLin, metal, rough, cc, F0);
+          float ao = mix(0.56, 1.0, smoothstep(-1.55, 1.4, vWorldPos.y));
+          float NdotV = max(dot(N, V), 1e-4);
+          vec3 Fenv = pbrF_Schlick(NdotV, F0);
+          vec3 kDenv = (vec3(1.0) - Fenv) * (1.0 - metal);
+          vec3 irrad = mix(vec3(0.022, 0.028, 0.038), vec3(0.11, 0.13, 0.16), 0.5 + 0.5 * N.y);
+          vec3 envRefl = pbrStudioIBL(R, N, rough);
+          vec3 amb = (kDenv * albLin * irrad + Fenv * envRefl * mix(0.82, 0.22, rough)) * ao;
+          if (cc > 0.01) {
+            amb += pbrF_Schlick(NdotV, vec3(0.04)) * pbrStudioIBL(R, N, 0.08) * cc * 0.50 * ao;
+          }
+          float cinBoost = mix(0.72, 0.78, clamp(uCinematic, 0.0, 1.0));
+          vec3 mapped = pow(pbrAces((Lo * ao + amb) * cinBoost), vec3(0.4545));
+          gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), vColor.a);
+        }
+      `;
+      const ivs = compile(gl.VERTEX_SHADER, instVsSrc);
+      const ifs = compile(gl.FRAGMENT_SHADER, instFsSrc);
+      if (ivs && ifs) {
+        const ip = gl.createProgram();
+        if (ip) {
+          gl.attachShader(ip, ivs);
+          gl.attachShader(ip, ifs);
+          gl.linkProgram(ip);
+          if (gl.getProgramParameter(ip, gl.LINK_STATUS)) {
+            this.instProg = ip;
+            this.instLoc = {
+              aPos: gl.getAttribLocation(ip, 'aPos'),
+              aNorm: gl.getAttribLocation(ip, 'aNorm'),
+              aInstRow0: gl.getAttribLocation(ip, 'aInstRow0'),
+              aInstRow1: gl.getAttribLocation(ip, 'aInstRow1'),
+              aInstRow2: gl.getAttribLocation(ip, 'aInstRow2'),
+              aInstColor: gl.getAttribLocation(ip, 'aInstColor'),
+              aInstPbr: gl.getAttribLocation(ip, 'aInstPbr'),
+              uViewProj: gl.getUniformLocation(ip, 'uViewProj'),
+              uCamPos: gl.getUniformLocation(ip, 'uCamPos'),
+              uCinematic: gl.getUniformLocation(ip, 'uCinematic'),
+            };
+          } else {
+            console.warn('Instanced shader link error:', gl.getProgramInfoLog(ip));
+          }
+        }
+      }
+      gl.useProgram(prog);
+    }
+
+    // GPU billboard particle shader for CAD Realism smoke, steam & backfire flames/sparks
+    {
+      const pVsSrc = `
+        attribute vec4 aPosSize;
+        attribute vec4 aColor;
+        attribute vec2 aMeta;
+        uniform mat4 uViewProj;
+        uniform float uScalePx;
+        varying vec4 vColor;
+        varying vec2 vMeta;
+        void main() {
+          vec4 clip = uViewProj * vec4(aPosSize.xyz, 1.0);
+          gl_Position = clip;
+          float px = (aPosSize.w * uScalePx) / max(clip.w, 0.25);
+          gl_PointSize = clamp(px, 2.0, 140.0);
+          vColor = aColor;
+          vMeta = aMeta;
+        }
+      `;
+      const pFsSrc = `
+        precision mediump float;
+        varying vec4 vColor;
+        varying vec2 vMeta;
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        void main() {
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.0) discard;
+          float r = sqrt(r2);
+          float ang = vMeta.x;
+          float cs = cos(ang);
+          float sn = sin(ang);
+          vec2 ruv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs);
+          float kind = vMeta.y;
+          if (kind < 0.5) {
+            // Volumetric turbulent smoke / steam wisp
+            float n1 = vnoise(ruv * 2.4 + vec2(ang * 0.7, ang * 1.1));
+            float n2 = vnoise(ruv * 5.2 - vec2(ang * 1.3, ang * 0.6));
+            float wisp = 0.60 + 0.40 * (n1 * 0.68 + n2 * 0.32);
+            float soft = exp(-r2 * 2.65) * (1.0 - smoothstep(0.62, 1.0, r));
+            float shade = 0.84 + 0.16 * clamp(-uv.y * 0.8 + 0.25, 0.0, 1.0);
+            float a = clamp(soft * wisp * vColor.a, 0.0, 0.92);
+            if (a < 0.005) discard;
+            gl_FragColor = vec4(vColor.rgb * shade, a);
+          } else if (kind < 1.5) {
+            // Turbulent hot backfire flame core (additive)
+            float n = vnoise(ruv * 3.8 + vec2(ang * 1.5, -ang * 1.1));
+            float core = exp(-r2 * 4.8);
+            float body = exp(-r2 * 2.2) * (0.65 + 0.55 * n) * (1.0 - smoothstep(0.58, 1.0, r));
+            vec3 col = mix(vColor.rgb, vec3(1.0, 0.97, 0.90), core * 0.72);
+            float a = clamp((body + core * 0.55) * vColor.a, 0.0, 1.0);
+            if (a < 0.005) discard;
+            gl_FragColor = vec4(col, a);
+          } else {
+            // Glowing backfire ember spark (additive)
+            float glow = exp(-r2 * 7.5);
+            vec3 col = mix(vColor.rgb, vec3(1.0, 0.98, 0.92), glow * 0.8);
+            gl_FragColor = vec4(col, clamp(glow * vColor.a, 0.0, 1.0));
+          }
+        }
+      `;
+      const pvs = compile(gl.VERTEX_SHADER, pVsSrc);
+      const pfs = compile(gl.FRAGMENT_SHADER, pFsSrc);
+      if (pvs && pfs) {
+        const pp = gl.createProgram();
+        if (pp) {
+          gl.attachShader(pp, pvs);
+          gl.attachShader(pp, pfs);
+          gl.linkProgram(pp);
+          if (gl.getProgramParameter(pp, gl.LINK_STATUS)) {
+            this.particleProg = pp;
+            this.particleLoc = {
+              aPosSize: gl.getAttribLocation(pp, 'aPosSize'),
+              aColor: gl.getAttribLocation(pp, 'aColor'),
+              aMeta: gl.getAttribLocation(pp, 'aMeta'),
+              uViewProj: gl.getUniformLocation(pp, 'uViewProj'),
+              uScalePx: gl.getUniformLocation(pp, 'uScalePx'),
+            };
+            this.particleVbo = gl.createBuffer();
+          } else {
+            console.warn('Particle shader link error:', gl.getProgramInfoLog(pp));
+          }
+        }
+      }
+      gl.useProgram(prog);
+    }
 
     gl.enableVertexAttribArray(this.loc.aPos);
     gl.enableVertexAttribArray(this.loc.aNorm);
@@ -2201,24 +2551,210 @@ export abstract class BaseMotor3DViewer {
     return { gl, eye, viewProj, lowPerf };
   }
 
-  protected drawEnvAndStaticOpaque(eye: Vec3): void {
+  public clearEnvBatches(): void {
+    const gl = this.gl;
+    if (gl) {
+      for (const b of this.envBatches) {
+        if (b.vbo) gl.deleteBuffer(b.vbo);
+      }
+    }
+    this.envBatches = [];
+  }
+
+  public hasEnv(): boolean {
+    return this.envOpaque.length > 0 || this.envBatches.length > 0;
+  }
+
+  public setEnvParts(parts: ScenePart[]): void {
+    this.clearEnvBatches();
+    const gl = this.gl;
+    if (
+      appState.isCadRealismEnabled() &&
+      !appState.isPerfEnabled() &&
+      gl &&
+      this.instExt &&
+      this.instProg &&
+      parts.length > 0
+    ) {
+      const packed = packInstancedBatches(parts);
+      for (const batch of packed) {
+        const vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, batch.data, gl.STATIC_DRAW);
+        this.envBatches.push({
+          type: batch.type,
+          clipSide: batch.clipSide,
+          clipLim: batch.clipLim,
+          count: batch.count,
+          vbo,
+        });
+      }
+      this.envOpaque = [];
+    } else {
+      this.envOpaque = parts;
+    }
+    this._staticSorted = false;
+    this._needsRender = true;
+  }
+
+  private isEnvClipped(clipSide: string | null | undefined, clipLim: number | undefined, eye: Vec3): boolean {
+    if (!clipSide) return false;
+    const lim = clipLim ?? 0;
+    if (clipSide === 'negZ' && eye[2] <= lim) return true;
+    if (clipSide === 'posZ' && eye[2] >= lim) return true;
+    if (clipSide === 'negX' && eye[0] <= lim) return true;
+    if (clipSide === 'posX' && eye[0] >= lim) return true;
+    if (clipSide === 'ceil' && eye[1] >= lim) return true;
+    if (clipSide === 'floor' && eye[1] <= lim) return true;
+    return false;
+  }
+
+  protected drawEnv(eye: Vec3, viewProj?: Float32Array): void {
+    const gl = this.gl;
+    if (
+      gl &&
+      this.envBatches.length > 0 &&
+      this.instExt &&
+      this.instProg &&
+      this.instLoc &&
+      !appState.isPerfEnabled()
+    ) {
+      const ext = this.instExt;
+      const loc = this.instLoc;
+      const vp = viewProj ?? this._savedViewProj;
+      const cinOn = appState.isFineTunerEnabled() ? 1.0 : 0.0;
+
+      gl.useProgram(this.instProg);
+      gl.uniformMatrix4fv(loc.uViewProj, false, vp);
+      gl.uniform3fv(loc.uCamPos, eye);
+      if (loc.uCinematic) gl.uniform1f(loc.uCinematic, cinOn);
+
+      const instAttrs: Array<[number, number]> = [
+        [loc.aInstRow0, 0],
+        [loc.aInstRow1, 16],
+        [loc.aInstRow2, 32],
+        [loc.aInstColor, 48],
+        [loc.aInstPbr, 64],
+      ];
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.enableVertexAttribArray(loc.aNorm);
+      for (const [aLoc] of instAttrs) {
+        if (aLoc >= 0) {
+          gl.enableVertexAttribArray(aLoc);
+          ext.vertexAttribDivisorANGLE(aLoc, 1);
+        }
+      }
+
+      for (const batch of this.envBatches) {
+        if (this.isEnvClipped(batch.clipSide, batch.clipLim, eye)) continue;
+        const mesh = this.meshes[batch.type];
+        if (!mesh || !batch.vbo) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+        gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+        gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, batch.vbo);
+        for (const [aLoc, byteOffset] of instAttrs) {
+          if (aLoc >= 0) {
+            gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, INSTANCE_STRIDE_BYTES, byteOffset);
+          }
+        }
+        ext.drawElementsInstancedANGLE(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, batch.count);
+      }
+
+      for (const [aLoc] of instAttrs) {
+        if (aLoc >= 0) {
+          ext.vertexAttribDivisorANGLE(aLoc, 0);
+          gl.disableVertexAttribArray(aLoc);
+        }
+      }
+      gl.useProgram(this.prog);
+      gl.enableVertexAttribArray(this.loc.aPos);
+      gl.enableVertexAttribArray(this.loc.aNorm);
+      this._boundMesh = null;
+      return;
+    }
+
     const lowPerf = appState.isPerfEnabled();
     for (const item of this.envOpaque) {
-      if (item.clipSide) {
-        if (item.clipSide === 'negZ' && eye[2] <= (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'posZ' && eye[2] >= (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'negX' && eye[0] <= (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'posX' && eye[0] >= (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'ceil' && eye[1] >= (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'floor' && eye[1] <= (item.clipLim ?? 0)) continue;
-      }
+      if (this.isEnvClipped(item.clipSide, item.clipLim, eye)) continue;
       const nMat =
         item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
       const meshType = lowPerf && item.type === 'bevelBox' ? 'box' : item.type;
       this.drawItem(this.meshes[meshType], item.model, item.color, item.spec, nMat);
     }
+  }
 
+  protected drawEnvAndStaticOpaque(eye: Vec3): void {
+    this.drawEnv(eye);
     this.drawPartListWithAssembly(this.staticOpaque);
+  }
+
+  /** Renders CAD Realism volumetric smoke/steam and additive backfire flame/spark particles. */
+  protected drawParticles(system: ExhaustParticleSystem, viewProj?: Float32Array): void {
+    const gl = this.gl;
+    if (!gl || !this.particleProg || !this.particleLoc || !this.particleVbo) return;
+    const packed = system.pack();
+    if (packed.smokeCount === 0 && packed.additiveCount === 0) return;
+
+    const loc = this.particleLoc;
+    const vp = viewProj ?? this._savedViewProj;
+    const scalePx = Math.max(120, this.canvas.height * 1.25);
+
+    gl.useProgram(this.particleProg);
+    gl.uniformMatrix4fv(loc.uViewProj, false, vp);
+    gl.uniform1f(loc.uScalePx, scalePx);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.particleVbo);
+    if (loc.aPosSize >= 0) gl.enableVertexAttribArray(loc.aPosSize);
+    if (loc.aColor >= 0) gl.enableVertexAttribArray(loc.aColor);
+    if (loc.aMeta >= 0) gl.enableVertexAttribArray(loc.aMeta);
+
+    const bindStride = () => {
+      if (loc.aPosSize >= 0) gl.vertexAttribPointer(loc.aPosSize, 4, gl.FLOAT, false, PARTICLE_STRIDE_BYTES, 0);
+      if (loc.aColor >= 0) gl.vertexAttribPointer(loc.aColor, 4, gl.FLOAT, false, PARTICLE_STRIDE_BYTES, 16);
+      if (loc.aMeta >= 0) gl.vertexAttribPointer(loc.aMeta, 2, gl.FLOAT, false, PARTICLE_STRIDE_BYTES, 32);
+    };
+
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+
+    if (packed.smokeCount > 0) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        packed.smokeData.subarray(0, packed.smokeCount * PARTICLE_FLOATS),
+        gl.DYNAMIC_DRAW
+      );
+      bindStride();
+      gl.drawArrays(gl.POINTS, 0, packed.smokeCount);
+    }
+
+    if (packed.additiveCount > 0) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        packed.additiveData.subarray(0, packed.additiveCount * PARTICLE_FLOATS),
+        gl.DYNAMIC_DRAW
+      );
+      bindStride();
+      gl.drawArrays(gl.POINTS, 0, packed.additiveCount);
+    }
+
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+
+    if (loc.aPosSize >= 0) gl.disableVertexAttribArray(loc.aPosSize);
+    if (loc.aColor >= 0) gl.disableVertexAttribArray(loc.aColor);
+    if (loc.aMeta >= 0) gl.disableVertexAttribArray(loc.aMeta);
+
+    gl.useProgram(this.prog);
+    gl.enableVertexAttribArray(this.loc.aPos);
+    gl.enableVertexAttribArray(this.loc.aNorm);
+    this._boundMesh = null;
   }
 
   public startAssemblySequence(

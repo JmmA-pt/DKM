@@ -598,6 +598,7 @@ export function createChassisController(hooks: {
         isBraking: isBrakingNow,
         isEngineOn: () => engineOn,
         getEngineRpm: () => (engineOn ? currentRpm : 0),
+        getThrottlePct: () => (engineOn && spaceHeld ? 100 : 0),
         getGear: () => currentGear,
         getOutputDriveScale: () =>
           getOutputDriveScale(currentGear, maxGears, ptCache.mode === 'electric', 1, 0, ptCache.gearRatios),

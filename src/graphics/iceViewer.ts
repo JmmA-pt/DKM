@@ -22,6 +22,7 @@ import {
   cutSide,
 } from './engineBlock';
 import { buildStudioEnvironment } from './studioEnvironment';
+import { ExhaustParticleSystem, type ExhaustEmitterTip } from './particleSystem';
 import {
   buildCrankMeshes,
   buildPistonMeshes,
@@ -287,6 +288,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
   };
 
   private readonly hooks: IceViewerSimHooks;
+  private exhaustParticles = new ExhaustParticleSystem(300);
 
   constructor(canvas: HTMLCanvasElement, hooks: IceViewerSimHooks, embedded = false) {
     super(
@@ -314,14 +316,12 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     const hybOn = this.config.hybridEnabled !== false;
     const accent: Color4 = hybOn ? [0.18, 0.85, 0.72, 1.0] : [0.95, 0.42, 0.16, 1.0];
     this._lastEnvKey = hybOn ? 'hyb' : 'ice';
-    this.envOpaque = this.embedded ? [] : buildStudioEnvironment(this, { floorY: -1.62, accent });
-    this._staticSorted = false;
-    this._needsRender = true;
+    this.setEnvParts(this.embedded ? [] : buildStudioEnvironment(this, { floorY: -1.62, accent }));
   }
 
   private ensureSceneEnv(): void {
     const key = this.config.hybridEnabled !== false ? 'hyb' : 'ice';
-    if (this.envOpaque.length === 0 || this._lastEnvKey !== key) {
+    if (!this.hasEnv() || this._lastEnvKey !== key) {
       this.rebuildEnv();
     } else {
       this._staticSorted = false;
@@ -470,6 +470,36 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
     const camMoving = this.stepCamera(dt);
     const exploding = this.stepExplode(dt);
     const vm = this.config.viewMode || 'engine';
+    const cadParticlesOn = !this.embedded && appState.isCadRealismEnabled() && !perfOn;
+    if (cadParticlesOn && this.exhaustTips.length > 0 && (vm === 'exhaust' || vm === 'all')) {
+      const slowDiv = Math.max(1, this.hooks.getSlowMo() || 1);
+      const maxR = Math.max(1, this.hooks.getMaxRpm() || this.config.maxRpm || 6500);
+      const tips: ExhaustEmitterTip[] = this.exhaustTips.map((t: any) => ({
+        x: t.x,
+        y: t.y,
+        z: t.z,
+        dx: t.dir ?? 1,
+        dy: 0.04,
+        dz: 0,
+        r: t.r ?? 0.06,
+        hot: Boolean(t.hot),
+      }));
+      this.exhaustParticles.updateExhaust({
+        dt: dt / slowDiv,
+        isOn: isRunningNow,
+        rpmRatio: curRpm / maxR,
+        throttle01: Math.max(0, Math.min(1, (this.hooks.getThrottlePct() || 0) / 100)),
+        gear: this.hooks.getCurrentGear ? this.hooks.getCurrentGear() : undefined,
+        fuel: this.config.combustivel || 'Gasolina 95',
+        muffler: this.config.exhaustMuffler || 'sport',
+        isRotary: this.config.formato === 'Wankel',
+        isTurbo: /turbo/i.test(this.config.admissao || ''),
+        tips,
+        scale: 1.0,
+      });
+    } else if (!cadParticlesOn && this.exhaustParticles.getActiveCount() > 0) {
+      this.exhaustParticles.clear();
+    }
     const hasIdleFlow = vm === 'exhaust' || vm === 'all' || vm === 'electric' || vm === 'emotor' || vm === 'battery';
     const shouldRender =
       this._needsRender ||
@@ -479,6 +509,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
       exploding ||
       this.hooks.isOn() ||
       curRpm > 5 ||
+      this.exhaustParticles.getActiveCount() > 0 ||
       hasIdleFlow ||
       (this.autoRotate && this.pointers.size === 0) ||
       this.pointers.size > 0;
@@ -2808,7 +2839,7 @@ rebuildScene() {
     this.partSplitKey = '';
     this.staticOpaque = [];
     this.staticTrans = [];
-    this.envOpaque = [];
+    this.setEnvParts([]);
     this.dynamicCyls = [];
     this._boundMesh = null;
     this._staticSorted = false;
@@ -4435,18 +4466,7 @@ renderGL() {
     this.drawPartListWithAssembly(this.solidParts);
     this.capOpenBank();
 
-    if (this.envOpaque && this.envOpaque.length) {
-        for (const item of this.envOpaque) {
-            if (item.clipSide === 'posZ' && eye[2] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'negZ' && eye[2] < (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'posX' && eye[0] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'negX' && eye[0] < (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'ceil' && eye[1] > (item.clipLim ?? 0)) continue;
-            if (item.clipSide === 'floor' && eye[1] < (item.clipLim ?? 0)) continue;
-            const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-            this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-        }
-    }
+    this.drawEnv(eye, viewProj);
 
     const cutShow = this.isCutawayRender();
     const engineActive =
@@ -5433,7 +5453,11 @@ renderGL() {
                 }
             }
         }
-        if (this.exhaustTips.length && (curViewMode === 'exhaust' || curViewMode === 'all')) {
+        if (
+            this.exhaustTips.length &&
+            (curViewMode === 'exhaust' || curViewMode === 'all') &&
+            !(cadRealism > 0.5 && lowPerf < 0.5 && !this.embedded)
+        ) {
             const rpmRatio = this.hooks.getCurrentRpm() / Math.max(1, this.hooks.getMaxRpm() || 6500);
             const nitro = this.config.combustivel === 'Nitrometano';
             const isDieselTip = this.config.combustivel === 'Diesel' || this.config.combustivel === 'Biodiesel';
@@ -5471,6 +5495,16 @@ renderGL() {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
+    }
+
+    if (
+        cadRealism > 0.5 &&
+        lowPerf < 0.5 &&
+        !this.embedded &&
+        (curViewMode === 'exhaust' || curViewMode === 'all') &&
+        this.exhaustParticles.getActiveCount() > 0
+    ) {
+        this.drawParticles(this.exhaustParticles, viewProj);
     }
 
     if (cutShow) {

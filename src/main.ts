@@ -544,6 +544,12 @@ appState.onCadRealismChange(() => {
   steamCtrl?.refreshPerfMode();
   jetCtrl?.refreshPerfMode();
   chassisCtrl?.refreshPerfMode();
+  iceCtrl?.refreshStudioBg();
+  evCtrl?.refreshStudioBg();
+  trackCtrl?.refreshStudioBg();
+  steamCtrl?.refreshStudioBg();
+  jetCtrl?.refreshStudioBg();
+  chassisCtrl?.refreshStudioBg();
 });
 
 appState.onFineTunerChange(() => {

@@ -3,6 +3,7 @@ import { getDefaultSteamConfig } from '../physics/steamPhysics';
 import { appState } from '../state/appState';
 import type { SteamConfig, SteamEngineTypeId } from '../types/powertrain';
 import { buildStudioEnvironment } from './studioEnvironment';
+import { ExhaustParticleSystem } from './particleSystem';
 import { BaseMotor3DViewer, type Color4, type PartInspectMeta, type Spec2, type Vec3 } from './webglCore';
 
 export interface SteamViewerSimHooks {
@@ -41,6 +42,7 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
   private steamFlowPhase = 0;
   private steamPaths: Array<{ pts: Vec3[]; r: number; phaseOff: number }> = [];
   private exhaustOrigin: Vec3 = [-1.4, 1.65, 0];
+  private steamParticles = new ExhaustParticleSystem(220);
 
   constructor(canvas: HTMLCanvasElement, hooks: SteamViewerSimHooks) {
     super(
@@ -64,9 +66,7 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
 
   public rebuildEnv(): void {
     const accent: Color4 = [0.84, 0.62, 0.24, 1.0];
-    this.envOpaque = buildStudioEnvironment(this, { floorY: -1.52, accent });
-    this._staticSorted = false;
-    this._needsRender = true;
+    this.setEnvParts(buildStudioEnvironment(this, { floorY: -1.52, accent }));
   }
 
   public loop(now: number): void {
@@ -113,12 +113,28 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
 
     const camMoving = this.stepCamera(dt);
     const exploding = this.stepExplode(dt);
+    const cadParticlesOn = appState.isCadRealismEnabled() && !perfOn;
+    if (cadParticlesOn) {
+      const maxR = Math.max(20, this.hooks.getMaxRpm());
+      this.steamParticles.updateSteam({
+        dt: dt / slowDiv,
+        isOn: this.hooks.isOn(),
+        rpmRatio: Math.max(0, curRpm / maxR),
+        throttle01: Math.max(0, Math.min(1, (this.hooks.getThrottlePct() || 0) / 100)),
+        pressureBar: this.config.boiler_pressure_bar,
+        condenserScale: this.config.condenser === 'Atmosférico' ? 1.0 : 0.45,
+        origin: this.exhaustOrigin,
+      });
+    } else if (this.steamParticles.getActiveCount() > 0) {
+      this.steamParticles.clear();
+    }
     const shouldRender =
       this._needsRender ||
       camMoving ||
       exploding ||
       this.hooks.isOn() ||
       curRpm > 0.5 ||
+      this.steamParticles.getActiveCount() > 0 ||
       (this.autoRotate && this.pointers.size === 0) ||
       this.pointers.size > 0;
 
@@ -1150,7 +1166,7 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
       this.currentInspectMeta = null;
     }
 
-    if (this.envOpaque.length === 0) this.rebuildEnv();
+    if (!this.hasEnv()) this.rebuildEnv();
     this._staticSorted = false;
     this._needsRender = true;
   }
@@ -1250,18 +1266,7 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
     }
     this.drawPartListWithAssembly(this.staticOpaque);
 
-    if (this.envOpaque.length) {
-      for (const item of this.envOpaque) {
-        if (item.clipSide === 'posZ' && eye[2] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'negZ' && eye[2] < (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'posX' && eye[0] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'negX' && eye[0] < (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'ceil' && eye[1] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'floor' && eye[1] < (item.clipLim ?? 0)) continue;
-        const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-      }
-    }
+    this.drawEnv(eye, viewProj);
 
     const c = this.config;
     const M = this.getMetaMap();
@@ -1505,20 +1510,26 @@ export class SteamMotor3DViewer extends BaseMotor3DViewer {
         }
       }
 
-      const condMult = c.condenser === 'Atmosférico' ? 1.0 : 0.42;
-      const puffCount = lowPerf > 0.5 ? 2 : 4;
-      for (let i = 0; i < puffCount; i++) {
-        const t = (this.steamFlowPhase * (0.45 + (c.boiler_pressure_bar / 60) * 0.45) + i / puffCount) % 1;
-        const py = this.exhaustOrigin[1] + t * 1.48;
-        const px = this.exhaustOrigin[0] - t * 0.35;
-        const pr = (0.11 + t * 0.28) * condMult;
-        const alpha = (1 - t) * (activeSteam ? 0.50 : 0.22) * condMult;
-        const puffM = this.matTRS(px, py, this.exhaustOrigin[2], 0, 0, 0, pr, pr * 0.82, pr);
-        this.drawItem(this.meshes.sphere, puffM, [0.88, 0.91, 0.96, alpha], [0.0, -1], viewProj);
+      if (!(cadRealism > 0.5 && lowPerf < 0.5)) {
+        const condMult = c.condenser === 'Atmosférico' ? 1.0 : 0.42;
+        const puffCount = lowPerf > 0.5 ? 2 : 4;
+        for (let i = 0; i < puffCount; i++) {
+          const t = (this.steamFlowPhase * (0.45 + (c.boiler_pressure_bar / 60) * 0.45) + i / puffCount) % 1;
+          const py = this.exhaustOrigin[1] + t * 1.48;
+          const px = this.exhaustOrigin[0] - t * 0.35;
+          const pr = (0.11 + t * 0.28) * condMult;
+          const alpha = (1 - t) * (activeSteam ? 0.50 : 0.22) * condMult;
+          const puffM = this.matTRS(px, py, this.exhaustOrigin[2], 0, 0, 0, pr, pr * 0.82, pr);
+          this.drawItem(this.meshes.sphere, puffM, [0.88, 0.91, 0.96, alpha], [0.0, -1], viewProj);
+        }
       }
 
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+
+    if (cadRealism > 0.5 && lowPerf < 0.5 && this.steamParticles.getActiveCount() > 0) {
+      this.drawParticles(this.steamParticles, viewProj);
     }
 
     // Cutaway outer shells

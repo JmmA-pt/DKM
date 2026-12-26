@@ -123,9 +123,7 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
 
   public rebuildEnv(): void {
     const accent: Color4 = [0.22, 0.74, 0.96, 1.0];
-    this.envOpaque = buildStudioEnvironment(this, { floorY: -1.48, accent });
-    this._staticSorted = false;
-    this._needsRender = true;
+    this.setEnvParts(buildStudioEnvironment(this, { floorY: -1.48, accent }));
   }
 
   private clearOwnedMeshes(): void {
@@ -1102,7 +1100,7 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       turbStages,
     };
 
-    if (this.envOpaque.length === 0) this.rebuildEnv();
+    if (!this.hasEnv()) this.rebuildEnv();
     this._staticSorted = false;
     this._needsRender = true;
   }
@@ -1178,18 +1176,7 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
       this.capSection(this.cappedParts, this.openSide, 0);
     }
 
-    if (this.envOpaque.length) {
-      for (const item of this.envOpaque) {
-        if (item.clipSide === 'posZ' && eye[2] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'negZ' && eye[2] < (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'posX' && eye[0] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'negX' && eye[0] < (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'ceil' && eye[1] > (item.clipLim ?? 0)) continue;
-        if (item.clipSide === 'floor' && eye[1] < (item.clipLim ?? 0)) continue;
-        const nMat = item.normMat || (item.normMat = this.normalMat3(item.model, new Float32Array(9)));
-        this.drawItem(this.meshes[item.type], item.model, item.color, item.spec, nMat);
-      }
-    }
+    this.drawEnv(eye, viewProj);
 
     const c = this.config;
     const M = this.getMetaMap();

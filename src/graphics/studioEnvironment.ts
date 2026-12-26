@@ -1,5 +1,6 @@
 import { ENGINE_EASTER_EGGS, getDiscoveredEasterEggIds } from '../physics/easterEggs';
 import { appState, computeGaragePalette } from '../state/appState';
+import { PBR_PRESETS, type PbrMaterial } from './pbrMaterials';
 import type { BaseMotor3DViewer, Color4, MeshType, ScenePart, Spec2 } from './webglCore';
 
 export function buildStudioEnvironment(
@@ -10,6 +11,7 @@ export function buildStudioEnvironment(
   if (!appState.isStudioBgEnabled() || !viewer) return list;
 
   const lowPerf = appState.isPerfEnabled();
+  const cadOn = appState.isCadRealismEnabled() && !lowPerf;
   const cx = viewer.sceneCenterX || 0;
   const floorY = typeof opts.floorY === 'number' ? opts.floorY : -1.62;
   const customRgb = appState.getGarageRgbVec3();
@@ -34,9 +36,29 @@ export function buildStudioEnvironment(
     color: Color4,
     spec: Spec2,
     clipSide?: string,
-    clipLim?: number
+    clipLim?: number,
+    pbr?: PbrMaterial
   ) => {
-    list.push({ type, model, color, spec, clipSide: clipSide || null, clipLim: clipLim || 0 });
+    list.push({
+      type,
+      model,
+      color,
+      spec,
+      clipSide: clipSide || null,
+      clipLim: clipLim || 0,
+      pbr: cadOn ? pbr : undefined,
+    });
+  };
+
+  // Deterministic per-tile micro-roughness variation for instanced CAD Realism walls
+  const tilePbr = (c: number, r: number, side: number): PbrMaterial => {
+    const h = Math.sin((c * 12.9898 + r * 78.233 + side * 37.719) * 43.17) * 0.5 + 0.5;
+    return {
+      metallic: PBR_PRESETS.acousticTile.metallic,
+      roughness: 0.40 + h * 0.16,
+      clearcoat: 0.14 + h * 0.10,
+      emissive: 0,
+    };
   };
 
   const C_FLOOR: Color4 = pal.floor;
@@ -57,30 +79,48 @@ export function buildStudioEnvironment(
   const C_BRASS: Color4 = [0.78, 0.6, 0.26, 1.0];
 
   // 1. Piso preto + juntas + plataforma de dinamómetro
-  pushPart('box', viewer.matTRS(cx, floorY - 0.09, 0, 0, 0, 0, halfW * 2.1, 0.18, halfZ * 2.12), C_FLOOR, [0.76, 68], 'floor', floorY - 0.02);
+  pushPart('box', viewer.matTRS(cx, floorY - 0.09, 0, 0, 0, 0, halfW * 2.1, 0.18, halfZ * 2.12), C_FLOOR, [0.76, 68], 'floor', floorY - 0.02, PBR_PRESETS.epoxyFloor);
   if (!lowPerf) {
-    for (let gx = -6.4; gx <= 6.41; gx += 3.2) {
-      pushPart('box', viewer.matTRS(cx + gx, floorY + 0.002, 0, 0, 0, 0, 0.035, 0.006, halfZ * 2.02), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02);
+    const seamStepX = cadOn ? 1.6 : 3.2;
+    const seamStepZ = cadOn ? 1.5 : 3.0;
+    for (let gx = -6.4; gx <= 6.41; gx += seamStepX) {
+      pushPart('box', viewer.matTRS(cx + gx, floorY + 0.002, 0, 0, 0, 0, 0.028, 0.006, halfZ * 2.02), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02, PBR_PRESETS.grout);
     }
-    for (let gz = -6.0; gz <= 6.01; gz += 3.0) {
-      pushPart('box', viewer.matTRS(cx, floorY + 0.002, gz, 0, 0, 0, halfW * 2.02, 0.006, 0.035), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02);
+    for (let gz = -6.0; gz <= 6.01; gz += seamStepZ) {
+      pushPart('box', viewer.matTRS(cx, floorY + 0.002, gz, 0, 0, 0, halfW * 2.02, 0.006, 0.028), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02, PBR_PRESETS.grout);
     }
   }
 
   const plinthW = 3.8;
   const plinthD = 2.35;
-  pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.032, 0, 0, 0, 0, plinthW, 0.064, plinthD), C_STEEL_DARK, [0.62, 46]);
+  pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.032, 0, 0, 0, 0, plinthW, 0.064, plinthD), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
   for (const rz of [-0.72, 0.72]) {
-    pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.072, rz, 0, 0, 0, plinthW * 0.94, 0.022, 0.11), C_STEEL_BRUSH, [0.76, 58]);
+    pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.072, rz, 0, 0, 0, plinthW * 0.94, 0.022, 0.11), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
   }
   if (!lowPerf) {
     for (let bx = -1.4; bx <= 1.41; bx += 0.4) {
-      pushPart('box', viewer.matTRS(cx + bx, floorY + 0.066, 0, 0, 0, 0, 0.06, 0.012, 1.16), C_STEEL, [0.66, 48]);
+      pushPart('box', viewer.matTRS(cx + bx, floorY + 0.066, 0, 0, 0, 0, 0.06, 0.012, 1.16), C_STEEL, [0.66, 48], undefined, undefined, PBR_PRESETS.forgedSteel);
     }
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        pushPart('box', viewer.matTRS(cx + sx * (plinthW * 0.46), floorY + 0.068, sz * (plinthD * 0.46), 0, 0, 0, 0.28, 0.014, 0.035), accent, [1.18, -1.0]);
-        pushPart('bevelBox', viewer.matTRS(cx + sx * (plinthW * 0.47), floorY + 0.085, sz * (plinthD * 0.47), 0, 0, 0, 0.14, 0.06, 0.14), C_STEEL, [0.66, 50]);
+        pushPart('box', viewer.matTRS(cx + sx * (plinthW * 0.46), floorY + 0.068, sz * (plinthD * 0.46), 0, 0, 0, 0.28, 0.014, 0.035), accent, [1.18, -1.0], undefined, undefined, PBR_PRESETS.accentEmissive);
+        pushPart('bevelBox', viewer.matTRS(cx + sx * (plinthW * 0.47), floorY + 0.085, sz * (plinthD * 0.47), 0, 0, 0, 0.14, 0.06, 0.14), C_STEEL, [0.66, 50], undefined, undefined, PBR_PRESETS.forgedSteel);
+        if (cadOn) {
+          // Procedural instanced hex anchor bolts around each dyno plinth corner bracket
+          for (const ox of [-0.045, 0.045]) {
+            for (const oz of [-0.045, 0.045]) {
+              pushPart(
+                'hex',
+                viewer.matTRS(cx + sx * (plinthW * 0.47) + ox, floorY + 0.12, sz * (plinthD * 0.47) + oz, 0, 0, 0, 0.014, 0.018, 0.014),
+                C_CHROME,
+                [0.88, 74],
+                undefined,
+                undefined,
+                PBR_PRESETS.chrome
+              );
+            }
+          }
+        }
       }
     }
   }
@@ -106,7 +146,7 @@ export function buildStudioEnvironment(
         for (let c = 0; c < cols; c++) {
           const tx = cx - halfW + 0.18 + (c + 0.5) * tileW;
           const col = tileCols[(c + r * 2) % tileCols.length];
-          pushPart('bevelBox', viewer.matTRS(tx, ty, side * (halfZ - 0.015), 0, 0, 0, tileW * 0.945, tileH * 0.935, 0.065), col, [0.6, 50], clipSide, clipLim);
+          pushPart('bevelBox', viewer.matTRS(tx, ty, side * (halfZ - 0.015), 0, 0, 0, tileW * 0.945, tileH * 0.935, 0.065), col, [0.6, 50], clipSide, clipLim, tilePbr(c, r, side));
         }
       }
     } else {
@@ -131,7 +171,7 @@ export function buildStudioEnvironment(
         for (let c = 0; c < endCols; c++) {
           const tz = -halfZ + 0.18 + (c + 0.5) * endTileZ;
           const col = tileCols[(c + r * 2) % tileCols.length];
-          pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.015, ty, tz, 0, 0, 0, 0.065, tileH * 0.935, endTileZ * 0.945), col, [0.6, 50], 'negX', negXLim);
+          pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.015, ty, tz, 0, 0, 0, 0.065, tileH * 0.935, endTileZ * 0.945), col, [0.6, 50], 'negX', negXLim, tilePbr(c, r, -2));
         }
       }
     } else {
@@ -142,8 +182,8 @@ export function buildStudioEnvironment(
     pushPart('cyl', viewer.matTRS(cx - halfW + 0.24, wallMidY + 0.2, 3.1, 0, 0, 0, 0.18, wallH - 0.5, 0.18), C_STEEL_BRUSH, [0.74, 56], 'negX', negXLim);
     pushPart('bevelBox', viewer.matTRS(cx - halfW + 0.24, floorY + 1.1, 3.1, 0, 0, 0, 0.34, 0.42, 0.44), C_STEEL_DARK, [0.6, 44], 'negX', negXLim);
 
-    // Fine Tuner exclusive engineering & telemetry board mounted on -X wall (opposite garage door)
-    if (appState.isFineTunerEnabled()) {
+    // Engineering & telemetry board mounted on -X wall (opposite garage door), always visible in the garage
+    {
       const brdX = cx - halfW + 0.085;
       const brdY = floorY + 2.55;
       const brdW = 4.25;
@@ -230,7 +270,7 @@ export function buildStudioEnvironment(
           const inDoorSpan = Math.abs(tz) < doorHalfW + 0.08 && ty - tileH * 0.45 < doorTopY + 0.1;
           if (inDoorSpan) continue;
           const col = tileCols[(c + r * 2) % tileCols.length];
-          pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.015, ty, tz, 0, 0, 0, 0.065, tileH * 0.935, endTileZ * 0.945), col, [0.6, 50], 'posX', posXLim);
+          pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.015, ty, tz, 0, 0, 0, 0.065, tileH * 0.935, endTileZ * 0.945), col, [0.6, 50], 'posX', posXLim, tilePbr(c, r, 2));
         }
       }
     } else {
@@ -329,8 +369,35 @@ export function buildStudioEnvironment(
         const colZ = side * (halfZ - 0.2);
         pushPart('box', viewer.matTRS(bx, wallMidY, colZ, 0, 0, 0, 0.24, wallH, 0.06), C_STEEL, [0.7, 52], clipSide, clipLim);
         pushPart('box', viewer.matTRS(bx, wallMidY, colZ - side * 0.08, 0, 0, 0, 0.1, wallH, 0.18), C_STEEL_DARK, [0.62, 44], clipSide, clipLim);
-        pushPart('bevelBox', viewer.matTRS(bx, floorY + 0.03, colZ - side * 0.05, 0, 0, 0, 0.36, 0.06, 0.32), C_STEEL_BRUSH, [0.74, 56], clipSide, clipLim);
-        pushPart('bevelBox', viewer.matTRS(bx, ceilY - 0.28, colZ - side * 0.14, 0, 0, 0, 0.16, 0.34, 0.26), C_STEEL, [0.68, 50], clipSide, clipLim);
+        pushPart('bevelBox', viewer.matTRS(bx, floorY + 0.03, colZ - side * 0.05, 0, 0, 0, 0.36, 0.06, 0.32), C_STEEL_BRUSH, [0.74, 56], clipSide, clipLim, PBR_PRESETS.cncBillet);
+        pushPart('bevelBox', viewer.matTRS(bx, ceilY - 0.28, colZ - side * 0.14, 0, 0, 0, 0.16, 0.34, 0.26), C_STEEL, [0.68, 50], clipSide, clipLim, PBR_PRESETS.forgedSteel);
+        if (cadOn) {
+          // Procedural instanced structural anchor bolts on column baseplates & upper truss gussets
+          for (const ox of [-0.12, 0.12]) {
+            for (const oz of [-0.10, 0.10]) {
+              pushPart(
+                'hex',
+                viewer.matTRS(bx + ox, floorY + 0.072, colZ - side * 0.05 + oz, 0, 0, 0, 0.018, 0.024, 0.018),
+                C_CHROME,
+                [0.88, 74],
+                clipSide,
+                clipLim,
+                PBR_PRESETS.chrome
+              );
+            }
+          }
+          for (const gy of [-0.09, 0.09]) {
+            pushPart(
+              'hex',
+              viewer.matTRS(bx + 0.09, ceilY - 0.28 + gy, colZ - side * 0.14, 0, 0, Math.PI * 0.5, 0.016, 0.022, 0.016),
+              C_CHROME,
+              [0.88, 74],
+              clipSide,
+              clipLim,
+              PBR_PRESETS.chrome
+            );
+          }
+        }
       }
     }
   }

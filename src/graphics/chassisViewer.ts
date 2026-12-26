@@ -40,6 +40,7 @@ import {
 import { EvMotor3DViewer } from './evViewer';
 import { IceMotor3DViewer } from './iceViewer';
 import { buildStudioEnvironment } from './studioEnvironment';
+import { ExhaustParticleSystem, type ExhaustEmitterTip } from './particleSystem';
 import {
   BaseMotor3DViewer,
   type Color4,
@@ -59,6 +60,7 @@ export interface ChassisViewerHooks {
   isBraking: () => boolean;
   isEngineOn?: () => boolean;
   getEngineRpm?: () => number;
+  getThrottlePct?: () => number;
   getGear?: () => number;
   getOutputDriveScale?: () => number;
   getWheelSpeedKmh: () => number;
@@ -138,6 +140,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     geared: boolean;
   } | null = null;
   private explodeGuides: Array<{ base: Vec3; delta: Vec3; col: Color4 }> = [];
+  private exhaustTips: ExhaustEmitterTip[] = [];
+  private exhaustParticles = new ExhaustParticleSystem(280);
 
   private clearOwnedMeshes(): void {
     for (const m of this.ownedMeshes) {
@@ -404,9 +408,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
   public rebuildEnv(): void {
     const accent: Color4 = [0.22, 0.78, 0.74, 1.0];
-    this.envOpaque = buildStudioEnvironment(this, { floorY: -1.35, accent });
-    this._staticSorted = false;
-    this._needsRender = true;
+    this.setEnvParts(buildStudioEnvironment(this, { floorY: -1.35, accent }));
   }
 
   public loop(now: number): void {
@@ -454,12 +456,38 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     const camMoving = this.stepCamera(dt);
     const exploding = this.stepExplode(dt);
+    const isEvSnap = this.engineSnapshot?.mode === 'electric';
+    const cadParticlesOn = appState.isCadRealismEnabled() && !perfOn && !isEvSnap;
+    if (cadParticlesOn && this.exhaustTips.length > 0) {
+      const iceCfg = this.engineSnapshot?.config as Partial<IceConfig> | undefined;
+      const maxRpm = Math.max(1000, iceCfg?.max_rpm || 7000);
+      const isOnNow = Boolean(this.hooks.isEngineOn ? this.hooks.isEngineOn() : engRpm > 5);
+      const thr01 = this.hooks.getThrottlePct
+        ? Math.max(0, Math.min(1, this.hooks.getThrottlePct() / 100))
+        : 0;
+      this.exhaustParticles.updateExhaust({
+        dt,
+        isOn: isOnNow,
+        rpmRatio: Math.max(0, engRpm / maxRpm),
+        throttle01: thr01,
+        gear: this.hooks.getGear ? this.hooks.getGear() : 1,
+        fuel: iceCfg?.combustivel || 'Gasolina 98',
+        muffler: iceCfg?.exhaust_muffler || 'sport',
+        isRotary: iceCfg?.formato === 'Wankel',
+        isTurbo: /turbo/i.test(iceCfg?.admissao || ''),
+        tips: this.exhaustTips,
+        scale: 0.92,
+      });
+    } else if (!cadParticlesOn && this.exhaustParticles.getActiveCount() > 0) {
+      this.exhaustParticles.clear();
+    }
     const shouldRender =
       this._needsRender ||
       camMoving ||
       exploding ||
       speedKmh > 0.2 ||
       engRpm > 5 ||
+      this.exhaustParticles.getActiveCount() > 0 ||
       Boolean(this.hooks.isEngineOn && this.hooks.isEngineOn()) ||
       this.hooks.isRollRunning() ||
       this.hooks.isBraking() ||
@@ -1124,6 +1152,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
 
     // ================= 3. EXHAUST HEADERS, CATALYTIC CONVERTER, MIDPIPE & REAR MUFFLERS =================
+    this.exhaustTips = [];
     const bankSides = dualBank ? [-1, 1] : [-1];
     const bankPorts = Math.max(2, Math.min(6, dims.perBank));
     for (const sideSgn of bankSides) {
@@ -1158,6 +1187,16 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
             exhaustMeta,
             sideSgn
           );
+          this.exhaustTips.push({
+            x: muffX + 0.27,
+            y: railY - 0.07,
+            z: muffZ + tipDz,
+            dx: 1,
+            dy: 0.04,
+            dz: 0,
+            r: 0.036,
+            hot: true,
+          });
         }
       } else {
         const collX = engX + halfLen + 0.08;
@@ -1216,6 +1255,16 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
             exhaustMeta,
             sideSgn
           );
+          this.exhaustTips.push({
+            x: muffX + 0.33,
+            y: muffY,
+            z: muffZ + tipDz,
+            dx: 1,
+            dy: 0.04,
+            dz: 0,
+            r: 0.038,
+            hot: true,
+          });
         }
       }
     }
@@ -1388,7 +1437,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     this.explodeGuides = [];
     this.staticOpaque = [];
     this.staticTrans = [];
-    if (this.envOpaque.length === 0) {
+    if (!this.hasEnv()) {
       this.rebuildEnv();
     }
 
@@ -2645,6 +2694,11 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // Crisp CAD blueprint alignment guide stems when exploded view is active
     this.drawExplodeGuides(this.getExplodeScale());
+
+    // CAD Realism volumetric exhaust smoke & overrun/shift backfire particles
+    if (appState.isCadRealismEnabled() && lowPerf < 0.5 && this.exhaustParticles.getActiveCount() > 0) {
+      this.drawParticles(this.exhaustParticles, viewProj);
+    }
 
     if (this.hiMeshes) this.meshes = this.hiMeshes;
   }
