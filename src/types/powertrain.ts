@@ -111,7 +111,10 @@ export type WheelDesign =
   | 'bbs_rs'
   | 'minilite'
   | 'te37'
-  | 'wire';
+  | 'wire'
+  | 'oz_ultraleggera'
+  | 'oz_superturismo'
+  | 'oz_rally';
 export type WheelMaterial = 'steel' | 'cast_alu' | 'forged_alu' | 'magnesium' | 'carbon';
 export type WheelFinish = 'silver' | 'anthracite' | 'bronze' | 'gold' | 'white';
 export type TireCompound =

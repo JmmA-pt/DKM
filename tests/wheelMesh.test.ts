@@ -5,7 +5,8 @@ import type { TireCompound, WheelDesign } from '../src/types/powertrain';
 import { checkSolid } from './engineFixtures';
 
 const DESIGNS: WheelDesign[] = ['multi_spoke', 'five_spoke', 'mesh', 'steel_holes', 'aero_cover', 'beadlock',
-  'fuchs', 'montecarlo', 'f40', 'teledial', 'bbs_rs', 'minilite', 'te37', 'wire'];
+  'fuchs', 'montecarlo', 'f40', 'teledial', 'bbs_rs', 'minilite', 'te37', 'wire',
+  'oz_ultraleggera', 'oz_superturismo', 'oz_rally'];
 const COMPOUNDS: TireCompound[] = ['eco', 'touring', 'sport', 'semi_slick', 'slick', 'wet', 'all_terrain', 'drag'];
 const DETAILS = ['hi', 'lo'] as const;
 

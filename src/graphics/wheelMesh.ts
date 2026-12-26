@@ -399,7 +399,8 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo', part?: 'lip' 
   const hubR = 0.064 * Math.sqrt(rimR / 0.25);
   const zTip = zr - step - (step > 0.004 ? 0.002 : Math.min(0.008, depth * 0.2));
   const T = clamp(zTip - faceBackZ, 0.006, design === 'steel_holes' || design === 'aero_cover' ? 0.012 : 0.03);
-  const concave = design === 'aero_cover' || design === 'wire' ? 0 : clamp(zTip - T - faceBackZ, 0, 0.045);
+  const flat = design === 'aero_cover' || design === 'wire' || design === 'oz_rally';
+  const concave = flat ? 0 : clamp(zTip - T - faceBackZ, 0, 0.045);
   const zHub = zTip - concave;
   const dish = (r: number) => {
     const t = clamp((r - hubR) / (lipIn - hubR), 0, 1);
@@ -511,6 +512,25 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo', part?: 'lip' 
         const a = (TAU * (k + (drop ? 0.5 : 0))) / n;
         spoke(row, a, a + (drop ? -0.5 : 0.5), () => wire);
       }
+    }
+  } else if (design === 'oz_ultraleggera') {
+    for (let k = 0; k < 12; k++) {
+      const pair = Math.PI / 2 + (TAU * Math.floor(k / 2)) / 6;
+      const dir = k % 2 ? 1 : -1;
+      spoke(f, pair + dir * 0.16, pair + dir * 0.19, (t) => s * (0.026 - 0.014 * Math.sin(Math.PI * 0.6 * t)));
+    }
+  } else if (design === 'oz_superturismo') {
+    for (let k = 0; k < 15; k++) {
+      const a = Math.PI / 2 + (TAU * k) / 15;
+      spoke(f, a, a, (t) => s * (0.024 - 0.012 * t + 0.01 * t ** 6), { lift: Math.min(0.002, T * 0.25) });
+    }
+    if (hi) ring(f, hubR * 0.9, hubR * 1.4, 45);
+  } else if (design === 'oz_rally') {
+    // Short spokes that overlap the edge of a big flat disc
+    ring(f, hubR * 0.9, rimR * 0.62, hi ? 60 : 15);
+    for (let k = 0; k < 15; k++) {
+      const a = Math.PI / 2 + (TAU * k) / 15;
+      spoke(f, a, a, (t) => s * (0.026 + 0.006 * t), { base: rimR * 0.52, lift: -0.003 });
     }
   } else {
     // beadlock: stubby spokes and a bolted ring clamping the outer bead
