@@ -262,9 +262,9 @@ function spoke(
   from: number,
   to: number,
   width: (t: number) => number,
-  opts: { tip?: number; groove?: number; lift?: number } = {}
+  opts: { base?: number; tip?: number; groove?: number; lift?: number } = {}
 ): void {
-  const r0 = f.hubR * 0.7;
+  const r0 = opts.base ?? f.hubR * 0.7;
   const tip = opts.tip ?? f.rimR - 0.005;
   const steps = f.hi ? 6 : 2;
   const groove = f.hi ? opts.groove ?? 0 : 0;
@@ -323,8 +323,10 @@ function pierced(
   open: (t: number) => number,
   twist: (t: number) => number = () => 0
 ): void {
-  const na = f.hi ? (count > 12 ? 3 : 4) : 1;
-  const steps = f.hi ? 8 : 2;
+  // Few openings leave wide webs, which need more facets to look round
+  const few = count < 8;
+  const na = f.hi ? (count > 12 ? 3 : few ? 8 : 4) : few ? 3 : 1;
+  const steps = f.hi ? (few ? 10 : 8) : 2;
   const pitch = TAU / count;
   ring(f, f.hubR * 0.7, r0, count * na);
   ring(f, r1, f.rimR - 0.004, count * na);
@@ -359,15 +361,22 @@ function hexes(b: SolidBuilder, count: number, pcd: number, r: number, z0: numbe
   }
 }
 
-export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
+/** Designs with a stepped lip in front of the face, and those among them whose lip is always polished. */
+const STEPPED: WheelDesign[] = ['mesh', 'fuchs', 'f40', 'bbs_rs'];
+export const POLISHED_LIP: WheelDesign[] = ['fuchs', 'bbs_rs'];
+
+/** The whole rim, or just its barrel with the lip / its face, to paint them apart. */
+export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo', part?: 'lip' | 'face'): MeshData {
   const { rimR, halfW, design, faceBackZ } = i;
   const hi = detail === 'hi';
   const b = new SolidBuilder();
   const zr = halfW * 0.86;
   const depth = zr - faceBackZ;
   const lipIn = rimR - 0.01;
-  // Polished stepped lip of the mesh design, only as deep as the face room allows
-  const step = design === 'mesh' ? clamp(depth - 0.009, 0, 0.016) : 0;
+  // Stepped lip, only as deep as the face room allows
+  const step = !STEPPED.includes(design)
+    ? 0
+    : design === 'mesh' ? clamp(depth - 0.009, 0, 0.016) : clamp(Math.min(depth * 0.5, depth - 0.009), 0, 0.034);
 
   const barrel: P2[] = [
     [-zr, rimR + 0.012],
@@ -384,12 +393,13 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
       : ([[zr, rimR - 0.006], [zr - 0.004, lipIn]] as P2[])),
     [-zr, lipIn],
   ];
-  b.lathe(AXIS, barrel, hi ? 60 : 28, true);
+  if (part !== 'face') b.lathe(AXIS, barrel, hi ? 60 : 28, true);
+  if (part === 'lip') return b.build();
 
   const hubR = 0.064 * Math.sqrt(rimR / 0.25);
   const zTip = zr - step - (step > 0.004 ? 0.002 : Math.min(0.008, depth * 0.2));
   const T = clamp(zTip - faceBackZ, 0.006, design === 'steel_holes' || design === 'aero_cover' ? 0.012 : 0.03);
-  const concave = design === 'aero_cover' ? 0 : clamp(zTip - T - faceBackZ, 0, 0.045);
+  const concave = design === 'aero_cover' || design === 'wire' ? 0 : clamp(zTip - T - faceBackZ, 0, 0.045);
   const zHub = zTip - concave;
   const dish = (r: number) => {
     const t = clamp((r - hubR) / (lipIn - hubR), 0, 1);
@@ -405,6 +415,8 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
     back: (r) => Math.max(faceBackZ, dish(r) - T),
   };
   const s = rimR / 0.25;
+  // Where the spokes end inside the flange of a stepped lip
+  const flangeR = step > 0.004 ? rimR - 0.019 : undefined;
 
   if (design === 'five_spoke') {
     for (let k = 0; k < 5; k++) {
@@ -422,12 +434,9 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
       const dir = k % 2 ? 1 : -1;
       const a = (TAU * Math.floor(k / 2)) / 10;
       spoke(f, a, a + dir * 0.55, (t) => s * (0.019 - 0.004 * t), {
-        tip: step > 0.004 ? rimR - 0.019 : undefined,
+        tip: flangeR,
         lift: dir > 0 ? Math.min(0.003, T * 0.25) : 0,
       });
-    }
-    if (hi && step > 0.004) {
-      hexes(b, 24, rimR - 0.0175, 0.005, zr - step - 0.001, zr - step + 0.006, TAU / 48);
     }
   } else if (design === 'steel_holes') {
     const rc = hubR + (lipIn - hubR) * 0.56;
@@ -442,6 +451,67 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
       (t) => 0.055 * Math.sqrt(Math.sin(Math.PI * t)),
       (t) => (TAU / 18) * 1.25 * t * t
     );
+  } else if (design === 'fuchs') {
+    for (let k = 0; k < 5; k++) {
+      const a = Math.PI / 2 + (TAU * k) / 5;
+      spoke(f, a, a, (t) => s * (0.05 + 0.085 * Math.sin(Math.PI * 0.62 * t)), { tip: flangeR });
+    }
+  } else if (design === 'montecarlo') {
+    for (let k = 0; k < 20; k++) {
+      const a = (TAU * k) / 20;
+      spoke(f, a, a, (t) => s * (0.013 + 0.004 * t), { lift: Math.min(0.002, T * 0.25) });
+    }
+    if (hi) {
+      ring(f, hubR * 0.9, hubR * 1.45, 40);
+      ring(f, rimR * 0.68, rimR * 0.73, 60);
+    }
+  } else if (design === 'f40') {
+    for (let k = 0; k < 5; k++) {
+      const a = Math.PI / 2 + (TAU * k) / 5;
+      spoke(f, a, a, (t) => s * (0.158 - 0.055 * t), { tip: flangeR });
+    }
+  } else if (design === 'teledial') {
+    const rc = (hubR + lipIn) / 2;
+    const a = (lipIn - hubR) * 0.4;
+    pierced(f, 5, rc - a, rc + a, (t) => {
+      const r = rc + a * (2 * t - 1);
+      return Math.acos(Math.min(1, (r * r + rc * rc - a * a) / (2 * r * rc)));
+    });
+  } else if (design === 'bbs_rs') {
+    // Every spoke leans one and a half pitches, so they cross twice and meet in V's at the rim
+    const n = hi ? 20 : 10;
+    for (let k = 0; k < 2 * n; k++) {
+      const dir = k % 2 ? 1 : -1;
+      const a = (TAU * Math.floor(k / 2)) / n;
+      spoke(f, a, a + (dir * 1.5 * TAU) / n, () => s * 0.013, {
+        base: hi ? hubR * 1.35 : undefined,
+        tip: flangeR,
+        lift: Math.min(0.002, T * 0.25) * (dir > 0 ? 2 : 1),
+      });
+    }
+    if (hi) ring(f, hubR * 0.9, hubR * 1.5, 40);
+  } else if (design === 'minilite') {
+    for (let k = 0; k < 8; k++) {
+      const a = Math.PI / 8 + (TAU * k) / 8;
+      spoke(f, a, a, (t) => s * (0.036 + 0.03 * Math.sin(Math.PI * 0.8 * t) + 0.02 * t ** 6));
+    }
+    if (hi) ring(f, rimR * 0.87, rimR - 0.004, 60);
+  } else if (design === 'te37') {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI / 2 + (TAU * k) / 6;
+      spoke(f, a, a, (t) => s * (0.066 - 0.022 * t + 0.03 * t ** 6));
+    }
+  } else if (design === 'wire') {
+    // Two layers of thin wires, laced both ways
+    const n = hi ? 24 : 10;
+    const wire = 0.0055;
+    for (const drop of [0, Math.max(0, T - wire)]) {
+      const row: Face = { ...f, front: (r) => dish(r) - drop, back: (r) => dish(r) - drop - wire };
+      for (let k = 0; k < n; k++) {
+        const a = (TAU * (k + (drop ? 0.5 : 0))) / n;
+        spoke(row, a, a + (drop ? -0.5 : 0.5), () => wire);
+      }
+    }
   } else {
     // beadlock: stubby spokes and a bolted ring clamping the outer bead
     for (let k = 0; k < 8; k++) {
@@ -450,6 +520,10 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
     }
     b.tube(AXIS, zr - 0.006, zr + 0.003, rimR - 0.024, rimR + 0.011, hi ? 60 : 28);
     if (hi) hexes(b, 20, rimR - 0.008, 0.0085, zr + 0.002, zr + 0.012);
+  }
+
+  if (hi && step > 0.004 && design !== 'fuchs') {
+    hexes(b, design === 'mesh' ? 24 : 30, rimR - 0.0175, 0.005, zr - step - 0.001, zr - step + 0.006, TAU / 48);
   }
 
   const zPad = zHub + 0.004;
@@ -461,12 +535,22 @@ export function buildRimMesh(i: RimMeshInput, detail: 'hi' | 'lo'): MeshData {
     return b.build();
   }
   b.cylinder(AXIS, zBack, zPad, hubR, hi ? 32 : 20);
+  if (design === 'f40' || design === 'wire') {
+    // Centre lock: one big nut, with ears on the wire wheel
+    const h = Math.min(0.016, halfW + 0.003 - zPad);
+    b.cylinder(AXIS, zPad - 0.002, zPad + h * 0.75, hubR * 0.52, design === 'f40' ? 6 : 16);
+    b.cylinder(AXIS, zPad + h * 0.6, zPad + h, hubR * 0.3, 12);
+    if (design === 'wire') {
+      b.box(-hubR * 1.05, hubR * 1.05, -hubR * 0.17, hubR * 0.17, zPad + h * 0.06, zPad + h * 0.6, 0.001);
+    }
+    return b.build();
+  }
   const capR = hubR * (design === 'steel_holes' ? 0.46 : 0.38);
   b.lathe(
     AXIS,
     [[zPad - 0.002, 0], [zPad - 0.002, capR], [zPad + 0.009, capR], [zPad + 0.012, capR * 0.7], [zPad + 0.012, 0]],
     hi ? 24 : 10
   );
-  if (hi) hexes(b, 5, hubR * 0.7, hubR * 0.13, zPad - 0.001, zPad + 0.009, Math.PI / 2);
+  if (hi) hexes(b, 5, hubR * 0.7, hubR * 0.13, zPad - 0.001, zPad + 0.009, design === 'fuchs' ? -Math.PI / 2 : Math.PI / 2);
   return b.build();
 }

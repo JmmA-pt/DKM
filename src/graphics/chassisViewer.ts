@@ -61,7 +61,7 @@ import {
   type Spec2,
   type Vec3,
 } from './webglCore';
-import { buildRimMesh, buildTireMesh, WHEEL_UNITS_PER_MM } from './wheelMesh';
+import { buildRimMesh, buildTireMesh, POLISHED_LIP, WHEEL_UNITS_PER_MM } from './wheelMesh';
 
 export type ChassisFocusView = 'all' | 'drivetrain' | 'diff' | 'brakes' | 'suspension';
 
@@ -170,6 +170,9 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     rearTire: MeshBuffer;
     frontRim: MeshBuffer;
     rearRim: MeshBuffer;
+    /** Barrel and lip, when they are polished apart from the painted face. */
+    frontLip: MeshBuffer | null;
+    rearLip: MeshBuffer | null;
   } | null = null;
   private iceModel: IceMotor3DViewer | null = null;
   private evModel: EvMotor3DViewer | null = null;
@@ -252,17 +255,25 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     const old = this.wheelMeshes;
     if (old?.key === key) return;
     if (old) {
-      for (const m of new Set([old.frontTire, old.rearTire, old.frontRim, old.rearRim])) this.releaseMesh(m);
+      for (const m of new Set([old.frontTire, old.rearTire, old.frontRim, old.rearRim, old.frontLip, old.rearLip])) {
+        if (m) this.releaseMesh(m);
+      }
     }
     const same = (p: object, q: object) => JSON.stringify(p) === JSON.stringify(q);
     const frontTire = this.makeMesh(buildTireMesh(tyres[0], detail));
-    const frontRim = this.makeMesh(buildRimMesh(rims[0], detail));
+    const polished = POLISHED_LIP.includes(setup.wheel_design);
+    const face = (r: (typeof rims)[number]) => this.makeMesh(buildRimMesh(r, detail, polished ? 'face' : undefined));
+    const lip = (r: (typeof rims)[number]) => (polished ? this.makeMesh(buildRimMesh(r, detail, 'lip')) : null);
+    const frontRim = face(rims[0]);
+    const frontLip = lip(rims[0]);
     this.wheelMeshes = {
       key,
       frontTire,
       rearTire: same(...tyres) ? frontTire : this.makeMesh(buildTireMesh(tyres[1], detail)),
       frontRim,
-      rearRim: same(...rims) ? frontRim : this.makeMesh(buildRimMesh(rims[1], detail)),
+      rearRim: same(...rims) ? frontRim : face(rims[1]),
+      frontLip,
+      rearLip: same(...rims) ? frontLip : lip(rims[1]),
     };
   }
 
@@ -2737,6 +2748,8 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
         const rimMeta = { ...this.cornerMeta(M.wheelRim, signX, side), ...size };
         const tyreMeta = { ...this.cornerMeta(M.wheelTire, signX, side), ...size };
         this.drawDynamicItem(isFront ? meshes!.frontRim : meshes!.rearRim, null, model, finish.color, finish.spec, rimMeta);
+        const lip = isFront ? meshes!.frontLip : meshes!.rearLip;
+        if (lip) this.drawDynamicItem(lip, null, model, C_CHROME_PIPE, S_CHROME, rimMeta);
         this.drawDynamicItem(isFront ? meshes!.frontTire : meshes!.rearTire, null, model, C_TYRE, S_TYRE, tyreMeta);
         // Hover stand-ins: the rim's sticks out a little further, so it wins inside the tyre
         const proxy = (r: number, len: number) => this.matTRS(ax, wheelY, z, Math.PI * 0.5, 0, 0, r, len, r);

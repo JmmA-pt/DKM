@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildRimMesh, buildTireMesh, WHEEL_UNITS_PER_MM } from '../src/graphics/wheelMesh';
+import { buildRimMesh, buildTireMesh, POLISHED_LIP, WHEEL_UNITS_PER_MM } from '../src/graphics/wheelMesh';
 import type { MeshData } from '../src/graphics/webglCore';
 import type { TireCompound, WheelDesign } from '../src/types/powertrain';
 import { checkSolid } from './engineFixtures';
 
-const DESIGNS: WheelDesign[] = ['multi_spoke', 'five_spoke', 'mesh', 'steel_holes', 'aero_cover', 'beadlock'];
+const DESIGNS: WheelDesign[] = ['multi_spoke', 'five_spoke', 'mesh', 'steel_holes', 'aero_cover', 'beadlock',
+  'fuchs', 'montecarlo', 'f40', 'teledial', 'bbs_rs', 'minilite', 'te37', 'wire'];
 const COMPOUNDS: TireCompound[] = ['eco', 'touring', 'sport', 'semi_slick', 'slick', 'wet', 'all_terrain', 'drag'];
 const DETAILS = ['hi', 'lo'] as const;
 
@@ -76,6 +77,16 @@ describe('wheel procedural solids (wheelMesh)', () => {
           expect(intrusions, label).toBe(0);
         }
       }
+    }
+  });
+
+  it('splits a rim into lip and face without losing anything', () => {
+    for (const design of POLISHED_LIP) {
+      const input = { ...SIZES[2], design, faceBackZ: 0.02 };
+      const [all, lip, face] = [undefined, 'lip', 'face'].map((p) => buildRimMesh(input, 'hi', p as 'lip' | undefined));
+      checkSolid(lip, `${design} lip`);
+      checkSolid(face, `${design} face`);
+      expect(lip.idx.length + face.idx.length).toBe(all.idx.length);
     }
   });
 

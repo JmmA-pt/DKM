@@ -97,7 +97,21 @@ export type SuspensionMaterial =
 
 export type EnginePosition = 'front' | 'mid' | 'mid_rear' | 'rear';
 
-export type WheelDesign = 'multi_spoke' | 'five_spoke' | 'mesh' | 'steel_holes' | 'aero_cover' | 'beadlock';
+export type WheelDesign =
+  | 'multi_spoke'
+  | 'five_spoke'
+  | 'mesh'
+  | 'steel_holes'
+  | 'aero_cover'
+  | 'beadlock'
+  | 'fuchs'
+  | 'montecarlo'
+  | 'f40'
+  | 'teledial'
+  | 'bbs_rs'
+  | 'minilite'
+  | 'te37'
+  | 'wire';
 export type WheelMaterial = 'steel' | 'cast_alu' | 'forged_alu' | 'magnesium' | 'carbon';
 export type WheelFinish = 'silver' | 'anthracite' | 'bronze' | 'gold' | 'white';
 export type TireCompound =
