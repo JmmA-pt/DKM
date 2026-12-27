@@ -528,6 +528,24 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     const isEn = appState.appLang === 'en';
     const kickerEl = document.getElementById('chassis-transfer-kicker');
     const titleEl = document.getElementById('chassis-transfer-title');
+    const skipBtn = document.getElementById('chassis-transfer-skip') as HTMLButtonElement | null;
+    const barFill = document.getElementById('chassis-transfer-bar-fill') as HTMLElement | null;
+    const timerEl = document.getElementById('chassis-transfer-timer');
+    const statusEl = document.getElementById('chassis-transfer-status');
+
+    const statusLines = isEn
+      ? [
+          'Securing powertrain mounts & telemetry harness...',
+          'In transit to Dyno Bay 01 — scanning chassis geometry...',
+          'Braking into dyno bay — unlocking roller pit & doors...',
+          'Dyno Bay 01 unlocked — entering Chassis & Dynamics Garage.',
+        ]
+      : [
+          'A fixar apoios do motor e cablagem de telemetria...',
+          'Em trânsito para a Baia 01 — a analisar geometria do chassis...',
+          'A travar na entrada da baia — a abrir portão e fosso 4WD...',
+          'Baia 01 pronta — a entrar na Garagem de Chassis & Dinâmica.',
+        ];
 
     if (kickerEl) {
       kickerEl.textContent = isEn ? 'GARAGE TRANSFER · CHASSIS' : 'NOVA GARAGEM · CHASSIS';
@@ -535,9 +553,37 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     if (titleEl) {
       titleEl.textContent = isEn ? 'CHASSIS & DYNAMICS GARAGE' : 'GARAGEM DE CHASSIS & DINÂMICA';
     }
+    if (skipBtn) {
+      skipBtn.textContent = isEn ? 'Skip ⏭' : 'Saltar ⏭';
+    }
 
     const vanMover = document.getElementById('chassis-van-mover') as HTMLElement | null;
-    if (vanMover) vanMover.style.transform = 'translateX(-110px)';
+    const vanBody = document.getElementById('chassis-van-body') as SVGGElement | null;
+    const brakeGlow = document.getElementById('chassis-brake-glow');
+    const wheelEls = [
+      document.getElementById('chassis-wheel-rear'),
+      document.getElementById('chassis-wheel-mid'),
+      document.getElementById('chassis-wheel-front'),
+    ];
+    const hangarsEl = document.getElementById('chassis-bg-hangars') as HTMLElement | null;
+    const lampsEl = document.getElementById('chassis-bg-lamps') as HTMLElement | null;
+    const dashesEl = document.getElementById('chassis-road-dashes') as HTMLElement | null;
+    const speedLinesEl = document.getElementById('chassis-speed-lines') as HTMLElement | null;
+    const portalEl = document.getElementById('chassis-garage-portal') as HTMLElement | null;
+    const portalDoorEl = document.getElementById('chassis-portal-door') as HTMLElement | null;
+    const fxCanvas = document.getElementById('chassis-transfer-fx') as HTMLCanvasElement | null;
+
+    if (vanMover) vanMover.style.transform = 'translateX(-220px)';
+    if (vanBody) vanBody.style.transform = '';
+    if (brakeGlow) brakeGlow.classList.remove('is-braking');
+    if (portalEl) {
+      portalEl.classList.remove('is-arriving', 'is-open');
+      portalEl.style.transform = 'translateX(36px)';
+    }
+    if (portalDoorEl) portalDoorEl.style.transform = 'translateY(0%)';
+    if (barFill) barFill.style.width = '0%';
+    if (timerEl) timerEl.textContent = '5.0s';
+    if (statusEl) statusEl.textContent = statusLines[0];
 
     if (chassisTransferOverlay) {
       chassisTransferOverlay.hidden = false;
@@ -546,42 +592,284 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       chassisTransferOverlay.classList.add('is-active');
     }
 
+    // Setup lightweight 2D particle canvas for exhaust smoke, road sparks & wind streaks
+    let fxCtx: CanvasRenderingContext2D | null = null;
+    let fxW = 580;
+    let fxH = 152;
+    if (fxCanvas) {
+      const stageRect = fxCanvas.parentElement?.getBoundingClientRect();
+      fxW = Math.max(280, Math.round(stageRect?.width || 580));
+      fxH = Math.max(120, Math.round(stageRect?.height || 152));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      fxCanvas.width = Math.round(fxW * dpr);
+      fxCanvas.height = Math.round(fxH * dpr);
+      fxCtx = fxCanvas.getContext('2d');
+      if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    interface TransferParticle {
+      kind: 'smoke' | 'spark' | 'dust';
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      age: number;
+      maxAge: number;
+      r0: number;
+      r1: number;
+      alpha: number;
+    }
+    const particles: TransferParticle[] = [];
+    let smokeAccum = 0;
+    let sparkAccum = 0;
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const DURATION_MS = reduceMotion ? 650 : 5000;
+
     const prepPromise = Promise.resolve(hooks.onPrepareMode?.('chassis'));
-    const DURATION_MS = 5000;
     const startMs = performance.now();
+    let lastMs = startMs;
+    let finished = false;
+    let wheelDeg = 0;
+    let bgScrollPx = 0;
+
+    const cleanupListeners = () => {
+      skipBtn?.removeEventListener('click', onSkip);
+      window.removeEventListener('keydown', onKeySkip);
+    };
+
+    const finishTransfer = () => {
+      if (finished) return;
+      finished = true;
+      cleanupListeners();
+      if (chassisTransferRaf !== null) {
+        cancelAnimationFrame(chassisTransferRaf);
+        chassisTransferRaf = null;
+      }
+      if (barFill) barFill.style.width = '100%';
+      if (timerEl) timerEl.textContent = '0.0s';
+      void prepPromise.then(() => {
+        enterPowertrainMode('chassis');
+        isLaunchingMode = false;
+        if (chassisTransferOverlay) {
+          chassisTransferOverlay.classList.remove('is-active');
+          chassisTransferOverlay.classList.add('is-fading-out');
+          if (chassisTransferFadeTimer) clearTimeout(chassisTransferFadeTimer);
+          chassisTransferFadeTimer = setTimeout(() => {
+            chassisTransferFadeTimer = null;
+            if (chassisTransferOverlay) {
+              chassisTransferOverlay.classList.remove('is-fading-out');
+              chassisTransferOverlay.hidden = true;
+            }
+          }, 280);
+        }
+      });
+    };
+
+    const onSkip = () => finishTransfer();
+    const onKeySkip = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ') {
+        e.preventDefault();
+        finishTransfer();
+      }
+    };
+    skipBtn?.addEventListener('click', onSkip);
+    window.addEventListener('keydown', onKeySkip);
+
+    const smooth01 = (t: number) => {
+      const x = Math.max(0, Math.min(1, t));
+      return x * x * (3 - 2 * x);
+    };
 
     const tick = (now: number) => {
+      if (finished) return;
       const elapsed = Math.max(0, now - startMs);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) * 0.001));
+      lastMs = now;
       const frac = Math.min(1, elapsed / DURATION_MS);
 
+      // 3-phase speed profile (km/h): Launch (0-20%) -> Cruise (20-72%) -> Brake into Bay (72-100%)
+      let speedKmh = 0;
+      let pitchDeg = 0;
+      let braking = false;
+      if (frac < 0.20) {
+        const u = smooth01(frac / 0.20);
+        speedKmh = 86 * u;
+        pitchDeg = -1.65 * Math.sin(u * Math.PI); // rear squat on launch
+      } else if (frac < 0.72) {
+        const u = (frac - 0.20) / 0.52;
+        speedKmh = 86 + Math.sin(u * Math.PI) * 6;
+        pitchDeg = Math.sin(elapsed * 0.022) * 0.35; // gentle highway suspension
+      } else {
+        const u = smooth01((frac - 0.72) / 0.28);
+        speedKmh = 86 * (1 - u);
+        braking = speedKmh > 6;
+        pitchDeg = 2.1 * Math.sin(u * Math.PI); // nose-dive under braking, settling level at stop
+      }
+
+      const speedNorm = speedKmh / 92;
+      const bobY = speedNorm > 0.04 ? Math.sin(elapsed * 0.028) * (0.9 + speedNorm * 1.1) : 0;
+
+      // Truck screen X: enters smoothly from left, cruises near center, pulls into DYNO 01 bay on right
+      const roadW = vanMover?.parentElement?.clientWidth || fxW;
+      const startX = -215;
+      const cruiseX = Math.max(36, roadW * 0.24);
+      const bayStopX = Math.max(cruiseX + 60, roadW - 224);
+      let truckX: number;
+      if (frac < 0.22) {
+        const u = smooth01(frac / 0.22);
+        truckX = startX + (cruiseX - startX) * u;
+      } else if (frac < 0.70) {
+        const u = (frac - 0.22) / 0.48;
+        truckX = cruiseX + (bayStopX - cruiseX) * 0.26 * u;
+      } else {
+        const u = smooth01((frac - 0.70) / 0.30);
+        const midX = cruiseX + (bayStopX - cruiseX) * 0.26;
+        truckX = midX + (bayStopX - midX) * u;
+      }
+
       if (vanMover) {
-        const roadW = vanMover.parentElement?.clientWidth || 500;
-        const startX = -150;
-        const endX = roadW + 20;
-        const curX = startX + (endX - startX) * frac;
-        vanMover.style.transform = `translateX(${curX.toFixed(1)}px)`;
+        vanMover.style.transform = `translateX(${truckX.toFixed(1)}px)`;
+      }
+      if (vanBody) {
+        vanBody.style.transform = `translateY(${bobY.toFixed(2)}px) rotate(${pitchDeg.toFixed(2)}deg)`;
+      }
+      if (brakeGlow) {
+        brakeGlow.classList.toggle('is-braking', braking);
+      }
+
+      // Spin all 3 wheel axles proportionally to velocity
+      wheelDeg = (wheelDeg + speedNorm * 980 * dt) % 360;
+      for (const wEl of wheelEls) {
+        if (wEl) wEl.style.transform = `rotate(${wheelDeg.toFixed(1)}deg)`;
+      }
+
+      // Parallax scenery scroll driven by actual truck velocity
+      bgScrollPx += speedNorm * 320 * dt;
+      if (dashesEl) {
+        dashesEl.style.transform = `translateX(-${(bgScrollPx % 56).toFixed(1)}px)`;
+      }
+      if (lampsEl) {
+        lampsEl.style.transform = `translateX(-${((bgScrollPx * 0.55) % 180).toFixed(1)}px)`;
+      }
+      if (hangarsEl) {
+        hangarsEl.style.transform = `translateX(-${((bgScrollPx * 0.22) % 240).toFixed(1)}px)`;
+      }
+      if (speedLinesEl) {
+        speedLinesEl.style.opacity = (Math.max(0, speedNorm - 0.25) * 0.95).toFixed(2);
+      }
+
+      // Garage portal slides in & lifts segmented door during final approach
+      if (portalEl) {
+        const approachU = smooth01((frac - 0.56) / 0.28);
+        portalEl.style.transform = `translateX(${((1 - approachU) * 38).toFixed(1)}px)`;
+        portalEl.classList.toggle('is-arriving', frac > 0.62);
+        portalEl.classList.toggle('is-open', frac > 0.76);
+      }
+      if (portalDoorEl) {
+        const doorOpen = smooth01((frac - 0.66) / 0.24);
+        portalDoorEl.style.transform = `translateY(-${(doorOpen * 92).toFixed(1)}%)`;
+      }
+
+      // Update 2D Canvas particles (exhaust stack smoke + braking/road sparks + wind dust)
+      if (fxCtx) {
+        const exhaustX = truckX + 124;
+        const exhaustY = fxH - 92;
+        smokeAccum += dt * (8 + speedNorm * 22);
+        while (smokeAccum >= 1) {
+          smokeAccum -= 1;
+          particles.push({
+            kind: 'smoke',
+            x: exhaustX + (Math.random() - 0.5) * 4,
+            y: exhaustY + (Math.random() - 0.5) * 3,
+            vx: -48 - speedNorm * 95 - Math.random() * 24,
+            vy: -16 - Math.random() * 18,
+            age: 0,
+            maxAge: 0.55 + Math.random() * 0.4,
+            r0: 3.5,
+            r1: 15 + Math.random() * 7,
+            alpha: 0.22 + (frac < 0.22 ? 0.18 : 0.08),
+          });
+        }
+        sparkAccum += dt * (braking ? 26 : speedNorm > 0.4 ? 10 : 0);
+        while (sparkAccum >= 1) {
+          sparkAccum -= 1;
+          const isSpark = braking || Math.random() < 0.35;
+          particles.push({
+            kind: isSpark ? 'spark' : 'dust',
+            x: truckX + (braking ? 44 + Math.random() * 125 : 42 + Math.random() * 34),
+            y: fxH - 25 - Math.random() * 4,
+            vx: -70 - speedNorm * 160 - Math.random() * 45,
+            vy: isSpark ? -18 - Math.random() * 32 : -4 - Math.random() * 10,
+            age: 0,
+            maxAge: isSpark ? 0.24 + Math.random() * 0.2 : 0.35 + Math.random() * 0.25,
+            r0: isSpark ? 1.8 : 2.2,
+            r1: isSpark ? 0.6 : 5.5,
+            alpha: isSpark ? 0.92 : 0.28,
+          });
+        }
+
+        fxCtx.clearRect(0, 0, fxW, fxH);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.age += dt;
+          if (p.age >= p.maxAge) {
+            particles.splice(i, 1);
+            continue;
+          }
+          const u = p.age / p.maxAge;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.kind === 'smoke') {
+            p.vx *= Math.exp(-2.2 * dt);
+            p.vy -= 14 * dt;
+            const r = p.r0 + (p.r1 - p.r0) * Math.pow(u, 0.75);
+            const a = p.alpha * Math.min(1, u / 0.18) * (1 - u);
+            const grad = fxCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+            grad.addColorStop(0, `rgba(148, 163, 184, ${a.toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+            fxCtx.fillStyle = grad;
+            fxCtx.beginPath();
+            fxCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            fxCtx.fill();
+          } else if (p.kind === 'spark') {
+            p.vy += 120 * dt;
+            const a = p.alpha * (1 - u);
+            fxCtx.strokeStyle = `rgba(251, 191, 36, ${a.toFixed(3)})`;
+            fxCtx.lineWidth = 1.6;
+            fxCtx.beginPath();
+            fxCtx.moveTo(p.x, p.y);
+            fxCtx.lineTo(p.x - p.vx * 0.022, p.y - p.vy * 0.022);
+            fxCtx.stroke();
+          } else {
+            const r = p.r0 + (p.r1 - p.r0) * u;
+            const a = p.alpha * (1 - u);
+            fxCtx.fillStyle = `rgba(56, 189, 248, ${a.toFixed(3)})`;
+            fxCtx.beginPath();
+            fxCtx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            fxCtx.fill();
+          }
+        }
+      }
+
+      // Telemetry HUD updates: progress bar, countdown timer & status line
+      if (barFill) barFill.style.width = `${(frac * 100).toFixed(1)}%`;
+      if (timerEl) {
+        const remS = Math.max(0, (DURATION_MS - elapsed) / 1000);
+        timerEl.textContent = `${remS.toFixed(1)}s`;
+      }
+
+      const activeStage = frac < 0.24 ? 0 : frac < 0.56 ? 1 : frac < 0.84 ? 2 : 3;
+      if (statusEl) {
+        statusEl.textContent = statusLines[activeStage];
       }
 
       if (elapsed < DURATION_MS) {
         chassisTransferRaf = requestAnimationFrame(tick);
       } else {
-        chassisTransferRaf = null;
-        void prepPromise.then(() => {
-          enterPowertrainMode('chassis');
-          isLaunchingMode = false;
-          if (chassisTransferOverlay) {
-            chassisTransferOverlay.classList.remove('is-active');
-            chassisTransferOverlay.classList.add('is-fading-out');
-            if (chassisTransferFadeTimer) clearTimeout(chassisTransferFadeTimer);
-            chassisTransferFadeTimer = setTimeout(() => {
-              chassisTransferFadeTimer = null;
-              if (chassisTransferOverlay) {
-                chassisTransferOverlay.classList.remove('is-fading-out');
-                chassisTransferOverlay.hidden = true;
-              }
-            }, 260);
-          }
-        });
+        finishTransfer();
       }
     };
 

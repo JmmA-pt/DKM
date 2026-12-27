@@ -111,17 +111,58 @@
 .chassis-transfer-stage {
     position: relative;
     z-index: 2;
-    width: min(560px, 92vw);
-    padding: 26px 28px;
+    width: min(640px, 94vw);
+    padding: 22px 26px;
     border-radius: 16px;
     border: 1px solid rgba(56, 189, 248, 0.36);
-    background: rgba(9, 14, 24, 0.88);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 42px -8px rgba(56, 189, 248, 0.25);
+    background: rgba(9, 14, 24, 0.90);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.76), 0 0 46px -8px rgba(56, 189, 248, 0.28);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 13px;
     text-align: center;
+}
+
+.chassis-transfer-header {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+}
+
+.chassis-transfer-headings {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.chassis-transfer-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.chassis-transfer-skip {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    padding: 4px 11px;
+    border-radius: 99px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.72);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.chassis-transfer-skip:hover {
+    border-color: rgba(56, 189, 248, 0.78);
+    background: rgba(14, 165, 233, 0.22);
+    color: #f8fafc;
 }
 
 .chassis-transfer-kicker {
@@ -135,7 +176,7 @@
 
 .chassis-transfer-title {
     margin: 0;
-    font-size: 1.45rem;
+    font-size: 1.38rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     color: #f8fafc;
@@ -144,106 +185,287 @@
 .chassis-van-road-stage {
     position: relative;
     width: 100%;
-    height: 112px;
+    height: 152px;
     border-radius: 12px;
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.85) 72%, rgba(2, 6, 23, 0.96) 72%, rgba(2, 6, 23, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: linear-gradient(
+        180deg,
+        #07101f 0%,
+        #0c1a30 48%,
+        #0f213a 74%,
+        #040812 74.5%,
+        #020612 100%
+    );
     overflow: hidden;
+    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.65);
+}
+
+.chassis-sky-grid {
+    position: absolute;
+    inset: 0 0 26% 0;
+    background-image:
+        linear-gradient(rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+    background-size: 28px 20px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05));
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05));
+}
+
+.chassis-bg-hangars {
+    position: absolute;
+    left: 0;
+    right: -240px;
+    bottom: 39px;
+    height: 62px;
+    background:
+        repeating-linear-gradient(
+            90deg,
+            rgba(15, 23, 42, 0.92) 0px,
+            rgba(15, 23, 42, 0.92) 76px,
+            transparent 76px,
+            transparent 104px,
+            rgba(18, 29, 49, 0.86) 104px,
+            rgba(18, 29, 49, 0.86) 190px,
+            transparent 190px,
+            transparent 240px
+        );
+    clip-path: polygon(
+        0% 100%, 0% 35%, 10% 12%, 22% 12%, 26% 35%,
+        35% 35%, 42% 20%, 60% 20%, 65% 40%,
+        75% 40%, 82% 16%, 94% 16%, 100% 36%, 100% 100%
+    );
+    opacity: 0.78;
+    will-change: transform;
+}
+
+.chassis-bg-lamps {
+    position: absolute;
+    left: 0;
+    right: -180px;
+    bottom: 38px;
+    height: 92px;
+    background:
+        repeating-linear-gradient(
+            90deg,
+            transparent 0px,
+            transparent 148px,
+            rgba(56, 189, 248, 0.24) 148px,
+            rgba(56, 189, 248, 0.24) 151px,
+            transparent 151px,
+            transparent 180px
+        );
+    will-change: transform;
+}
+
+.chassis-bg-lamps::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        90deg,
+        transparent 0px,
+        transparent 134px,
+        rgba(125, 211, 252, 0.16) 134px,
+        rgba(125, 211, 252, 0.34) 150px,
+        rgba(125, 211, 252, 0.16) 166px,
+        transparent 166px,
+        transparent 180px
+    );
+    height: 16px;
+    top: 4px;
+    filter: blur(4px);
+}
+
+.chassis-speed-lines {
+    position: absolute;
+    inset: 14px 0 42px 0;
+    background:
+        repeating-linear-gradient(
+            180deg,
+            transparent 0px,
+            transparent 20px,
+            rgba(125, 211, 252, 0.10) 20px,
+            rgba(125, 211, 252, 0.10) 21px
+        );
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+}
+
+.chassis-garage-portal {
+    position: absolute;
+    right: 8px;
+    bottom: 38px;
+    width: 84px;
+    height: 98px;
+    border: 2px solid rgba(56, 189, 248, 0.48);
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    background: linear-gradient(180deg, rgba(14, 165, 233, 0.16) 0%, rgba(2, 6, 23, 0.92) 100%);
+    overflow: hidden;
+    z-index: 2;
+    opacity: 0.45;
+    transform: translateX(36px);
+    transition: opacity 0.4s ease, border-color 0.35s ease;
+}
+
+.chassis-garage-portal.is-arriving {
+    opacity: 1;
+    border-color: rgba(45, 212, 191, 0.82);
+    box-shadow: 0 0 22px rgba(45, 212, 191, 0.28);
+}
+
+.chassis-portal-frame {
+    position: relative;
+    z-index: 3;
+    height: 20px;
+    background: rgba(15, 23, 42, 0.96);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+
+.chassis-portal-led {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    background: #f59e0b;
+    box-shadow: 0 0 7px #f59e0b;
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.chassis-garage-portal.is-open .chassis-portal-led {
+    background: #2dd4bf;
+    box-shadow: 0 0 10px #2dd4bf;
+}
+
+.chassis-portal-label {
+    font-family: var(--font-mono);
+    font-size: 0.56rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #e2e8f0;
+}
+
+.chassis-portal-door {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 20px;
+    bottom: 0;
+    z-index: 2;
+    background: repeating-linear-gradient(
+        180deg,
+        #1e293b 0px,
+        #1e293b 11px,
+        #0f172a 11px,
+        #0f172a 14px
+    );
+    border-bottom: 2px solid #38bdf8;
+    transform: translateY(0%);
+    will-change: transform;
 }
 
 .chassis-van-road-glow {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 29px;
+    bottom: 38px;
     height: 2px;
-    background: linear-gradient(90deg, rgba(56, 189, 248, 0.1), rgba(45, 212, 191, 0.65), rgba(56, 189, 248, 0.1));
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(45, 212, 191, 0.72), rgba(56, 189, 248, 0.2));
+    box-shadow: 0 0 10px rgba(45, 212, 191, 0.38);
 }
 
 .chassis-van-road-dashes {
     position: absolute;
     left: 0;
     right: -64px;
-    bottom: 13px;
+    bottom: 16px;
     height: 4px;
     background: repeating-linear-gradient(
         90deg,
-        rgba(148, 163, 184, 0.55) 0px,
-        rgba(148, 163, 184, 0.55) 26px,
-        transparent 26px,
-        transparent 52px
+        rgba(148, 163, 184, 0.58) 0px,
+        rgba(148, 163, 184, 0.58) 28px,
+        transparent 28px,
+        transparent 56px
     );
-    animation: chassisRoadScroll 0.42s linear infinite;
+    will-change: transform;
 }
 
-@keyframes chassisRoadScroll {
-    from { transform: translateX(0); }
-    to { transform: translateX(-52px); }
+.chassis-transfer-fx {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 3;
 }
 
 .chassis-van-mover {
     position: absolute;
-    bottom: 19px;
+    bottom: 22px;
     left: 0;
-    width: 156px;
-    height: 74px;
-    transform: translateX(-20px);
+    width: 212px;
+    height: 89px;
+    z-index: 4;
+    transform: translateX(-220px);
     will-change: transform;
 }
 
 .chassis-van-svg {
-    width: 156px;
-    height: 74px;
-    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));
+    width: 212px;
+    height: 89px;
+    filter: drop-shadow(0 7px 12px rgba(0, 0, 0, 0.68));
 }
 
 .chassis-van-body {
-    animation: chassisVanBob 0.36s ease-in-out infinite alternate;
-    transform-origin: center;
+    transform-box: fill-box;
+    transform-origin: 55% 85%;
+    will-change: transform;
 }
 
-@keyframes chassisVanBob {
-    0% { transform: translateY(0px); }
-    100% { transform: translateY(-2px); }
+.chassis-cargo-scanbar {
+    animation: chassisCargoScan 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes chassisCargoScan {
+    0% { transform: translateX(0px); opacity: 0.75; }
+    100% { transform: translateX(92px); opacity: 0.95; }
+}
+
+.chassis-beacon-lamp {
+    animation: chassisBeaconPulse 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes chassisBeaconPulse {
+    0% { opacity: 0.45; filter: drop-shadow(0 0 2px #f59e0b); }
+    100% { opacity: 1; filter: drop-shadow(0 0 8px #fbbf24); }
+}
+
+.chassis-brake-glow {
+    opacity: 0;
+    transition: opacity 0.14s ease;
+    filter: blur(2px);
+}
+
+.chassis-brake-glow.is-braking {
+    opacity: 1;
 }
 
 .van-wheel-spokes {
-    animation: chassisVanWheelSpin 0.28s linear infinite;
     transform-box: fill-box;
     transform-origin: center;
+    will-change: transform;
 }
 
-@keyframes chassisVanWheelSpin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-.chassis-van-exhaust {
-    position: absolute;
-    left: -18px;
-    bottom: 20px;
-    width: 24px;
-    height: 24px;
-    pointer-events: none;
-}
-
-.van-puff {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 99px;
-    background: rgba(148, 163, 184, 0.55);
-    animation: vanSmokePuff 0.75s ease-out infinite;
-}
-
-.van-puff.p2 { animation-delay: 0.25s; }
-.van-puff.p3 { animation-delay: 0.5s; }
-
-@keyframes vanSmokePuff {
-    0% { transform: translate(0, 0) scale(0.7); opacity: 0.72; }
-    100% { transform: translate(-22px, -11px) scale(2.1); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .chassis-transfer-scan,
+    .chassis-cargo-scanbar,
+    .chassis-beacon-lamp {
+        animation: none !important;
+    }
 }
 
 .chassis-transfer-steps {

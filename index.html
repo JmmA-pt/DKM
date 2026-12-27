@@ -917,55 +917,134 @@
             <div class="chassis-shutter-bottom" aria-hidden="true"></div>
             <div class="chassis-transfer-scan" aria-hidden="true"></div>
             <div class="chassis-transfer-stage">
-                <span class="chassis-transfer-kicker" id="chassis-transfer-kicker">NOVA GARAGEM · CHASSIS</span>
-                <h2 class="chassis-transfer-title" id="chassis-transfer-title">GARAGEM DE CHASSIS &amp; DINÂMICA</h2>
+                <div class="chassis-transfer-header">
+                    <div class="chassis-transfer-headings">
+                        <span class="chassis-transfer-kicker" id="chassis-transfer-kicker">NOVA GARAGEM · CHASSIS</span>
+                        <h2 class="chassis-transfer-title" id="chassis-transfer-title">GARAGEM DE CHASSIS &amp; DINÂMICA</h2>
+                    </div>
+                    <div class="chassis-transfer-controls">
+                        <button type="button" class="chassis-transfer-skip" id="chassis-transfer-skip">Saltar ⏭</button>
+                    </div>
+                </div>
                 <div class="chassis-van-road-stage" aria-hidden="true">
-                    <div class="chassis-van-road-glow"></div>
-                    <div class="chassis-van-road-dashes"></div>
-                    <div class="chassis-van-mover" id="chassis-van-mover">
-                        <div class="chassis-van-exhaust">
-                            <span class="van-puff p1"></span>
-                            <span class="van-puff p2"></span>
-                            <span class="van-puff p3"></span>
+                    <div class="chassis-sky-grid"></div>
+                    <div class="chassis-bg-hangars" id="chassis-bg-hangars"></div>
+                    <div class="chassis-bg-lamps" id="chassis-bg-lamps"></div>
+                    <div class="chassis-speed-lines" id="chassis-speed-lines"></div>
+                    <div class="chassis-garage-portal" id="chassis-garage-portal">
+                        <div class="chassis-portal-frame">
+                            <span class="chassis-portal-led" id="chassis-portal-led"></span>
+                            <span class="chassis-portal-label">DYNO 01</span>
                         </div>
-                        <svg class="chassis-van-svg" viewBox="0 0 180 82" fill="none">
-                            <!-- Farol feixe de luz -->
-                            <polygon points="164,46 180,38 180,62 164,56" fill="rgba(56,189,248,0.22)"/>
-                            <!-- Carroçaria da carrinha de oficina -->
-                            <g class="chassis-van-body">
-                                <path d="M16 56 L16 24 Q16 16 24 16 L112 16 Q124 16 132 24 L154 36 Q164 40 166 49 L166 58 Q166 63 160 63 L22 63 Q16 63 16 56 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
-                                <!-- Faixa lateral dinâmica -->
-                                <path d="M22 44 L148 44" stroke="#2dd4bf" stroke-width="3" stroke-linecap="round"/>
-                                <!-- Janela da cabine -->
-                                <path d="M114 21 L130 24 L148 36 L114 36 Z" fill="rgba(56,189,248,0.28)" stroke="#7dd3fc" stroke-width="1.4"/>
-                                <!-- Ícone de ferramenta/chassis no painel lateral -->
-                                <rect x="30" y="25" width="72" height="12" rx="3" fill="rgba(45,212,191,0.12)" stroke="rgba(45,212,191,0.45)" stroke-width="1"/>
-                                <line x1="38" y1="31" x2="94" y2="31" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4"/>
-                                <!-- Para-choques & farol -->
-                                <rect x="158" y="45" width="8" height="7" rx="2" fill="#fde047"/>
-                                <rect x="14" y="46" width="5" height="8" rx="1.5" fill="#ef4444"/>
+                        <div class="chassis-portal-door" id="chassis-portal-door"></div>
+                    </div>
+                    <div class="chassis-van-road-glow"></div>
+                    <div class="chassis-van-road-dashes" id="chassis-road-dashes"></div>
+                    <canvas class="chassis-transfer-fx" id="chassis-transfer-fx"></canvas>
+                    <div class="chassis-van-mover" id="chassis-van-mover">
+                        <svg class="chassis-van-svg" viewBox="0 0 220 92" fill="none">
+                            <defs>
+                                <linearGradient id="ctBeamGrad" x1="0" y1="0" x2="1" y2="0">
+                                    <stop offset="0%" stop-color="rgba(125,211,252,0.52)"/>
+                                    <stop offset="100%" stop-color="rgba(56,189,248,0)"/>
+                                </linearGradient>
+                                <linearGradient id="ctScanGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="rgba(45,212,191,0)"/>
+                                    <stop offset="50%" stop-color="rgba(45,212,191,0.55)"/>
+                                    <stop offset="100%" stop-color="rgba(45,212,191,0)"/>
+                                </linearGradient>
+                                <linearGradient id="ctCabGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#1e293b"/>
+                                    <stop offset="100%" stop-color="#0b1220"/>
+                                </linearGradient>
+                            </defs>
+                            <!-- Feixe volumétrico do farol e reflexo no asfalto -->
+                            <polygon points="196,55 220,42 220,76 196,65" fill="url(#ctBeamGrad)"/>
+                            <ellipse cx="204" cy="79" rx="16" ry="3.5" fill="rgba(56,189,248,0.22)"/>
+                            <!-- Carroçaria + plataforma do camião de paddock -->
+                            <g class="chassis-van-body" id="chassis-van-body">
+                                <!-- Tubo de escape traseiro vertical -->
+                                <path d="M134 52 L134 22 L129 18" stroke="#94a3b8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                <!-- Plataforma traseira rebaixada -->
+                                <path d="M10 62 L138 62 L140 70 L16 70 Q10 70 10 65 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+                                <line x1="16" y1="66" x2="134" y2="66" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round"/>
+                                <!-- Carga: Chassis tubular + bloco de motor transportado -->
+                                <g class="chassis-cargo-unit">
+                                    <!-- Base de chassis tubular -->
+                                    <path d="M24 58 L36 45 L96 45 L114 55 L122 58 Z" fill="rgba(15,23,42,0.9)" stroke="#7dd3fc" stroke-width="1.8" stroke-linejoin="round"/>
+                                    <!-- Gaiola / arco de segurança -->
+                                    <path d="M52 45 L62 32 L86 32 L94 45" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+                                    <!-- Bloco do motor + coletor no centro -->
+                                    <rect x="64" y="47" width="24" height="11" rx="2" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4"/>
+                                    <line x1="68" y1="47" x2="68" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
+                                    <line x1="74" y1="47" x2="74" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
+                                    <line x1="80" y1="47" x2="80" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
+                                    <!-- Rodas do chassis transportado -->
+                                    <circle cx="38" cy="59" r="5.5" fill="#020617" stroke="#94a3b8" stroke-width="1.6"/>
+                                    <circle cx="106" cy="59" r="5.5" fill="#020617" stroke="#94a3b8" stroke-width="1.6"/>
+                                    <!-- Barra laser de calibração a varrer o chassis -->
+                                    <rect class="chassis-cargo-scanbar" x="22" y="30" width="6" height="32" rx="2" fill="url(#ctScanGrad)"/>
+                                </g>
+                                <!-- Cabine aerodinâmica dianteira -->
+                                <path d="M138 68 L138 26 Q138 20 145 20 L169 20 Q178 20 184 29 L197 45 Q202 51 202 58 L202 66 Q202 70 196 70 L138 70 Z" fill="url(#ctCabGrad)" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
+                                <!-- Faixa dinâmica lateral da cabine -->
+                                <path d="M142 53 L197 53" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round"/>
+                                <!-- Vidro panorâmico da cabine -->
+                                <path d="M161 25 L174 26 L189 44 L161 44 Z" fill="rgba(56,189,248,0.3)" stroke="#7dd3fc" stroke-width="1.4" stroke-linejoin="round"/>
+                                <!-- Pirilampo âmbar de serviço no tejadilho -->
+                                <rect x="150" y="15" width="11" height="5" rx="2" fill="#f59e0b" class="chassis-beacon-lamp"/>
+                                <!-- Farol dianteiro LED -->
+                                <rect x="193" y="54" width="9" height="6" rx="2" fill="#e0f2fe"/>
+                                <!-- Luz traseira / travão -->
+                                <rect x="8" y="61" width="5" height="6" rx="1.5" fill="#ef4444"/>
+                                <ellipse class="chassis-brake-glow" id="chassis-brake-glow" cx="6" cy="64" rx="11" ry="7" fill="rgba(239,68,68,0.65)"/>
                             </g>
-                            <!-- Roda traseira -->
-                            <g class="chassis-van-wheel" transform="translate(48, 63)">
-                                <circle cx="0" cy="0" r="13" fill="#020617" stroke="#94a3b8" stroke-width="2.4"/>
-                                <g class="van-wheel-spokes">
-                                    <circle cx="0" cy="0" r="6" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-                                    <line x1="-6" y1="0" x2="6" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="0" y1="-6" x2="0" y2="6" stroke="#e2e8f0" stroke-width="1.8"/>
+                            <!-- Roda traseira dupla -->
+                            <g class="chassis-van-wheel" transform="translate(42, 72)">
+                                <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
+                                <g class="van-wheel-spokes" id="chassis-wheel-rear">
+                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
+                                </g>
+                            </g>
+                            <!-- Roda intermédia da plataforma -->
+                            <g class="chassis-van-wheel" transform="translate(74, 72)">
+                                <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
+                                <g class="van-wheel-spokes" id="chassis-wheel-mid">
+                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
                                 </g>
                             </g>
                             <!-- Roda dianteira -->
-                            <g class="chassis-van-wheel" transform="translate(134, 63)">
-                                <circle cx="0" cy="0" r="13" fill="#020617" stroke="#94a3b8" stroke-width="2.4"/>
-                                <g class="van-wheel-spokes">
-                                    <circle cx="0" cy="0" r="6" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-                                    <line x1="-6" y1="0" x2="6" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="0" y1="-6" x2="0" y2="6" stroke="#e2e8f0" stroke-width="1.8"/>
+                            <g class="chassis-van-wheel" transform="translate(174, 72)">
+                                <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
+                                <g class="van-wheel-spokes" id="chassis-wheel-front">
+                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
+                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
+                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
                                 </g>
                             </g>
                         </svg>
                     </div>
                 </div>
+                <div class="chassis-transfer-bar-row">
+                    <div class="chassis-transfer-bar-track">
+                        <div class="chassis-transfer-bar-fill" id="chassis-transfer-bar-fill"></div>
+                    </div>
+                    <span class="chassis-transfer-timer" id="chassis-transfer-timer">5.0s</span>
+                </div>
+                <div class="chassis-transfer-status" id="chassis-transfer-status">A preparar transporte para o dinamómetro...</div>
             </div>
         </div>
 
