@@ -161,10 +161,11 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
     }
     const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
     if (
-      targetMinMs > 0 &&
-      this._lastFrameMs &&
-      now - this._lastFrameMs < targetMinMs &&
-      !this._needsRender
+      this.shouldThrottleFrame(now) ||
+      (targetMinMs > 0 &&
+        this._lastFrameMs &&
+        now - this._lastFrameMs < targetMinMs &&
+        !this._needsRender)
     ) {
       requestAnimationFrame((t) => this.loop(t));
       return;
@@ -1162,8 +1163,9 @@ export class JetMotor3DViewer extends BaseMotor3DViewer {
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
     if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
     if (this.loc.uCadRealism) gl.uniform1f(this.loc.uCadRealism, cadRealism);
+    if (this.loc.uExposure) gl.uniform1f(this.loc.uExposure, appState.getGarageExposureGain());
     gl.uniform3fv(this.loc.uCamPos, eye);
-    this._boundMesh = null;
+    this.resetUniformCache();
 
     gl.disable(gl.BLEND);
     gl.depthMask(true);

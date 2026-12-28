@@ -8,10 +8,35 @@ const STUDIO_STORAGE_KEY = 'dkm_studio_bg';
 const FINE_TUNER_STORAGE_KEY = 'dkm_fine_tuner_mode';
 const CAD_REALISM_STORAGE_KEY = 'dkm_cad_realism';
 const GARAGE_RGB_STORAGE_KEY = 'dkm_garage_rgb';
+const GARAGE_EXPOSURE_STORAGE_KEY = 'dkm_garage_exposure';
+const FPS_CAP_STORAGE_KEY = 'dkm_fps_cap';
 const TACH_MODE_STORAGE_KEY = 'dkm_tachometer_mode';
 const SIM_PHYSICS_MODE_STORAGE_KEY = 'dkm_sim_physics_mode';
 const ENGINE_PHYSICS_MODE_STORAGE_KEY = 'dkm_engine_physics_mode';
 export const DEFAULT_GARAGE_RGB = '#73777d';
+export const DEFAULT_GARAGE_EXPOSURE = 25;
+export type FpsCap = 30 | 60 | 120;
+export const DEFAULT_FPS_CAP: FpsCap = 60;
+
+/**
+ * Converts the 0..100 Garage Exposure slider to a shader lighting gain:
+ * 0 = Dark (0.48), 25 = Moody (1.00), 58 = Balanced (1.55), 100 = Light (2.35).
+ */
+export function exposureSliderToGain(slider: number): number {
+  const v = Math.max(0, Math.min(100, Number.isFinite(slider) ? slider : DEFAULT_GARAGE_EXPOSURE));
+  if (v <= 25) return 0.48 + (v / 25) * (1.0 - 0.48);
+  if (v <= 58) return 1.0 + ((v - 25) / 33) * (1.55 - 1.0);
+  return 1.55 + ((v - 58) / 42) * (2.35 - 1.55);
+}
+
+/** Label key for the current exposure slider position. */
+export function exposureSliderPreset(slider: number): 'dark' | 'moody' | 'balanced' | 'light' {
+  const v = Math.max(0, Math.min(100, slider));
+  if (v < 14) return 'dark';
+  if (v < 42) return 'moody';
+  if (v < 78) return 'balanced';
+  return 'light';
+}
 
 export interface GaragePalette {
   tileA: [number, number, number, number];
@@ -77,6 +102,8 @@ class AppStateStore {
   private fineTunerEnabled = false;
   private cadRealismEnabled = false;
   private garageRgb = '';
+  private garageExposure = DEFAULT_GARAGE_EXPOSURE;
+  private fpsCap: FpsCap = DEFAULT_FPS_CAP;
   private tachMode: TachometerMode = 'digital';
   private simPhysicsMode: SimPhysicsMode = 'realistic';
   private enginePhysicsMode: EnginePhysicsMode = 'free_dyno';
@@ -86,6 +113,8 @@ class AppStateStore {
   private fineTunerListeners = new Set<BoolListener>();
   private cadRealismListeners = new Set<BoolListener>();
   private garageRgbListeners = new Set<() => void>();
+  private garageExposureListeners = new Set<(val: number) => void>();
+  private fpsCapListeners = new Set<(cap: FpsCap) => void>();
   private tachListeners = new Set<(mode: TachometerMode) => void>();
   private simPhysicsListeners = new Set<(mode: SimPhysicsMode) => void>();
   private chassisListeners = new Set<(cfg: ChassisConfig) => void>();
@@ -98,6 +127,15 @@ class AppStateStore {
       this.cadRealismEnabled = localStorage.getItem(CAD_REALISM_STORAGE_KEY) === '1' && !this.perfEnabled;
       const savedRgb = localStorage.getItem(GARAGE_RGB_STORAGE_KEY) || '';
       this.garageRgb = /^#[0-9a-fA-F]{6}$/.test(savedRgb) ? savedRgb : '';
+      const rawExp = localStorage.getItem(GARAGE_EXPOSURE_STORAGE_KEY);
+      if (rawExp !== null && rawExp !== '') {
+        const parsedExp = Number(rawExp);
+        if (Number.isFinite(parsedExp)) {
+          this.garageExposure = Math.max(0, Math.min(100, Math.round(parsedExp)));
+        }
+      }
+      const rawFps = Number(localStorage.getItem(FPS_CAP_STORAGE_KEY));
+      this.fpsCap = rawFps === 30 || rawFps === 60 || rawFps === 120 ? rawFps : DEFAULT_FPS_CAP;
       const savedTach = localStorage.getItem(TACH_MODE_STORAGE_KEY);
       this.tachMode =
         savedTach === 'analog' || savedTach === 'mix' || savedTach === 'digital'
@@ -118,6 +156,8 @@ class AppStateStore {
       this.fineTunerEnabled = false;
       this.cadRealismEnabled = false;
       this.garageRgb = '';
+      this.garageExposure = DEFAULT_GARAGE_EXPOSURE;
+      this.fpsCap = DEFAULT_FPS_CAP;
       this.tachMode = 'digital';
       this.simPhysicsMode = 'realistic';
       this.enginePhysicsMode = 'free_dyno';
@@ -332,6 +372,76 @@ class AppStateStore {
     if (hexPill) {
       hexPill.textContent = effectiveHex.toUpperCase();
     }
+  }
+
+  public getGarageExposure(): number {
+    return this.garageExposure;
+  }
+
+  public getGarageExposureGain(): number {
+    return exposureSliderToGain(this.garageExposure);
+  }
+
+  public setGarageExposure(next: number): void {
+    const clean = Math.max(0, Math.min(100, Math.round(Number.isFinite(next) ? next : DEFAULT_GARAGE_EXPOSURE)));
+    this.garageExposure = clean;
+    try {
+      localStorage.setItem(GARAGE_EXPOSURE_STORAGE_KEY, String(clean));
+    } catch {
+      // Ignore storage errors
+    }
+    this.syncGarageExposureUI();
+    for (const cb of this.garageExposureListeners) cb(clean);
+  }
+
+  public onGarageExposureChange(cb: (val: number) => void): () => void {
+    this.garageExposureListeners.add(cb);
+    return () => this.garageExposureListeners.delete(cb);
+  }
+
+  public syncGarageExposureUI(): void {
+    const input = document.getElementById('settings-exposure-range') as HTMLInputElement | null;
+    if (input) input.value = String(this.garageExposure);
+    const valEl = document.getElementById('settings-exposure-val');
+    if (valEl) {
+      const preset = exposureSliderPreset(this.garageExposure);
+      const isEn = this.appLang === 'en';
+      const labels: Record<typeof preset, string> = isEn
+        ? { dark: 'Dark', moody: 'Moody', balanced: 'Balanced', light: 'Light' }
+        : { dark: 'Escuro', moody: 'Moody', balanced: 'Equilibrado', light: 'Claro' };
+      valEl.textContent = labels[preset];
+    }
+  }
+
+  public getFpsCap(): FpsCap {
+    return this.fpsCap;
+  }
+
+  public setFpsCap(next: FpsCap): void {
+    const clean: FpsCap = next === 30 || next === 120 ? next : 60;
+    this.fpsCap = clean;
+    try {
+      localStorage.setItem(FPS_CAP_STORAGE_KEY, String(clean));
+    } catch {
+      // Ignore storage errors
+    }
+    this.syncFpsCapUI();
+    for (const cb of this.fpsCapListeners) cb(clean);
+  }
+
+  public onFpsCapChange(cb: (cap: FpsCap) => void): () => void {
+    this.fpsCapListeners.add(cb);
+    return () => this.fpsCapListeners.delete(cb);
+  }
+
+  public syncFpsCapUI(): void {
+    const btns = document.querySelectorAll<HTMLButtonElement>('[data-settings-fps]');
+    btns.forEach((btn) => {
+      const v = Number(btn.getAttribute('data-settings-fps'));
+      const active = v === this.fpsCap;
+      btn.classList.toggle('ativo', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   }
 
   public getTachometerMode(): TachometerMode {

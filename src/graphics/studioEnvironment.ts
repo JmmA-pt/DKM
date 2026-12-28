@@ -102,11 +102,35 @@ export function buildStudioEnvironment(
     }
   }
 
-  const plinthW = opts.garageDoors === 2 ? 6.8 : 3.8;
-  const plinthD = opts.garageDoors === 2 ? 4.5 : 2.35;
-  pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.032, 0, 0, 0, 0, plinthW, 0.064, plinthD), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
-  for (const rz of [-0.72, 0.72]) {
-    pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.072, rz, 0, 0, 0, plinthW * 0.94, 0.022, 0.11), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
+  const plinthW = opts.garageDoors === 2 ? 5.2 : 3.8;
+  const plinthD = opts.garageDoors === 2 ? 3.55 : 2.35;
+  const plinthH = opts.garageDoors === 2 ? 0.056 : 0.064;
+  pushPart('bevelBox', viewer.matTRS(cx, floorY + plinthH * 0.5, 0, 0, 0, 0, plinthW, plinthH, plinthD), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
+  for (const rz of opts.garageDoors === 2 ? [-1.18, 1.18] : [-0.72, 0.72]) {
+    pushPart('bevelBox', viewer.matTRS(cx, floorY + plinthH + 0.008, rz, 0, 0, 0, plinthW * 0.94, 0.022, 0.11), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
+  }
+  if (!lowPerf && opts.garageDoors === 2) {
+    // Painted yellow/black safety hazard border & tie-down anchor lugs around the 4WD dyno plinth
+    const hazY = floorY + 0.005;
+    const hzOutX = plinthW * 0.5 + 0.22;
+    const hzOutZ = plinthD * 0.5 + 0.22;
+    const segLen = 0.42;
+    const nX = Math.max(4, Math.floor((hzOutX * 2) / segLen));
+    for (let i = 0; i < nX; i++) {
+      const hx = cx - hzOutX + (i + 0.5) * ((hzOutX * 2) / nX);
+      const col: Color4 = i % 2 === 0 ? [0.88, 0.66, 0.14, 1.0] : [0.05, 0.055, 0.065, 1.0];
+      for (const sz of [-hzOutZ, hzOutZ]) {
+        pushPart('box', viewer.matTRS(hx, hazY, sz, 0, 0, 0, segLen * 0.92, 0.006, 0.12), col, [0.35, 22], 'floor', floorY - 0.02, PBR_PRESETS.hazardPaint);
+      }
+    }
+    const nZ = Math.max(4, Math.floor((hzOutZ * 2) / segLen));
+    for (let i = 0; i < nZ; i++) {
+      const hz = -hzOutZ + (i + 0.5) * ((hzOutZ * 2) / nZ);
+      const col: Color4 = i % 2 === 0 ? [0.88, 0.66, 0.14, 1.0] : [0.05, 0.055, 0.065, 1.0];
+      for (const sx of [-hzOutX, hzOutX]) {
+        pushPart('box', viewer.matTRS(cx + sx, hazY, hz, 0, 0, 0, 0.12, 0.006, segLen * 0.92), col, [0.35, 22], 'floor', floorY - 0.02, PBR_PRESETS.hazardPaint);
+      }
+    }
   }
   if (!lowPerf) {
     for (let bx = -1.4; bx <= 1.41; bx += 0.4) {
@@ -262,10 +286,10 @@ export function buildStudioEnvironment(
     const posXLim = cx + halfW - endXClipPad;
     const wallX = cx + halfW + 0.1;
     const doorCount = opts.garageDoors === 2 ? 2 : 1;
-    const doorHalfW = 3.15;
+    const doorHalfW = doorCount === 2 ? 2.95 : 3.15;
     const doorH = 3.85;
     const doorTopY = floorY + doorH;
-    const doorCenters = doorCount === 2 ? [-4.45, 4.45] : [0];
+    const doorCenters = doorCount === 2 ? [-3.85, 3.85] : [0];
 
     pushPart('box', viewer.matTRS(wallX, wallMidY, 0, 0, 0, 0, 0.14, wallH + 0.4, halfZ * 2.06), C_GROUT, [0.18, 12], 'posX', posXLim);
     pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.02, ceilY - 0.16, 0, 0, 0, 0, 0.12, 0.14, halfZ * 2.04), C_STEEL, [0.7, 52], 'posX', posXLim);
@@ -319,38 +343,45 @@ export function buildStudioEnvironment(
 
     for (const dc of doorCenters) {
       for (const side of [-1, 1]) {
-        pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, floorY + doorH * 0.5, dc + side * (doorHalfW + 0.08), 0, 0, 0, 0.16, doorH + 0.12, 0.18), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
-        pushPart('box', viewer.matTRS(cx + halfW - 0.14, floorY + doorH * 0.5, dc + side * (doorHalfW - 0.03), 0, 0, 0, 0.06, doorH, 0.06), C_STEEL_BRUSH, [0.76, 58], 'posX', posXLim);
+        pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, floorY + doorH * 0.5, dc + side * (doorHalfW + 0.08), 0, 0, 0, 0.16, doorH + 0.12, 0.18), C_STEEL_DARK, [0.66, 48], 'posX', posXLim, PBR_PRESETS.forgedSteel);
+        pushPart('box', viewer.matTRS(cx + halfW - 0.14, floorY + doorH * 0.5, dc + side * (doorHalfW - 0.03), 0, 0, 0, 0.06, doorH, 0.06), C_STEEL_BRUSH, [0.76, 58], 'posX', posXLim, PBR_PRESETS.cncBillet);
       }
-      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, doorTopY + 0.09, dc, 0, 0, 0, 0.18, 0.18, doorHalfW * 2.0 + 0.34), C_STEEL_DARK, [0.68, 50], 'posX', posXLim);
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, doorTopY + 0.09, dc, 0, 0, 0, 0.18, 0.18, doorHalfW * 2.0 + 0.34), C_STEEL_DARK, [0.68, 50], 'posX', posXLim, PBR_PRESETS.forgedSteel);
 
-      pushPart('box', viewer.matTRS(doorX - 0.02, floorY + 0.02, dc, 0, 0, 0, 0.07, 0.04, doorW), C_RUBBER, [0.2, 14], 'posX', posXLim);
+      pushPart('box', viewer.matTRS(doorX - 0.02, floorY + 0.02, dc, 0, 0, 0, 0.07, 0.04, doorW), C_RUBBER, [0.2, 14], 'posX', posXLim, PBR_PRESETS.rubber);
+      const winScale = doorHalfW / 3.15;
       for (let si = 0; si < nSections; si++) {
         const sy = floorY + 0.04 + (si + 0.5) * secH;
-        pushPart('bevelBox', viewer.matTRS(doorX, sy, dc, 0, 0, 0, 0.075, secH * 0.94, doorW), C_DOOR_BLACK, [0.58, 46], 'posX', posXLim);
-        pushPart('box', viewer.matTRS(doorX - 0.042, sy, dc, 0, 0, 0, 0.018, 0.028, doorW * 0.98), C_DOOR_RIB, [0.46, 36], 'posX', posXLim);
-        pushPart('box', viewer.matTRS(doorX - 0.044, sy + secH * 0.47, dc, 0, 0, 0, 0.02, 0.016, doorW), C_STEEL_DARK, [0.52, 40], 'posX', posXLim);
+        pushPart('bevelBox', viewer.matTRS(doorX, sy, dc, 0, 0, 0, 0.075, secH * 0.94, doorW), C_DOOR_BLACK, [0.58, 46], 'posX', posXLim, PBR_PRESETS.garageDoorSteel);
+        pushPart('box', viewer.matTRS(doorX - 0.042, sy, dc, 0, 0, 0, 0.018, 0.028, doorW * 0.98), C_DOOR_RIB, [0.46, 36], 'posX', posXLim, PBR_PRESETS.garageDoorSteel);
+        pushPart('box', viewer.matTRS(doorX - 0.044, sy + secH * 0.47, dc, 0, 0, 0, 0.02, 0.016, doorW), C_STEEL_DARK, [0.52, 40], 'posX', posXLim, PBR_PRESETS.forgedSteel);
 
         if (si === 3) {
-          for (const wz of [-2.1, -0.7, 0.7, 2.1]) {
-            pushPart('bevelBox', viewer.matTRS(doorX - 0.038, sy, dc + wz, 0, 0, 0, 0.032, secH * 0.52, 1.04), C_STEEL_DARK, [0.64, 48], 'posX', posXLim);
-            pushPart('box', viewer.matTRS(doorX - 0.048, sy, dc + wz, 0, 0, 0, 0.02, secH * 0.39, 0.92), C_DOOR_GLASS, [0.88, 74], 'posX', posXLim);
+          for (const wz of [-2.1 * winScale, -0.7 * winScale, 0.7 * winScale, 2.1 * winScale]) {
+            pushPart('bevelBox', viewer.matTRS(doorX - 0.038, sy, dc + wz, 0, 0, 0, 0.032, secH * 0.52, 1.04 * winScale), C_STEEL_DARK, [0.64, 48], 'posX', posXLim, PBR_PRESETS.forgedSteel);
+            pushPart('box', viewer.matTRS(doorX - 0.048, sy, dc + wz, 0, 0, 0, 0.02, secH * 0.39, 0.92 * winScale), C_DOOR_GLASS, [0.88, 74], 'posX', posXLim, PBR_PRESETS.temperedGlass);
           }
         }
       }
-      pushPart('bevelBox', viewer.matTRS(doorX - 0.065, floorY + 0.92, dc, 0, 0, 0, 0.045, 0.045, 0.42), C_STEEL_BRUSH, [0.8, 62], 'posX', posXLim);
+      pushPart('bevelBox', viewer.matTRS(doorX - 0.065, floorY + 0.92, dc, 0, 0, 0, 0.045, 0.045, 0.42), C_STEEL_BRUSH, [0.8, 62], 'posX', posXLim, PBR_PRESETS.cncBillet);
 
-      pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc, Math.PI * 0.5, 0, 0, 0.032, doorW + 0.45, 0.032), C_STEEL_BRUSH, [0.78, 60], 'posX', posXLim);
+      pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc, Math.PI * 0.5, 0, 0, 0.032, doorW + 0.45, 0.032), C_STEEL_BRUSH, [0.78, 60], 'posX', posXLim, PBR_PRESETS.cncBillet);
       for (const dz of [-doorHalfW + 0.04, doorHalfW - 0.04]) {
-        pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc + dz, Math.PI * 0.5, 0, 0, 0.085, 0.1, 0.085), C_STEEL, [0.68, 50], 'posX', posXLim);
-        pushPart('box', viewer.matTRS(cx + halfW - 1.55, doorTopY + 0.06, dc + dz, 0, 0, 0, 2.85, 0.055, 0.055), C_STEEL, [0.66, 48], 'ceil', ceilY - 0.48);
+        pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc + dz, Math.PI * 0.5, 0, 0, 0.085, 0.1, 0.085), C_STEEL, [0.68, 50], 'posX', posXLim, PBR_PRESETS.forgedSteel);
+        pushPart('box', viewer.matTRS(cx + halfW - 1.55, doorTopY + 0.06, dc + dz, 0, 0, 0, 2.85, 0.055, 0.055), C_STEEL, [0.66, 48], 'ceil', ceilY - 0.48, PBR_PRESETS.forgedSteel);
       }
-      pushPart('box', viewer.matTRS(cx + halfW - 1.65, doorTopY + 0.24, dc, 0, 0, 0, 3.15, 0.05, 0.08), C_STEEL_DARK, [0.62, 46], 'ceil', ceilY - 0.48);
-      pushPart('bevelBox', viewer.matTRS(cx + halfW - 3.25, doorTopY + 0.22, dc, 0, 0, 0, 0.44, 0.18, 0.28), C_STEEL_DARK, [0.64, 48], 'ceil', ceilY - 0.48);
+      pushPart('box', viewer.matTRS(cx + halfW - 1.65, doorTopY + 0.24, dc, 0, 0, 0, 3.15, 0.05, 0.08), C_STEEL_DARK, [0.62, 46], 'ceil', ceilY - 0.48, PBR_PRESETS.forgedSteel);
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 3.25, doorTopY + 0.22, dc, 0, 0, 0, 0.44, 0.18, 0.28), C_STEEL_DARK, [0.64, 48], 'ceil', ceilY - 0.48, PBR_PRESETS.castIron);
 
       const ctrlZ = dc + doorHalfW + 0.48;
-      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.1, floorY + 1.48, ctrlZ, 0, 0, 0, 0.1, 0.28, 0.18), C_STEEL, [0.62, 46], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(cx + halfW - 0.155, floorY + 1.54, ctrlZ, 0, 0, 0, 0.018, 0.035, 0.045), [0.18, 0.92, 0.52, 1.0], [1.3, -1.0], 'posX', posXLim);
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.1, floorY + 1.48, ctrlZ, 0, 0, 0, 0.1, 0.28, 0.18), C_STEEL, [0.62, 46], 'posX', posXLim, PBR_PRESETS.forgedSteel);
+      pushPart('box', viewer.matTRS(cx + halfW - 0.155, floorY + 1.54, ctrlZ, 0, 0, 0, 0.018, 0.035, 0.045), [0.18, 0.92, 0.52, 1.0], [1.3, -1.0], 'posX', posXLim, PBR_PRESETS.accentEmissive);
+    }
+
+    // Center pier status beacon housing between twin garage doors (live LED drawn dynamically in chassisViewer)
+    if (doorCount === 2) {
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.08, floorY + 2.85, 0, 0, 0, 0, 0.14, 0.64, 0.28), C_STEEL_DARK, [0.62, 46], 'posX', posXLim, PBR_PRESETS.forgedSteel);
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.13, floorY + 2.85, 0, 0, 0, 0, 0.06, 0.52, 0.20), [0.06, 0.07, 0.09, 1.0], [0.55, 42], 'posX', posXLim, PBR_PRESETS.temperedGlass);
     }
   }
 
@@ -565,138 +596,283 @@ export function buildStudioEnvironment(
     if (opts.garageDoors === 2) {
       const C_LIFT_BLUE: Color4 = [0.10, 0.36, 0.56, 1.0];
       const C_SAFETY_YEL: Color4 = [0.88, 0.66, 0.14, 1.0];
+      const C_SHADOW: Color4 = [0.008, 0.009, 0.012, 1.0];
+      const addContactPad = (px: number, pz: number, w: number, d: number, rotY = 0) => {
+        pushPart('box', viewer.matTRS(px, floorY + 0.003, pz, 0, rotY, 0, w, 0.004, d), C_SHADOW, [0.02, 10], 'floor', floorY - 0.02, PBR_PRESETS.grout);
+      };
+
+      // Contact shadows beneath main workshop furniture & equipment (zero shadow-map cost)
+      addContactPad(tcX, tcZ, 1.72, 0.92);
+      addContactPad(dcX, dcZ, 1.15, 0.95, -0.35);
+      addContactPad(wbX, wbZ, 2.95, 1.18);
+      addContactPad(gdX + 0.45, gdZ + 0.08, 2.15, 1.15);
+      addContactPad(trX, trZ, 1.25, 1.25);
 
       // 5a. Two-post hydraulic car lift along the -Z back bay
       const liftX = cx - 4.2;
-      const liftZ = -halfZ + 3.2;
+      const liftZ = -halfZ + 2.8;
       const liftSpanX = 3.15;
       const liftH = 3.65;
       for (const sx of [-1, 1]) {
         const px = liftX + sx * (liftSpanX * 0.5);
+        addContactPad(px, liftZ, 0.86, 0.92);
         pushPart('bevelBox', viewer.matTRS(px, floorY + 0.035, liftZ, 0, 0, 0, 0.56, 0.07, 0.64), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
         pushPart('bevelBox', viewer.matTRS(px, floorY + liftH * 0.5, liftZ, 0, 0, 0, 0.24, liftH, 0.32), C_LIFT_BLUE, [0.64, 50], undefined, undefined, PBR_PRESETS.clearcoatPaint);
         // Lifting carriage & twin articulated swing arms with rubber lift pads
-        pushPart('bevelBox', viewer.matTRS(px - sx * 0.12, floorY + 0.82, liftZ, 0, 0, 0, 0.22, 0.52, 0.36), C_STEEL_DARK, [0.64, 48]);
+        pushPart('bevelBox', viewer.matTRS(px - sx * 0.12, floorY + 0.82, liftZ, 0, 0, 0, 0.22, 0.52, 0.36), C_STEEL_DARK, [0.64, 48], undefined, undefined, PBR_PRESETS.forgedSteel);
         for (const az of [-0.52, 0.52]) {
           const armAngle = az > 0 ? -sx * 0.42 : sx * 0.42;
-          pushPart('box', viewer.matTRS(px - sx * 0.56, floorY + 0.64, liftZ + az * 0.55, 0, armAngle, 0, 0.96, 0.08, 0.11), C_STEEL, [0.68, 52]);
-          pushPart('cyl', viewer.matTRS(px - sx * 0.95, floorY + 0.72, liftZ + az * 0.85, 0, 0, 0, 0.09, 0.05, 0.09), C_RUBBER, [0.22, 14]);
+          pushPart('box', viewer.matTRS(px - sx * 0.56, floorY + 0.64, liftZ + az * 0.55, 0, armAngle, 0, 0.96, 0.08, 0.11), C_STEEL, [0.68, 52], undefined, undefined, PBR_PRESETS.forgedSteel);
+          pushPart('cyl', viewer.matTRS(px - sx * 0.95, floorY + 0.72, liftZ + az * 0.85, 0, 0, 0, 0.09, 0.05, 0.09), C_RUBBER, [0.22, 14], undefined, undefined, PBR_PRESETS.rubber);
         }
       }
       // Overhead equalizer crossbeam + hydraulic power unit on right post
-      pushPart('bevelBox', viewer.matTRS(liftX, floorY + liftH - 0.08, liftZ, 0, 0, 0, liftSpanX + 0.28, 0.18, 0.24), C_LIFT_BLUE, [0.64, 50]);
-      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.48, liftZ, 0, 0, 0, 0.11, 0.48, 0.11), C_STEEL_DARK, [0.58, 44]);
-      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.88, liftZ, 0, 0, 0, 0.10, 0.32, 0.10), C_STEEL_BRUSH, [0.76, 58]);
+      pushPart('bevelBox', viewer.matTRS(liftX, floorY + liftH - 0.08, liftZ, 0, 0, 0, liftSpanX + 0.28, 0.18, 0.24), C_LIFT_BLUE, [0.64, 50], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.48, liftZ, 0, 0, 0, 0.11, 0.48, 0.11), C_STEEL_DARK, [0.58, 44], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.88, liftZ, 0, 0, 0, 0.10, 0.32, 0.10), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
 
       // 5b. Mobile hydraulic engine hoist / shop crane near the +X/-Z bay
       const crX = cx + 6.9;
-      const crZ = -halfZ + 3.1;
+      const crZ = -halfZ + 2.8;
+      addContactPad(crX - 0.52, crZ, 1.85, 1.25);
       for (const lz of [-0.46, 0.46]) {
-        pushPart('box', viewer.matTRS(crX - 0.55, floorY + 0.09, crZ + lz, 0, 0, 0, 1.55, 0.08, 0.09), C_RED, [0.62, 48]);
-        pushPart('cyl', viewer.matTRS(crX - 1.25, floorY + 0.045, crZ + lz, Math.PI * 0.5, 0, 0, 0.045, 0.05, 0.045), C_RUBBER, [0.24, 16]);
+        pushPart('box', viewer.matTRS(crX - 0.55, floorY + 0.09, crZ + lz, 0, 0, 0, 1.55, 0.08, 0.09), C_RED, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+        pushPart('cyl', viewer.matTRS(crX - 1.25, floorY + 0.045, crZ + lz, Math.PI * 0.5, 0, 0, 0.045, 0.05, 0.045), C_RUBBER, [0.24, 16], undefined, undefined, PBR_PRESETS.rubber);
       }
-      pushPart('box', viewer.matTRS(crX + 0.18, floorY + 0.09, crZ, 0, 0, 0, 0.12, 0.09, 1.02), C_RED, [0.62, 48]);
-      pushPart('bevelBox', viewer.matTRS(crX + 0.16, floorY + 0.96, crZ, 0, 0, 0.08, 0.11, 1.72, 0.11), C_RED, [0.62, 48]);
-      pushPart('bevelBox', viewer.matTRS(crX - 0.58, floorY + 1.98, crZ, 0, 0, -0.22, 1.75, 0.10, 0.10), C_RED, [0.62, 48]);
+      pushPart('box', viewer.matTRS(crX + 0.18, floorY + 0.09, crZ, 0, 0, 0, 0.12, 0.09, 1.02), C_RED, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('bevelBox', viewer.matTRS(crX + 0.16, floorY + 0.96, crZ, 0, 0, 0.08, 0.11, 1.72, 0.11), C_RED, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('bevelBox', viewer.matTRS(crX - 0.58, floorY + 1.98, crZ, 0, 0, -0.22, 1.75, 0.10, 0.10), C_RED, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
       // Hydraulic ram cylinder + chrome piston rod + hanging hook & suspended spare V8 engine!
-      pushPart('cyl', viewer.matTRS(crX - 0.16, floorY + 1.38, crZ, 0, 0, 0.52, 0.048, 0.72, 0.048), C_STEEL_DARK, [0.62, 46]);
-      pushPart('cyl', viewer.matTRS(crX - 0.42, floorY + 1.66, crZ, 0, 0, 0.52, 0.024, 0.48, 0.024), C_CHROME, [0.88, 74]);
-      pushPart('cyl', viewer.matTRS(crX - 1.36, floorY + 1.98, crZ, 0, 0, 0, 0.015, 0.28, 0.015), C_CHROME, [0.84, 68]);
-      pushPart('torus', viewer.matTRS(crX - 1.36, floorY + 1.82, crZ, 0, 0, 0, 0.055, 0.055, 0.025), C_STEEL_BRUSH, [0.76, 60]);
+      pushPart('cyl', viewer.matTRS(crX - 0.16, floorY + 1.38, crZ, 0, 0, 0.52, 0.048, 0.72, 0.048), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(crX - 0.42, floorY + 1.66, crZ, 0, 0, 0.52, 0.024, 0.48, 0.024), C_CHROME, [0.88, 74], undefined, undefined, PBR_PRESETS.chrome);
+      pushPart('cyl', viewer.matTRS(crX - 1.36, floorY + 1.98, crZ, 0, 0, 0, 0.015, 0.28, 0.015), C_CHROME, [0.84, 68], undefined, undefined, PBR_PRESETS.chrome);
+      pushPart('torus', viewer.matTRS(crX - 1.36, floorY + 1.82, crZ, 0, 0, 0, 0.055, 0.055, 0.025), C_STEEL_BRUSH, [0.76, 60], undefined, undefined, PBR_PRESETS.cncBillet);
 
       // Suspended spare V8 engine hanging from the engine hoist chains
       const engX = crX - 1.36;
       const engY = floorY + 1.24;
       const engZ = crZ;
-      // Spreader bar + 2 lifting chains from hook to cylinder heads
-      pushPart('box', viewer.matTRS(engX, engY + 0.44, engZ, 0, 0, 0, 0.58, 0.035, 0.04), C_SAFETY_YEL, [0.58, 42]);
+      pushPart('box', viewer.matTRS(engX, engY + 0.44, engZ, 0, 0, 0, 0.58, 0.035, 0.04), C_SAFETY_YEL, [0.58, 42], undefined, undefined, PBR_PRESETS.hazardPaint);
       for (const sx of [-0.24, 0.24]) {
-        pushPart('cyl', viewer.matTRS(engX + sx, engY + 0.30, engZ, 0, 0, 0, 0.012, 0.28, 0.012), C_CHROME, [0.86, 70]);
+        pushPart('cyl', viewer.matTRS(engX + sx, engY + 0.30, engZ, 0, 0, 0, 0.012, 0.28, 0.012), C_CHROME, [0.86, 70], undefined, undefined, PBR_PRESETS.chrome);
       }
-      // Cast aluminum V8 crankcase + deep oil pan + front timing cover & pulleys
       pushPart('bevelBox', viewer.matTRS(engX, engY, engZ, 0, 0, 0, 0.64, 0.32, 0.38), C_STEEL_BRUSH, [0.68, 52], undefined, undefined, PBR_PRESETS.castAluminum);
-      pushPart('bevelBox', viewer.matTRS(engX, engY - 0.22, engZ, 0, 0, 0, 0.56, 0.14, 0.30), C_STEEL_DARK, [0.58, 44]);
-      pushPart('cyl', viewer.matTRS(engX + 0.35, engY - 0.04, engZ, 0, 0, Math.PI * 0.5, 0.11, 0.06, 0.11), C_STEEL_DARK, [0.64, 48]);
-      pushPart('cyl', viewer.matTRS(engX - 0.36, engY - 0.02, engZ, 0, 0, Math.PI * 0.5, 0.19, 0.045, 0.19), C_STEEL, [0.72, 56]);
-      // Twin angled V-banks with red valve covers & chrome exhaust headers
+      pushPart('bevelBox', viewer.matTRS(engX, engY - 0.22, engZ, 0, 0, 0, 0.56, 0.14, 0.30), C_STEEL_DARK, [0.58, 44], undefined, undefined, PBR_PRESETS.castIron);
+      pushPart('cyl', viewer.matTRS(engX + 0.35, engY - 0.04, engZ, 0, 0, Math.PI * 0.5, 0.11, 0.06, 0.11), C_STEEL_DARK, [0.64, 48], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(engX - 0.36, engY - 0.02, engZ, 0, 0, Math.PI * 0.5, 0.19, 0.045, 0.19), C_STEEL, [0.72, 56], undefined, undefined, PBR_PRESETS.cncBillet);
       for (const sz of [-1, 1]) {
-        pushPart('bevelBox', viewer.matTRS(engX, engY + 0.18, engZ + sz * 0.20, sz * 0.55, 0, 0, 0.60, 0.14, 0.20), C_STEEL_BRUSH, [0.70, 54]);
+        pushPart('bevelBox', viewer.matTRS(engX, engY + 0.18, engZ + sz * 0.20, sz * 0.55, 0, 0, 0.60, 0.14, 0.20), C_STEEL_BRUSH, [0.70, 54], undefined, undefined, PBR_PRESETS.castAluminum);
         pushPart('bevelBox', viewer.matTRS(engX, engY + 0.26, engZ + sz * 0.25, sz * 0.55, 0, 0, 0.58, 0.075, 0.17), C_RED, [0.66, 54], undefined, undefined, PBR_PRESETS.clearcoatPaint);
         for (let hi = 0; hi < 4; hi++) {
           const hx = engX - 0.20 + hi * 0.135;
-          pushPart('cyl', viewer.matTRS(hx, engY + 0.08, engZ + sz * 0.34, sz * 0.9, 0, 0, 0.024, 0.18, 0.024), C_BRASS, [0.80, 64]);
+          pushPart('cyl', viewer.matTRS(hx, engY + 0.08, engZ + sz * 0.34, sz * 0.9, 0, 0, 0.024, 0.18, 0.024), C_BRASS, [0.80, 64], undefined, undefined, PBR_PRESETS.brass);
         }
       }
-      // Top intake plenum & 8 velocity stacks
-      pushPart('bevelBox', viewer.matTRS(engX, engY + 0.30, engZ, 0, 0, 0, 0.52, 0.10, 0.22), C_STEEL_DARK, [0.60, 46]);
+      pushPart('bevelBox', viewer.matTRS(engX, engY + 0.30, engZ, 0, 0, 0, 0.52, 0.10, 0.22), C_STEEL_DARK, [0.60, 46], undefined, undefined, PBR_PRESETS.castAluminum);
       for (const sz of [-0.055, 0.055]) {
         for (let vi = 0; vi < 4; vi++) {
           const vx = engX - 0.18 + vi * 0.12;
-          pushPart('cyl', viewer.matTRS(vx, engY + 0.38, engZ + sz, 0, 0, 0, 0.024, 0.09, 0.024), C_CHROME, [0.88, 76]);
+          pushPart('cyl', viewer.matTRS(vx, engY + 0.38, engZ + sz, 0, 0, 0, 0.024, 0.09, 0.024), C_CHROME, [0.88, 76], undefined, undefined, PBR_PRESETS.chrome);
         }
       }
 
       // 5f. Rolling engine assembly stand with a second spare inline-6 / race block near the -X/+Z bay
-      const stX = cx - 8.4;
-      const stZ = halfZ - 4.2;
-      pushPart('box', viewer.matTRS(stX, floorY + 0.08, stZ, 0, 0.35, 0, 0.92, 0.07, 0.08), C_LIFT_BLUE, [0.62, 48]);
-      pushPart('box', viewer.matTRS(stX + 0.36, floorY + 0.08, stZ - 0.12, 0, 0.35, 0, 0.08, 0.07, 0.78), C_LIFT_BLUE, [0.62, 48]);
-      pushPart('box', viewer.matTRS(stX - 0.38, floorY + 0.56, stZ + 0.14, 0, 0.35, -0.10, 0.09, 0.96, 0.09), C_LIFT_BLUE, [0.62, 48]);
-      pushPart('cyl', viewer.matTRS(stX - 0.24, floorY + 0.98, stZ + 0.09, 0, 0.35, Math.PI * 0.5, 0.045, 0.24, 0.045), C_STEEL_BRUSH, [0.76, 60]);
-      // Spare inline-6 race engine mounted on the rotating stand head
+      const stX = cx - 7.8;
+      const stZ = halfZ - 3.6;
+      addContactPad(stX + 0.05, stZ, 1.25, 1.05, 0.35);
+      pushPart('box', viewer.matTRS(stX, floorY + 0.08, stZ, 0, 0.35, 0, 0.92, 0.07, 0.08), C_LIFT_BLUE, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('box', viewer.matTRS(stX + 0.36, floorY + 0.08, stZ - 0.12, 0, 0.35, 0, 0.08, 0.07, 0.78), C_LIFT_BLUE, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('box', viewer.matTRS(stX - 0.38, floorY + 0.56, stZ + 0.14, 0, 0.35, -0.10, 0.09, 0.96, 0.09), C_LIFT_BLUE, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS(stX - 0.24, floorY + 0.98, stZ + 0.09, 0, 0.35, Math.PI * 0.5, 0.045, 0.24, 0.045), C_STEEL_BRUSH, [0.76, 60], undefined, undefined, PBR_PRESETS.cncBillet);
       pushPart('bevelBox', viewer.matTRS(stX + 0.10, floorY + 1.00, stZ - 0.04, 0, 0.35, 0, 0.62, 0.32, 0.24), C_STEEL_BRUSH, [0.68, 52], undefined, undefined, PBR_PRESETS.castAluminum);
       pushPart('bevelBox', viewer.matTRS(stX + 0.10, floorY + 1.22, stZ - 0.04, 0, 0.35, 0, 0.60, 0.12, 0.22), accent, [0.66, 54], undefined, undefined, PBR_PRESETS.clearcoatPaint);
-      pushPart('cyl', viewer.matTRS(stX + 0.42, floorY + 0.94, stZ - 0.15, 0, 0.35, Math.PI * 0.5, 0.09, 0.05, 0.09), C_STEEL_DARK, [0.64, 48]);
+      pushPart('cyl', viewer.matTRS(stX + 0.42, floorY + 0.94, stZ - 0.15, 0, 0.35, Math.PI * 0.5, 0.09, 0.05, 0.09), C_STEEL_DARK, [0.64, 48], undefined, undefined, PBR_PRESETS.forgedSteel);
+
       // Low-profile scissor jack lift pad tucked beside the two-post lift
       const scX = liftX;
       const scZ = liftZ + 1.55;
-      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.05, scZ, 0, 0, 0, 1.45, 0.06, 0.52), C_STEEL_DARK, [0.60, 44]);
-      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, 0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44]);
-      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, -0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44]);
-      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.40, scZ, 0, 0, 0, 1.52, 0.07, 0.56), C_STEEL, [0.66, 50]);
+      addContactPad(scX, scZ, 1.72, 0.78);
+      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.05, scZ, 0, 0, 0, 1.45, 0.06, 0.52), C_STEEL_DARK, [0.60, 44], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, 0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44], undefined, undefined, PBR_PRESETS.hazardPaint);
+      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, -0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44], undefined, undefined, PBR_PRESETS.hazardPaint);
+      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.40, scZ, 0, 0, 0, 1.52, 0.07, 0.56), C_STEEL, [0.66, 50], undefined, undefined, PBR_PRESETS.forgedSteel);
 
       // 5c. Two-tier racing tire & spare wheel rack along the +Z wall
       const rkX = cx - 1.6;
       const rkZ = halfZ - 1.35;
       const rkW = 2.65;
+      addContactPad(rkX, rkZ, rkW + 0.35, 1.05);
       for (const sx of [-1, 1]) {
         for (const sz of [-0.34, 0.34]) {
-          pushPart('box', viewer.matTRS(rkX + sx * (rkW * 0.5), floorY + 1.05, rkZ + sz, 0, 0, 0, 0.06, 2.1, 0.06), C_STEEL_DARK, [0.60, 44]);
+          pushPart('box', viewer.matTRS(rkX + sx * (rkW * 0.5), floorY + 1.05, rkZ + sz, 0, 0, 0, 0.06, 2.1, 0.06), C_STEEL_DARK, [0.60, 44], undefined, undefined, PBR_PRESETS.forgedSteel);
         }
       }
       for (const ry of [0.36, 1.32]) {
         for (const sz of [-0.32, 0.32]) {
-          pushPart('box', viewer.matTRS(rkX, floorY + ry, rkZ + sz, 0, 0, 0, rkW, 0.055, 0.05), C_STEEL, [0.66, 48]);
+          pushPart('box', viewer.matTRS(rkX, floorY + ry, rkZ + sz, 0, 0, 0, rkW, 0.055, 0.05), C_STEEL, [0.66, 48], undefined, undefined, PBR_PRESETS.forgedSteel);
         }
         for (let wi = 0; wi < 4; wi++) {
           const wx = rkX - 0.94 + wi * 0.62;
-          pushPart('torus', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, Math.PI * 0.5, 0, 0.38, 0.38, 0.28), C_RUBBER, [0.22, 16]);
-          pushPart('cyl', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, 0, Math.PI * 0.5, 0.26, 0.24, 0.26), wi % 2 === 0 ? C_STEEL_BRUSH : [0.46, 0.38, 0.24, 1.0], [0.80, 64]);
+          pushPart('torus', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, Math.PI * 0.5, 0, 0.38, 0.38, 0.28), C_RUBBER, [0.22, 16], undefined, undefined, PBR_PRESETS.rubber);
+          pushPart('cyl', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, 0, Math.PI * 0.5, 0.26, 0.24, 0.26), wi % 2 === 0 ? C_STEEL_BRUSH : [0.46, 0.38, 0.24, 1.0], [0.80, 64], undefined, undefined, PBR_PRESETS.cncBillet);
         }
       }
 
-      // 5d. Industrial dyno exhaust extraction blower unit near +X/+Z corner
-      const exX = cx + 7.2;
-      const exZ = halfZ - 2.6;
-      pushPart('bevelBox', viewer.matTRS(exX, floorY + 0.52, exZ, 0, -0.35, 0, 0.95, 0.92, 0.78), C_STEEL_DARK, [0.58, 44]);
-      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.32, Math.PI * 0.5, 0, -0.35, 0.34, 0.22, 0.34), C_SAFETY_YEL, [0.56, 42]);
-      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.38, Math.PI * 0.5, 0, -0.35, 0.26, 0.16, 0.26), C_STEEL, [0.68, 52]);
-      pushPart('cyl', viewer.matTRS(exX + 0.15, floorY + 2.35, exZ + 0.10, 0, 0, 0, 0.18, 3.1, 0.18), C_STEEL_BRUSH, [0.76, 58]);
+      // 5d. Industrial dyno exhaust extraction blower unit near +X/+Z corner (spinning fan drawn in chassisViewer)
+      const exX = cx + halfW - 4.2;
+      const exZ = halfZ - 2.2;
+      addContactPad(exX, exZ, 1.25, 1.08, -0.35);
+      pushPart('bevelBox', viewer.matTRS(exX, floorY + 0.52, exZ, 0, -0.35, 0, 0.95, 0.92, 0.78), C_STEEL_DARK, [0.58, 44], undefined, undefined, PBR_PRESETS.castIron);
+      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.32, Math.PI * 0.5, 0, -0.35, 0.34, 0.22, 0.34), C_SAFETY_YEL, [0.56, 42], undefined, undefined, PBR_PRESETS.hazardPaint);
+      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.38, Math.PI * 0.5, 0, -0.35, 0.26, 0.16, 0.26), C_STEEL, [0.68, 52], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(exX + 0.15, floorY + 2.35, exZ + 0.10, 0, 0, 0, 0.18, 3.1, 0.18), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
 
-      // 5e. Horizontal shop air compressor tank near the -X/-Z workbench corner
-      const cpX = cx - 8.4;
+      // 5e. Horizontal shop air compressor tank near the -X/-Z workbench corner + wall air line to lift
+      const cpX = cx - 7.8;
       const cpZ = -halfZ + 1.55;
-      pushPart('cyl', viewer.matTRS(cpX, floorY + 0.44, cpZ, 0, 0, Math.PI * 0.5, 0.26, 1.18, 0.26), C_RED, [0.64, 50]);
+      addContactPad(cpX, cpZ, 1.65, 0.78);
+      pushPart('cyl', viewer.matTRS(cpX, floorY + 0.44, cpZ, 0, 0, Math.PI * 0.5, 0.26, 1.18, 0.26), C_RED, [0.64, 50], undefined, undefined, PBR_PRESETS.clearcoatPaint);
       for (const sx of [-0.59, 0.59]) {
-        pushPart('sphere', viewer.matTRS(cpX + sx, floorY + 0.44, cpZ, 0, 0, 0, 0.25, 0.26, 0.26), C_RED, [0.64, 50]);
+        pushPart('sphere', viewer.matTRS(cpX + sx, floorY + 0.44, cpZ, 0, 0, 0, 0.25, 0.26, 0.26), C_RED, [0.64, 50], undefined, undefined, PBR_PRESETS.clearcoatPaint);
       }
       for (const sx of [-0.42, 0.42]) {
-        pushPart('box', viewer.matTRS(cpX + sx, floorY + 0.12, cpZ, 0, 0, 0, 0.10, 0.24, 0.42), C_STEEL_DARK, [0.58, 44]);
+        pushPart('box', viewer.matTRS(cpX + sx, floorY + 0.12, cpZ, 0, 0, 0, 0.10, 0.24, 0.42), C_STEEL_DARK, [0.58, 44], undefined, undefined, PBR_PRESETS.forgedSteel);
       }
-      pushPart('bevelBox', viewer.matTRS(cpX, floorY + 0.72, cpZ, 0, 0, 0, 0.78, 0.05, 0.32), C_STEEL_DARK, [0.60, 46]);
-      pushPart('cyl', viewer.matTRS(cpX - 0.22, floorY + 0.88, cpZ, 0, 0, Math.PI * 0.5, 0.13, 0.34, 0.13), C_LIFT_BLUE, [0.62, 48]);
-      pushPart('bevelBox', viewer.matTRS(cpX + 0.20, floorY + 0.90, cpZ, 0, 0, 0, 0.22, 0.28, 0.22), C_STEEL, [0.66, 50]);
-      pushPart('cyl', viewer.matTRS(cpX + 0.02, floorY + 0.84, cpZ + 0.16, Math.PI * 0.5, 0, 0, 0.055, 0.03, 0.055), C_BRASS, [0.82, 66]);
+      pushPart('bevelBox', viewer.matTRS(cpX, floorY + 0.72, cpZ, 0, 0, 0, 0.78, 0.05, 0.32), C_STEEL_DARK, [0.60, 46], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(cpX - 0.22, floorY + 0.88, cpZ, 0, 0, Math.PI * 0.5, 0.13, 0.34, 0.13), C_LIFT_BLUE, [0.62, 48], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('bevelBox', viewer.matTRS(cpX + 0.20, floorY + 0.90, cpZ, 0, 0, 0, 0.22, 0.28, 0.22), C_STEEL, [0.66, 50], undefined, undefined, PBR_PRESETS.castAluminum);
+      pushPart('cyl', viewer.matTRS(cpX + 0.02, floorY + 0.84, cpZ + 0.16, Math.PI * 0.5, 0, 0, 0.055, 0.03, 0.055), C_BRASS, [0.82, 66], undefined, undefined, PBR_PRESETS.brass);
+
+      // Wall-mounted blue compressed-air conduit linking compressor -> workbench -> two-post lift
+      const airY = floorY + 2.92;
+      const airZ = -halfZ + 0.12;
+      pushPart('cyl', viewer.matTRS(cx - 7.8, floorY + 1.92, airZ, 0, 0, 0, 0.024, 2.02, 0.024), C_LIFT_BLUE, [0.68, 52], 'negZ', -(halfZ - 0.32), PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS((cpX + liftX) * 0.5, airY, airZ, 0, 0, Math.PI * 0.5, 0.024, Math.abs(liftX - cpX) + 0.4, 0.024), C_LIFT_BLUE, [0.68, 52], 'negZ', -(halfZ - 0.32), PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5, floorY + 2.40, airZ, 0, 0, 0, 0.024, 1.05, 0.024), C_LIFT_BLUE, [0.68, 52], 'negZ', -(halfZ - 0.32), PBR_PRESETS.clearcoatPaint);
+    } else {
+      // 5b. Scattered loose engine parts around the engine garage (zero extra draw calls via instancing)
+      const C_WOOD: Color4 = [0.32, 0.23, 0.14, 1.0];
+      const C_OIL: Color4 = [0.02, 0.018, 0.015, 1.0];
+      const C_SHADOW: Color4 = [0.008, 0.009, 0.012, 1.0];
+      const addPad = (px: number, pz: number, w: number, d: number, rotY = 0) => {
+        pushPart('box', viewer.matTRS(px, floorY + 0.003, pz, 0, rotY, 0, w, 0.004, d), C_SHADOW, [0.02, 10], 'floor', floorY - 0.02, PBR_PRESETS.grout);
+      };
+
+      // (a) Bare inline-4 cylinder block on a timber skid pallet beside the red drawer (left)
+      const blkX = cx - 6.95;
+      const blkZ = -5.15;
+      const blkYaw = 0.42;
+      addPad(blkX, blkZ, 1.25, 0.86, blkYaw);
+      for (const sz of [-0.24, 0, 0.24]) {
+        pushPart('box', viewer.matTRS(blkX, floorY + 0.045, blkZ + sz, 0, blkYaw, 0, 0.96, 0.035, 0.14), C_WOOD, [0.16, 12], undefined, undefined, PBR_PRESETS.grout);
+      }
+      for (const sx of [-0.36, 0.36]) {
+        pushPart('box', viewer.matTRS(blkX + sx, floorY + 0.018, blkZ, 0, blkYaw, 0, 0.10, 0.036, 0.68), C_WOOD, [0.16, 12], undefined, undefined, PBR_PRESETS.grout);
+      }
+      pushPart('bevelBox', viewer.matTRS(blkX, floorY + 0.28, blkZ, 0, blkYaw, 0, 0.72, 0.42, 0.38), C_STEEL_BRUSH, [0.58, 42], undefined, undefined, PBR_PRESETS.castAluminum);
+      pushPart('bevelBox', viewer.matTRS(blkX, floorY + 0.09, blkZ, 0, blkYaw, 0, 0.78, 0.055, 0.44), C_STEEL_DARK, [0.56, 40], undefined, undefined, PBR_PRESETS.castIron);
+      for (let bi = 0; bi < 4; bi++) {
+        const off = -0.24 + bi * 0.16;
+        const bx = blkX + off * Math.cos(-blkYaw);
+        const bz = blkZ + off * Math.sin(-blkYaw);
+        pushPart('hollowCyl', viewer.matTRS(bx, floorY + 0.495, bz, 0, 0, 0, 0.072, 0.03, 0.072), C_STEEL_DARK, [0.76, 60], undefined, undefined, PBR_PRESETS.forgedSteel);
+        pushPart('cyl', viewer.matTRS(bx, floorY + 0.486, bz, 0, 0, 0, 0.056, 0.02, 0.056), C_SHADOW, [0.05, 10], undefined, undefined, PBR_PRESETS.grout);
+        pushPart('cyl', viewer.matTRS(bx - 0.08 * Math.sin(blkYaw), floorY + 0.28, bz + 0.195 * Math.cos(blkYaw), Math.PI * 0.5, blkYaw, 0, 0.032, 0.022, 0.032), C_BRASS, [0.82, 66], undefined, undefined, PBR_PRESETS.brass);
+      }
+
+      // (b) Forged crankshaft on rubber V-blocks angled between the red drawer & desk
+      const ckX = cx - 2.85;
+      const ckZ = -5.45;
+      const ckYaw = -0.52;
+      addPad(ckX, ckZ, 1.18, 0.46, ckYaw);
+      for (const sx of [-0.34, 0.34]) {
+        pushPart('bevelBox', viewer.matTRS(ckX + sx * Math.cos(-ckYaw), floorY + 0.07, ckZ + sx * Math.sin(-ckYaw), 0, ckYaw, 0, 0.14, 0.14, 0.24), C_RUBBER, [0.22, 14], undefined, undefined, PBR_PRESETS.rubber);
+      }
+      pushPart('cyl', viewer.matTRS(ckX, floorY + 0.18, ckZ, 0, ckYaw, Math.PI * 0.5, 0.036, 0.92, 0.036), C_CHROME, [0.86, 72], undefined, undefined, PBR_PRESETS.chrome);
+      for (let wi = 0; wi < 4; wi++) {
+        const off = -0.27 + wi * 0.18;
+        const wx = ckX + off * Math.cos(-ckYaw);
+        const wz = ckZ + off * Math.sin(-ckYaw);
+        pushPart('crankWeb', viewer.matTRS(wx, floorY + 0.18, wz, wi * Math.PI * 0.5 + 0.7, ckYaw, Math.PI * 0.5, 0.10, 0.036, 0.14), C_STEEL, [0.68, 52], undefined, undefined, PBR_PRESETS.forgedSteel);
+      }
+      pushPart('gear', viewer.matTRS(ckX - 0.45 * Math.cos(-ckYaw), floorY + 0.18, ckZ - 0.45 * Math.sin(-ckYaw), 0, ckYaw, Math.PI * 0.5, 0.095, 0.04, 0.095), C_STEEL_DARK, [0.74, 58], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(ckX + 0.46 * Math.cos(-ckYaw), floorY + 0.18, ckZ + 0.46 * Math.sin(-ckYaw), 0, ckYaw, Math.PI * 0.5, 0.125, 0.03, 0.125), C_STEEL_BRUSH, [0.78, 62], undefined, undefined, PBR_PRESETS.cncBillet);
+
+      // (c) Loose pistons, forged connecting rod & wrist pin right beside the desk (right)
+      const piX = cx + 2.28;
+      const piZ = -6.02;
+      addPad(piX, piZ, 0.98, 0.68, -0.34);
+      pushPart('cyl', viewer.matTRS(piX - 0.24, floorY + 0.095, piZ - 0.14, 0, 0.15, 0, 0.11, 0.19, 0.11), C_STEEL_BRUSH, [0.80, 64], undefined, undefined, PBR_PRESETS.cncBillet);
+      for (const ry of [0.135, 0.158, 0.176]) {
+        pushPart('torus', viewer.matTRS(piX - 0.24, floorY + ry, piZ - 0.14, Math.PI * 0.5, 0, 0, 0.112, 0.112, 0.012), C_STEEL_DARK, [0.70, 56], undefined, undefined, PBR_PRESETS.forgedSteel);
+      }
+      pushPart('cyl', viewer.matTRS(piX + 0.22, floorY + 0.105, piZ + 0.16, 0, 1.12, Math.PI * 0.5, 0.105, 0.18, 0.105), C_STEEL_BRUSH, [0.80, 64], undefined, undefined, PBR_PRESETS.cncBillet);
+      pushPart('box', viewer.matTRS(piX - 0.02, floorY + 0.026, piZ + 0.24, 0, 0.58, 0, 0.34, 0.036, 0.055), C_STEEL, [0.72, 56], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('hollowCyl', viewer.matTRS(piX - 0.15, floorY + 0.032, piZ + 0.14, 0, 0, 0, 0.064, 0.048, 0.064), C_STEEL, [0.74, 58], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(piX + 0.14, floorY + 0.025, piZ - 0.24, 0, -0.84, Math.PI * 0.5, 0.026, 0.16, 0.026), C_CHROME, [0.88, 74], undefined, undefined, PBR_PRESETS.chrome);
+
+      // (d) Camshaft & coiled valve springs casually dropped in front of the red drawer
+      const cmX = cx - 4.15;
+      const cmZ = -4.22;
+      const cmYaw = 0.68;
+      addPad(cmX, cmZ, 1.05, 0.58, cmYaw);
+      pushPart('cyl', viewer.matTRS(cmX, floorY + 0.06, cmZ, 0, cmYaw, Math.PI * 0.5, 0.026, 0.78, 0.026), C_CHROME, [0.86, 72], undefined, undefined, PBR_PRESETS.chrome);
+      for (let li = 0; li < 4; li++) {
+        const off = -0.24 + li * 0.16;
+        pushPart('camLobe', viewer.matTRS(cmX + off * Math.cos(-cmYaw), floorY + 0.06, cmZ + off * Math.sin(-cmYaw), li * 1.65 + 0.3, cmYaw, Math.PI * 0.5, 0.062, 0.03, 0.062), C_STEEL, [0.76, 62], undefined, undefined, PBR_PRESETS.forgedSteel);
+      }
+      pushPart('gear', viewer.matTRS(cmX + 0.38 * Math.cos(-cmYaw), floorY + 0.095, cmZ + 0.38 * Math.sin(-cmYaw), 0, cmYaw, Math.PI * 0.5, 0.095, 0.032, 0.095), C_BRASS, [0.82, 66], undefined, undefined, PBR_PRESETS.brass);
+      for (const [ox, oz, rot] of [[-0.22, -0.24, 0.4], [-0.04, -0.32, 1.1], [0.18, -0.14, 0.8]]) {
+        pushPart('spring', viewer.matTRS(cmX + ox, floorY + 0.085, cmZ + oz, 0, rot, 0, 0.052, 0.17, 0.052), C_STEEL_DARK, [0.72, 58], undefined, undefined, PBR_PRESETS.forgedSteel);
+        pushPart('cyl', viewer.matTRS(cmX + ox, floorY + 0.175, cmZ + oz, 0, 0, 0, 0.056, 0.022, 0.056), C_BRASS, [0.80, 64], undefined, undefined, PBR_PRESETS.brass);
+      }
+
+      // (e) Loose turbocharger snail & exhaust manifold stubs between the desk & dyno cart
+      const tbX = cx + 2.75;
+      const tbZ = -4.78;
+      const tbYaw = -0.74;
+      addPad(tbX, tbZ, 0.92, 0.85, tbYaw);
+      pushPart('torus', viewer.matTRS(tbX, floorY + 0.16, tbZ, 0, 0.95, 0, 0.17, 0.17, 0.10), C_STEEL_BRUSH, [0.78, 62], undefined, undefined, PBR_PRESETS.castAluminum);
+      pushPart('cyl', viewer.matTRS(tbX + 0.08, floorY + 0.16, tbZ - 0.10, Math.PI * 0.5, 0.95, 0, 0.09, 0.18, 0.09), C_STEEL_DARK, [0.58, 42], undefined, undefined, PBR_PRESETS.castIron);
+      pushPart('torus', viewer.matTRS(tbX + 0.15, floorY + 0.16, tbZ - 0.19, 0, 0.95, 0, 0.15, 0.15, 0.09), [0.36, 0.24, 0.18, 1.0], [0.50, 36], undefined, undefined, PBR_PRESETS.castIron);
+      pushPart('cyl', viewer.matTRS(tbX - 0.16, floorY + 0.26, tbZ + 0.06, 0, 0.95, Math.PI * 0.5, 0.042, 0.12, 0.042), C_BRASS, [0.82, 66], undefined, undefined, PBR_PRESETS.brass);
+      pushPart('box', viewer.matTRS(tbX - 0.28, floorY + 0.025, tbZ - 0.20, 0, 0.34, 0, 0.52, 0.028, 0.10), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.forgedSteel);
+      for (let ei = 0; ei < 4; ei++) {
+        const off = -0.18 + ei * 0.12;
+        pushPart('cyl', viewer.matTRS(tbX - 0.28 + off * Math.cos(-0.34), floorY + 0.08, tbZ - 0.20 + off * Math.sin(-0.34), -0.35, 0.34, 0, 0.028, 0.16, 0.028), [0.46, 0.34, 0.26, 1.0], [0.58, 44], undefined, undefined, PBR_PRESETS.forgedSteel);
+      }
+
+      // (f) Billet flywheel, clutch disc & scattered hex bolts near the front-left of the red drawer
+      const fwX = cx - 6.02;
+      const fwZ = -3.85;
+      addPad(fwX, fwZ, 0.92, 0.82, 0.38);
+      pushPart('cyl', viewer.matTRS(fwX, floorY + 0.028, fwZ, 0, 0, 0, 0.28, 0.056, 0.28), C_STEEL_BRUSH, [0.82, 66], undefined, undefined, PBR_PRESETS.cncBillet);
+      pushPart('gear', viewer.matTRS(fwX, floorY + 0.024, fwZ, 0, 0, 0, 0.30, 0.03, 0.30), C_STEEL_DARK, [0.72, 54], undefined, undefined, PBR_PRESETS.forgedSteel);
+      pushPart('cyl', viewer.matTRS(fwX + 0.24, floorY + 0.068, fwZ + 0.26, 0.22, -0.45, 0.10, 0.22, 0.024, 0.22), C_BRASS, [0.68, 52], undefined, undefined, PBR_PRESETS.brass);
+      const bolts = [
+        [-0.41, 0.18], [-0.24, 0.36], [-0.35, -0.14], [0.44, -0.22],
+        [0.52, -0.06], [0.33, 0.04], [-0.11, 0.42], [0.12, -0.34],
+        [0.62, 0.19], [-0.48, 0.31],
+      ];
+      for (const [ox, oz] of bolts) {
+        pushPart('hex', viewer.matTRS(fwX + ox, floorY + 0.015, fwZ + oz, ox > 0 ? Math.PI * 0.5 : 0, ox * 5.2, oz * 4.1, 0.022, 0.03, 0.022), C_CHROME, [0.88, 76], undefined, undefined, PBR_PRESETS.chrome);
+      }
+
+      // (g) Rubber mat with spare red painted valve cover & timing pulley right in front of the desk
+      const vcX = cx + 0.85;
+      const vcZ = -5.12;
+      const vcYaw = -0.27;
+      pushPart('bevelBox', viewer.matTRS(vcX, floorY + 0.012, vcZ, 0, vcYaw, 0, 0.92, 0.024, 0.56), C_RUBBER, [0.18, 12], undefined, undefined, PBR_PRESETS.rubber);
+      pushPart('bevelBox', viewer.matTRS(vcX - 0.10, floorY + 0.09, vcZ + 0.04, 0, vcYaw + 0.12, 0, 0.62, 0.13, 0.24), C_RED, [0.66, 54], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS(vcX - 0.30, floorY + 0.175, vcZ - 0.02, 0, 0, 0, 0.042, 0.04, 0.042), C_BRASS, [0.82, 66], undefined, undefined, PBR_PRESETS.brass);
+      pushPart('gear', viewer.matTRS(vcX + 0.31, floorY + 0.045, vcZ - 0.08, 0, 0.38, 0, 0.11, 0.036, 0.11), C_STEEL_BRUSH, [0.82, 66], undefined, undefined, PBR_PRESETS.cncBillet);
+
+      // (h) Oil drain pan tucked near the front-left corner of the desk
+      const opX = cx - 1.38;
+      const opZ = -5.72;
+      addPad(opX, opZ, 0.72, 0.72);
+      pushPart('cyl', viewer.matTRS(opX, floorY + 0.042, opZ, 0, 0, 0, 0.29, 0.084, 0.29), C_STEEL_DARK, [0.45, 30], undefined, undefined, PBR_PRESETS.rubber);
+      pushPart('cyl', viewer.matTRS(opX, floorY + 0.082, opZ, 0, 0, 0, 0.25, 0.012, 0.25), C_OIL, [0.92, 82], undefined, undefined, PBR_PRESETS.temperedGlass);
     }
   }
 

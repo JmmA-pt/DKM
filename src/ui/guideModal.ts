@@ -343,6 +343,7 @@ export function createGuideModal(opts: { closeSettings: () => void }) {
   const stepTitleEl = document.getElementById('guide-step-title');
   const stepLeadEl = document.getElementById('guide-step-lead');
   const itemsEl = document.getElementById('guide-step-items');
+  const shortcutsEl = document.getElementById('guide-shortcuts-card');
   const dotBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-guide-step]'));
 
   let currentStep = 0;
@@ -370,6 +371,46 @@ export function createGuideModal(opts: { closeSettings: () => void }) {
         span.textContent = item.desc;
         card.append(strong, span);
         itemsEl.appendChild(card);
+      }
+    }
+
+    if (shortcutsEl) {
+      const showShortcuts = currentStep === 5;
+      shortcutsEl.hidden = !showShortcuts;
+      if (showShortcuts) {
+        const isEn = lang === 'en';
+        const title = isEn ? 'Keyboard Shortcuts' : 'Atalhos de Teclado';
+        const rows = isEn
+          ? [
+              ['Shift', 'Brake (hold)'],
+              ['Space', 'Throttle (hold)'],
+              ['Q / E', 'Shift down / up'],
+              ['Space', 'Skip intro'],
+            ]
+          : [
+              ['Shift', 'Travar (manter premido)'],
+              ['Espaço', 'Acelerar (manter premido)'],
+              ['Q / E', 'Reduzir / subir mudança'],
+              ['Espaço', 'Saltar intro'],
+            ];
+        shortcutsEl.innerHTML = '';
+        const heading = document.createElement('div');
+        heading.className = 'guide-shortcuts-title';
+        heading.textContent = title;
+        const grid = document.createElement('div');
+        grid.className = 'guide-shortcuts-grid';
+        for (const [key, desc] of rows) {
+          const row = document.createElement('div');
+          row.className = 'guide-shortcut-row';
+          const kbd = document.createElement('span');
+          kbd.className = 'guide-shortcut-kbd';
+          kbd.textContent = key;
+          const lbl = document.createElement('span');
+          lbl.textContent = desc;
+          row.append(kbd, lbl);
+          grid.appendChild(row);
+        }
+        shortcutsEl.append(heading, grid);
       }
     }
 

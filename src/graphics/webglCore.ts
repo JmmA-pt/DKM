@@ -95,6 +95,8 @@ interface InstancedProgramLocations {
   uViewProj: WebGLUniformLocation | null;
   uCamPos: WebGLUniformLocation | null;
   uCinematic: WebGLUniformLocation | null;
+  uUsePbr: WebGLUniformLocation | null;
+  uExposure: WebGLUniformLocation | null;
 }
 
 /** Up to two planes that slice closed solids open; shared by every part they apply to. */
@@ -130,6 +132,7 @@ export interface UniformLocations {
   uLowPerf: WebGLUniformLocation | null;
   uCinematic: WebGLUniformLocation | null;
   uCadRealism: WebGLUniformLocation | null;
+  uExposure: WebGLUniformLocation | null;
   uClipA: WebGLUniformLocation | null;
   uClipB: WebGLUniformLocation | null;
   uSection: WebGLUniformLocation | null;
@@ -220,6 +223,10 @@ export abstract class BaseMotor3DViewer {
     uScalePx: WebGLUniformLocation | null;
   } | null = null;
   private particleVbo: WebGLBuffer | null = null;
+  private particleVboCapFloats = 0;
+  private _lastColor = [NaN, NaN, NaN, NaN];
+  private _lastSpec = [NaN, NaN];
+  private _pointerInsideCanvas = false;
 
   public _normTmp = new Float32Array(9);
   public _boundMesh: MeshBuffer | null = null;
@@ -414,6 +421,7 @@ export abstract class BaseMotor3DViewer {
       uniform float uLowPerf;
       uniform float uCinematic;
       uniform float uCadRealism;
+      uniform float uExposure;
       uniform vec4 uClipA;
       uniform vec4 uClipB;
       uniform vec4 uSection;
@@ -519,7 +527,7 @@ export abstract class BaseMotor3DViewer {
             vec3 Fcc = pbrF_Schlick(NdotV, vec3(0.04));
             ambPbr += Fcc * pbrStudioIBL(R, N, 0.10) * pbrCC * 0.48 * ao;
           }
-          vec3 hdr = (Lo * mix(0.58, 1.0, ao) + ambPbr) * 0.82;
+          vec3 hdr = (Lo * mix(0.58, 1.0, ao) + ambPbr) * 0.82 * uExposure;
           vec3 mapped = pow(pbrAces(hdr), vec3(0.4545));
           gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), uColor.a);
           return;
@@ -608,6 +616,7 @@ export abstract class BaseMotor3DViewer {
             col = (col * 0.98) / (col * 0.24 + vec3(0.95));
           }
         }
+        col *= mix(1.0, uExposure, 0.72);
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
       }
     `;
@@ -659,6 +668,7 @@ export abstract class BaseMotor3DViewer {
       uLowPerf: gl.getUniformLocation(prog, 'uLowPerf'),
       uCinematic: gl.getUniformLocation(prog, 'uCinematic'),
       uCadRealism: gl.getUniformLocation(prog, 'uCadRealism'),
+      uExposure: gl.getUniformLocation(prog, 'uExposure'),
       uClipA: gl.getUniformLocation(prog, 'uClipA'),
       uClipB: gl.getUniformLocation(prog, 'uClipB'),
       uSection: gl.getUniformLocation(prog, 'uSection'),
@@ -704,6 +714,8 @@ export abstract class BaseMotor3DViewer {
         varying vec4 vPbr;
         uniform vec3 uCamPos;
         uniform float uCinematic;
+        uniform float uUsePbr;
+        uniform float uExposure;
         ${pbrLibGlsl}
         void main() {
           float emiss = vPbr.w;
@@ -713,6 +725,22 @@ export abstract class BaseMotor3DViewer {
           }
           vec3 N = normalize(vNorm);
           vec3 V = normalize(uCamPos - vWorldPos);
+          vec3 L1 = normalize(vec3(0.55, 0.88, 0.65));
+          vec3 L2 = normalize(vec3(-0.78, 0.35, -0.55));
+          if (uUsePbr < 0.5) {
+            // Fast instanced studio path for non-CAD & Lightweight modes (reduces garage to ~20 draw calls)
+            float d1 = max(dot(N, L1), 0.0);
+            float d2 = max(dot(N, L2), 0.0);
+            float hemi = 0.5 + 0.5 * N.y;
+            float amb = mix(0.16, 0.38, hemi);
+            vec3 H1 = normalize(L1 + V);
+            float gloss = (1.0 - clamp(vPbr.y, 0.05, 0.98));
+            float sp = pow(max(dot(N, H1), 0.0), mix(10.0, 56.0, gloss)) * (0.14 + 0.42 * gloss);
+            vec3 col = vColor.rgb * (amb + d1 * 0.54 + d2 * 0.22) + vec3(0.92, 0.96, 1.0) * sp;
+            col *= mix(1.0, uExposure, 0.72);
+            gl_FragColor = vec4(clamp(col, 0.0, 1.0), vColor.a);
+            return;
+          }
           float noiseA = fract(sin(dot(floor(vWorldPos * 28.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
           float noiseB = fract(sin(dot(floor(vWorldPos * 95.0 + vec3(2.3, 5.1, 1.7)), vec3(19.31, 61.17, 47.23))) * 29173.31);
           float metal = clamp(vPbr.x, 0.0, 1.0);
@@ -723,15 +751,16 @@ export abstract class BaseMotor3DViewer {
           vec3 R = reflect(-V, N);
           vec3 albLin = pow(max(vColor.rgb * (1.0 + (noiseA - 0.5) * 0.04), vec3(0.002)), vec3(2.2));
           vec3 F0 = mix(vec3(0.04), albLin, metal);
-          vec3 L1 = normalize(vec3(0.55, 0.88, 0.65));
-          vec3 L2 = normalize(vec3(-0.78, 0.35, -0.55));
           vec3 L3 = normalize(vec3(0.15, -0.65, 0.72));
           vec3 L4 = normalize(vec3(0.08, 0.24, 0.96));
           vec3 Lo = vec3(0.0);
           Lo += pbrEvalLight(N, V, L1, vec3(1.05, 1.01, 0.96), albLin, metal, rough, cc, F0);
           Lo += pbrEvalLight(N, V, L2, vec3(0.32, 0.42, 0.56), albLin, metal, rough, cc, F0);
-          Lo += pbrEvalLight(N, V, L3, vec3(0.14, 0.13, 0.12), albLin, metal, rough, cc, F0);
-          Lo += pbrEvalLight(N, V, L4, vec3(0.16, 0.18, 0.22), albLin, metal, rough, cc, F0);
+          // Skip back/fill GGX evaluations on rough matte walls for better GPU throughput
+          if (rough < 0.72 || metal > 0.25 || cc > 0.15) {
+            Lo += pbrEvalLight(N, V, L3, vec3(0.14, 0.13, 0.12), albLin, metal, rough, cc, F0);
+            Lo += pbrEvalLight(N, V, L4, vec3(0.16, 0.18, 0.22), albLin, metal, rough, cc, F0);
+          }
           float ao = mix(0.56, 1.0, smoothstep(-1.55, 1.4, vWorldPos.y));
           float NdotV = max(dot(N, V), 1e-4);
           vec3 Fenv = pbrF_Schlick(NdotV, F0);
@@ -743,7 +772,7 @@ export abstract class BaseMotor3DViewer {
             amb += pbrF_Schlick(NdotV, vec3(0.04)) * pbrStudioIBL(R, N, 0.08) * cc * 0.50 * ao;
           }
           float cinBoost = mix(0.72, 0.78, clamp(uCinematic, 0.0, 1.0));
-          vec3 mapped = pow(pbrAces((Lo * ao + amb) * cinBoost), vec3(0.4545));
+          vec3 mapped = pow(pbrAces((Lo * ao + amb) * cinBoost * uExposure), vec3(0.4545));
           gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), vColor.a);
         }
       `;
@@ -768,6 +797,8 @@ export abstract class BaseMotor3DViewer {
               uViewProj: gl.getUniformLocation(ip, 'uViewProj'),
               uCamPos: gl.getUniformLocation(ip, 'uCamPos'),
               uCinematic: gl.getUniformLocation(ip, 'uCinematic'),
+              uUsePbr: gl.getUniformLocation(ip, 'uUsePbr'),
+              uExposure: gl.getUniformLocation(ip, 'uExposure'),
             };
           } else {
             console.warn('Instanced shader link error:', gl.getProgramInfoLog(ip));
@@ -1773,7 +1804,7 @@ export abstract class BaseMotor3DViewer {
   }
 
   private recordHoverPart(type: MeshType, model: Float32Array, meta?: PartInspectMeta): void {
-    if (!meta || !this.hoverCallback || this.assemblyAnimActive) return;
+    if (!meta || !this.hoverCallback || this.assemblyAnimActive || !this._pointerInsideCanvas || this.pointers.size > 0) return;
     let slot = this.hoverPool[this.hoverCount];
     if (!slot) {
       slot = { type, model: new Float32Array(16), meta, cut: null };
@@ -2216,10 +2247,18 @@ export abstract class BaseMotor3DViewer {
       this._needsRender = true;
     });
 
+    targetEl.addEventListener('pointerenter', () => {
+      this._pointerInsideCanvas = true;
+      this._needsRender = true;
+    });
     targetEl.addEventListener('pointermove', (e) => {
+      this._pointerInsideCanvas = true;
       const prev = this.pointers.get(e.pointerId);
       if (!prev) {
         if (this.pointers.size === 0 && this.hoverCallback && !this.assemblyAnimActive) {
+          if (this.hoverCount === 0) {
+            this._needsRender = true;
+          }
           const hit = this.pickHoveredPart(e.clientX, e.clientY);
           this.hoverCallback(hit?.meta ?? null, e.clientX, e.clientY);
         }
@@ -2268,6 +2307,7 @@ export abstract class BaseMotor3DViewer {
     targetEl.addEventListener('pointerup', endPtr);
     targetEl.addEventListener('pointercancel', endPtr);
     targetEl.addEventListener('pointerleave', () => {
+      this._pointerInsideCanvas = false;
       this.hoverCallback?.(null, 0, 0);
     });
 
@@ -2343,6 +2383,19 @@ export abstract class BaseMotor3DViewer {
     }
   }
 
+  /** Shared FPS-cap throttle honoring Settings (30 / 60 / 120 FPS). */
+  protected shouldThrottleFrame(now: number): boolean {
+    const cap = appState.getFpsCap();
+    const minMs = cap === 30 ? 31.0 : cap === 60 ? 15.0 : 7.0;
+    return Boolean(this._lastFrameMs && now - this._lastFrameMs < minMs && !this._needsRender);
+  }
+
+  protected resetUniformCache(): void {
+    this._boundMesh = null;
+    this._lastColor[0] = NaN;
+    this._lastSpec[0] = NaN;
+  }
+
   public drawItem(
     mesh: MeshBuffer,
     model: Float32Array,
@@ -2357,8 +2410,20 @@ export abstract class BaseMotor3DViewer {
         : this.normalMat3(model, this._normTmp);
     gl.uniformMatrix4fv(this.loc.uModel, false, model);
     gl.uniformMatrix3fv(this.loc.uNormalMat, false, nMat);
-    gl.uniform4fv(this.loc.uColor, color);
-    gl.uniform2fv(this.loc.uSpec, spec);
+    const lc = this._lastColor;
+    if (lc[0] !== color[0] || lc[1] !== color[1] || lc[2] !== color[2] || lc[3] !== color[3]) {
+      lc[0] = color[0];
+      lc[1] = color[1];
+      lc[2] = color[2];
+      lc[3] = color[3];
+      gl.uniform4fv(this.loc.uColor, color);
+    }
+    const ls = this._lastSpec;
+    if (ls[0] !== spec[0] || ls[1] !== spec[1]) {
+      ls[0] = spec[0];
+      ls[1] = spec[1];
+      gl.uniform2fv(this.loc.uSpec, spec);
+    }
 
     if (this._boundMesh !== mesh) {
       this._boundMesh = mesh;
@@ -2535,12 +2600,13 @@ export abstract class BaseMotor3DViewer {
     } else if (this.hiMeshes) {
       this.meshes = this.hiMeshes;
     }
-    this._boundMesh = null;
+    this.resetUniformCache();
     gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
     gl.uniform3fv(this.loc.uCamPos, eye);
     gl.uniform1f(this.loc.uLowPerf, lowPerf);
     if (this.loc.uCinematic) gl.uniform1f(this.loc.uCinematic, cinematicOn);
     if (this.loc.uCadRealism) gl.uniform1f(this.loc.uCadRealism, cadRealism);
+    if (this.loc.uExposure) gl.uniform1f(this.loc.uExposure, appState.getGarageExposureGain());
 
     if (!this._staticSorted) {
       this._staticSorted = true;
@@ -2568,14 +2634,8 @@ export abstract class BaseMotor3DViewer {
   public setEnvParts(parts: ScenePart[]): void {
     this.clearEnvBatches();
     const gl = this.gl;
-    if (
-      appState.isCadRealismEnabled() &&
-      !appState.isPerfEnabled() &&
-      gl &&
-      this.instExt &&
-      this.instProg &&
-      parts.length > 0
-    ) {
+    // GPU-instance the studio garage in ALL modes (CAD PBR and fast non-CAD Blinn-Phong)
+    if (gl && this.instExt && this.instProg && parts.length > 0) {
       const packed = packInstancedBatches(parts);
       for (const batch of packed) {
         const vbo = gl.createBuffer();
@@ -2611,23 +2671,20 @@ export abstract class BaseMotor3DViewer {
 
   protected drawEnv(eye: Vec3, viewProj?: Float32Array): void {
     const gl = this.gl;
-    if (
-      gl &&
-      this.envBatches.length > 0 &&
-      this.instExt &&
-      this.instProg &&
-      this.instLoc &&
-      !appState.isPerfEnabled()
-    ) {
+    const lowPerf = appState.isPerfEnabled();
+    if (gl && this.envBatches.length > 0 && this.instExt && this.instProg && this.instLoc) {
       const ext = this.instExt;
       const loc = this.instLoc;
       const vp = viewProj ?? this._savedViewProj;
       const cinOn = appState.isFineTunerEnabled() ? 1.0 : 0.0;
+      const usePbr = appState.isCadRealismEnabled() && !lowPerf ? 1.0 : 0.0;
 
       gl.useProgram(this.instProg);
       gl.uniformMatrix4fv(loc.uViewProj, false, vp);
       gl.uniform3fv(loc.uCamPos, eye);
       if (loc.uCinematic) gl.uniform1f(loc.uCinematic, cinOn);
+      if (loc.uUsePbr) gl.uniform1f(loc.uUsePbr, usePbr);
+      if (loc.uExposure) gl.uniform1f(loc.uExposure, appState.getGarageExposureGain());
 
       const instAttrs: Array<[number, number]> = [
         [loc.aInstRow0, 0],
@@ -2647,7 +2704,8 @@ export abstract class BaseMotor3DViewer {
 
       for (const batch of this.envBatches) {
         if (this.isEnvClipped(batch.clipSide, batch.clipLim, eye)) continue;
-        const mesh = this.meshes[batch.type];
+        const meshType = lowPerf && batch.type === 'bevelBox' ? 'box' : batch.type;
+        const mesh = this.meshes[meshType];
         if (!mesh || !batch.vbo) continue;
         gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
         gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
@@ -2673,11 +2731,10 @@ export abstract class BaseMotor3DViewer {
       gl.useProgram(this.prog);
       gl.enableVertexAttribArray(this.loc.aPos);
       gl.enableVertexAttribArray(this.loc.aNorm);
-      this._boundMesh = null;
+      this.resetUniformCache();
       return;
     }
 
-    const lowPerf = appState.isPerfEnabled();
     for (const item of this.envOpaque) {
       if (this.isEnvClipped(item.clipSide, item.clipLim, eye)) continue;
       const nMat =
@@ -2718,27 +2775,28 @@ export abstract class BaseMotor3DViewer {
       if (loc.aMeta >= 0) gl.vertexAttribPointer(loc.aMeta, 2, gl.FLOAT, false, PARTICLE_STRIDE_BYTES, 32);
     };
 
+    const uploadParticles = (arr: Float32Array, count: number) => {
+      const floatCount = count * PARTICLE_FLOATS;
+      if (floatCount > this.particleVboCapFloats) {
+        this.particleVboCapFloats = Math.max(floatCount, 4096);
+        gl.bufferData(gl.ARRAY_BUFFER, this.particleVboCapFloats * 4, gl.DYNAMIC_DRAW);
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, arr.subarray(0, floatCount));
+    };
+
     gl.enable(gl.BLEND);
     gl.depthMask(false);
 
     if (packed.smokeCount > 0) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        packed.smokeData.subarray(0, packed.smokeCount * PARTICLE_FLOATS),
-        gl.DYNAMIC_DRAW
-      );
+      uploadParticles(packed.smokeData, packed.smokeCount);
       bindStride();
       gl.drawArrays(gl.POINTS, 0, packed.smokeCount);
     }
 
     if (packed.additiveCount > 0) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        packed.additiveData.subarray(0, packed.additiveCount * PARTICLE_FLOATS),
-        gl.DYNAMIC_DRAW
-      );
+      uploadParticles(packed.additiveData, packed.additiveCount);
       bindStride();
       gl.drawArrays(gl.POINTS, 0, packed.additiveCount);
     }
@@ -2754,7 +2812,7 @@ export abstract class BaseMotor3DViewer {
     gl.useProgram(this.prog);
     gl.enableVertexAttribArray(this.loc.aPos);
     gl.enableVertexAttribArray(this.loc.aNorm);
-    this._boundMesh = null;
+    this.resetUniformCache();
   }
 
   public startAssemblySequence(

@@ -298,6 +298,108 @@
     border: 1px solid rgba(245, 158, 11, 0.25);
 }
 
+.settings-exposure-ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 220px;
+    flex-shrink: 0;
+}
+
+.settings-exposure-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#settings-exposure-range {
+    flex: 1;
+    min-width: 112px;
+    height: 5px;
+    accent-color: #f59e0b;
+    cursor: pointer;
+}
+
+#settings-exposure-val {
+    min-width: 72px;
+    font-size: 0.64rem;
+}
+
+.settings-exposure-ticks {
+    position: relative;
+    width: calc(100% - 80px);
+    height: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.56rem;
+    color: #94a3b8;
+    user-select: none;
+}
+
+.settings-exposure-ticks span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.settings-exposure-ticks span:first-child {
+    transform: translateX(0);
+}
+
+.settings-exposure-ticks span:last-child {
+    transform: translateX(-100%);
+}
+
+.guide-shortcuts-card[hidden] {
+    display: none;
+}
+
+.guide-shortcuts-card {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(15, 23, 42, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.guide-shortcuts-title {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #7dd3fc;
+    text-transform: uppercase;
+}
+
+.guide-shortcuts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+}
+
+.guide-shortcut-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.76rem;
+    color: #cbd5e1;
+}
+
+.guide-shortcut-kbd {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #fde68a;
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+    white-space: nowrap;
+}
+
 .settings-toggle-pill {
     display: inline-flex;
     align-items: center;

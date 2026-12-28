@@ -2326,6 +2326,45 @@
                         <button type="button" class="btn-3d-ctrl" id="settings-btn-garage-rgb-reset">Padrão</button>
                     </div>
                 </div>
+                <div class="settings-row" id="settings-exposure-row">
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="M6.34 17.66l-1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-exposure-lbl">Exposição da Garagem</span>
+                            <small class="settings-row-desc" id="settings-exposure-desc">Ajusta o brilho da iluminação do estúdio e da garagem</small>
+                        </div>
+                    </div>
+                    <div class="settings-exposure-ctrl">
+                        <div class="settings-exposure-top">
+                            <input type="range" id="settings-exposure-range" min="0" max="100" step="1" value="25" aria-label="Exposição da garagem">
+                            <span class="settings-sound-val" id="settings-exposure-val">Moody</span>
+                        </div>
+                        <div class="settings-exposure-ticks" aria-hidden="true">
+                            <span id="settings-exp-dark" style="left: 0%">Escuro</span>
+                            <span id="settings-exp-moody" style="left: 25%">Moody</span>
+                            <span id="settings-exp-balanced" style="left: 58%">Equilibrado</span>
+                            <span id="settings-exp-light" style="left: 100%">Claro</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="settings-row" id="settings-fps-row">
+                    <div class="settings-row-main">
+                        <span class="settings-row-icon" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15l3-6 3 6"/><path d="M15 9v6"/><path d="M15 12h3"/></svg>
+                        </span>
+                        <div class="settings-row-info">
+                            <span class="settings-row-label" id="settings-fps-lbl">Limite de FPS</span>
+                            <small class="settings-row-desc" id="settings-fps-desc">Taxa máxima de fotogramas para a renderização 3D</small>
+                        </div>
+                    </div>
+                    <div class="settings-segmented-ctrl" role="group" aria-labelledby="settings-fps-lbl">
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn" id="settings-fps-30" data-settings-fps="30" aria-pressed="false">30</button>
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn ativo" id="settings-fps-60" data-settings-fps="60" aria-pressed="true">60</button>
+                        <button type="button" class="btn-3d-ctrl settings-seg-btn" id="settings-fps-120" data-settings-fps="120" aria-pressed="false">120</button>
+                    </div>
+                </div>
                 <div class="settings-row" id="settings-perf-row">
                     <div class="settings-row-main">
                         <span class="settings-row-icon" aria-hidden="true">
@@ -2406,6 +2445,7 @@
                 <h3 class="guide-step-title" id="guide-step-title">1 · Tipos de Motorização</h3>
                 <p class="guide-step-lead" id="guide-step-lead"></p>
                 <div class="guide-items-grid" id="guide-step-items"></div>
+                <div class="guide-shortcuts-card" id="guide-shortcuts-card"></div>
             </div>
             <div class="guide-modal-footer">
                 <button type="button" class="btn-3d-ctrl" id="btn-guide-prev">← Anterior</button>

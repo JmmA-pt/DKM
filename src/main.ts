@@ -528,6 +528,15 @@ appState.onGarageRgbChange(() => {
   chassisCtrl?.refreshStudioBg();
 });
 
+appState.onGarageExposureChange(() => {
+  iceCtrl?.refreshPerfMode();
+  evCtrl?.refreshPerfMode();
+  trackCtrl?.refreshPerfMode();
+  steamCtrl?.refreshPerfMode();
+  jetCtrl?.refreshPerfMode();
+  chassisCtrl?.refreshPerfMode();
+});
+
 appState.onPerfChange(() => {
   iceCtrl?.refreshPerfMode();
   evCtrl?.refreshPerfMode();

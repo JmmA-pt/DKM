@@ -11,7 +11,7 @@ import {
   markSecretModeDiscovered,
   SECRET_WORKSPACES,
 } from '../physics/easterEggs';
-import { appState } from '../state/appState';
+import { appState, type FpsCap } from '../state/appState';
 import type { AppLang, EngineMode, TachometerMode } from '../types/powertrain';
 import { createGuideModal } from './guideModal';
 
@@ -78,6 +78,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   const inputGarageRgb = document.getElementById('settings-input-garage-rgb') as HTMLInputElement | null;
   const btnGaragePeek = document.getElementById('settings-btn-garage-peek') as HTMLButtonElement | null;
   const btnGarageRgbReset = document.getElementById('settings-btn-garage-rgb-reset');
+  const rangeExposure = document.getElementById('settings-exposure-range') as HTMLInputElement | null;
   const btnSettingsPerf = document.getElementById('settings-btn-perf-toggle');
   const btnSettingsCad = document.getElementById('settings-btn-cad-toggle');
   const settingsCadWarning = document.getElementById('settings-cad-warning') as HTMLElement | null;
@@ -339,6 +340,14 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     setTxt('settings-garage-rgb-lbl', t.settingsGarageRgbLbl);
     setTxt('settings-garage-rgb-desc', t.settingsGarageRgbDesc);
     setTxt('settings-btn-garage-rgb-reset', t.settingsGarageRgbReset);
+    setTxt('settings-exposure-lbl', t.settingsExposureLbl);
+    setTxt('settings-exposure-desc', t.settingsExposureDesc);
+    setTxt('settings-exp-dark', t.settingsExpDark);
+    setTxt('settings-exp-moody', t.settingsExpMoody);
+    setTxt('settings-exp-balanced', t.settingsExpBalanced);
+    setTxt('settings-exp-light', t.settingsExpLight);
+    setTxt('settings-fps-lbl', t.settingsFpsLbl);
+    setTxt('settings-fps-desc', t.settingsFpsDesc);
     syncGaragePeekUI();
     setTxt('settings-perf-lbl', t.settingsPerfLbl);
     setTxt('settings-perf-desc', t.settingsPerfDesc);
@@ -356,6 +365,8 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
 
     appState.syncStudioBgUI();
     appState.syncGarageRgbUI();
+    appState.syncGarageExposureUI();
+    appState.syncFpsCapUI();
     appState.syncPerfUI();
     appState.syncCadRealismUI();
     appState.syncFineTunerUI();
@@ -1127,6 +1138,19 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
   }
   btnGaragePeek?.addEventListener('click', () => setGaragePeek(!isPeekingGarage));
   btnGarageRgbReset?.addEventListener('click', () => appState.setGarageRgb(''));
+  if (rangeExposure) {
+    const onExp = () => appState.setGarageExposure(Number(rangeExposure.value));
+    rangeExposure.addEventListener('input', onExp);
+    rangeExposure.addEventListener('change', onExp);
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-settings-fps]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const v = Number(btn.getAttribute('data-settings-fps'));
+      if (v === 30 || v === 60 || v === 120) {
+        appState.setFpsCap(v as FpsCap);
+      }
+    });
+  });
   btnSettingsPerf?.addEventListener('click', () => {
     appState.togglePerfMode();
     if (settingsCadWarning) settingsCadWarning.hidden = true;

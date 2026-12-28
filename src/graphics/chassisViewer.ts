@@ -360,7 +360,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       hooks.dashboardMainId || 'chassis-dashboard-main'
     );
     this.hooks = hooks;
-    this.baseDist = 5.8;
+    this.baseDist = 5.9;
     this.defaultCam.yaw = -0.68;
     this.defaultCam.pitch = 0.36;
     this.setRightPanelVisible(true, true);
@@ -600,7 +600,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
   public override resetView(): void {
     this.focusView = 'all';
-    this.baseDist = 5.8;
+    this.baseDist = 5.9;
     this.sceneCenterX = 0;
     super.resetView();
   }
@@ -611,10 +611,9 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       buildStudioEnvironment(this, {
         floorY: -1.35,
         accent,
-        halfW: 14.2,
-        halfZ: 11.2,
+        halfW: 11.4,
+        halfZ: 8.6,
         garageDoors: 2,
-        envScale: 0.72,
       })
     );
   }
@@ -635,10 +634,11 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
     }
     const targetMinMs = perfOn && this._rafStepMs < 13.5 ? 16.0 : 0;
     if (
-      targetMinMs > 0 &&
-      this._lastFrameMs &&
-      now - this._lastFrameMs < targetMinMs &&
-      !this._needsRender
+      this.shouldThrottleFrame(now) ||
+      (targetMinMs > 0 &&
+        this._lastFrameMs &&
+        now - this._lastFrameMs < targetMinMs &&
+        !this._needsRender)
     ) {
       requestAnimationFrame((t) => this.loop(t));
       return;
@@ -2868,6 +2868,46 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
     // Crisp CAD blueprint alignment guide stems when exploded view is active
     this.drawExplodeGuides(this.getExplodeScale());
+
+    // Live twin-bay workshop props: dyno status beacon between garage doors + spinning exhaust blower fan
+    if (appState.isStudioBgEnabled()) {
+      const thrPct = this.hooks.getThrottlePct ? this.hooks.getThrottlePct() : 0;
+      const isBrk = this.hooks.isBraking();
+      const bHeat = this.hooks.getBrakeHeat();
+      const engOn = Boolean(this.hooks.isEngineOn?.());
+      const beaconCol: Color4 =
+        isBrk || bHeat > 0.65
+          ? [1.0, 0.16, 0.14, 1.0]
+          : engOn && thrPct > 5
+            ? [0.16, 0.96, 0.68, 1.0]
+            : engOn
+              ? [0.96, 0.68, 0.18, 1.0]
+              : [0.24, 0.30, 0.38, 1.0];
+      const bX = (this.sceneCenterX || 0) + 11.4 - 0.17;
+      const bY = -1.35 + 2.85;
+      this.drawDynamicItem(
+        this.meshes.box,
+        'box',
+        this.matTRS(bX, bY, 0, 0, 0, 0, 0.03, 0.42, 0.13),
+        beaconCol,
+        [engOn || isBrk ? 1.45 : 0.4, -1.0]
+      );
+
+      // Spinning exhaust extraction blower fan inside the yellow intake shroud
+      const fanAng = engOn ? this.engineAngle * 0.45 : performance.now() * 0.0012;
+      const exX = (this.sceneCenterX || 0) + 11.4 - 4.2 - 0.14;
+      const exY = -1.35 + 0.64;
+      const exZ = 8.6 - 2.2 - 0.46;
+      for (let bi = 0; bi < 4; bi++) {
+        this.drawDynamicItem(
+          this.meshes.box,
+          'box',
+          this.matTRS(exX, exY, exZ, 0, -0.35, fanAng + (bi * Math.PI) / 4, 0.44, 0.055, 0.025),
+          C_HUB_STEEL,
+          S_CNC
+        );
+      }
+    }
 
     // CAD Realism volumetric exhaust smoke & overrun/shift backfire particles
     if (appState.isCadRealismEnabled() && lowPerf < 0.5 && this.exhaustParticles.getActiveCount() > 0) {
