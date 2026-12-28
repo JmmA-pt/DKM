@@ -5,7 +5,14 @@ import type { BaseMotor3DViewer, Color4, MeshType, ScenePart, Spec2 } from './we
 
 export function buildStudioEnvironment(
   viewer: BaseMotor3DViewer,
-  opts: { floorY?: number; accent?: Color4 } = {}
+  opts: {
+    floorY?: number;
+    accent?: Color4;
+    halfW?: number;
+    halfZ?: number;
+    garageDoors?: 1 | 2;
+    envScale?: number;
+  } = {}
 ): ScenePart[] {
   const list: ScenePart[] = [];
   if (!appState.isStudioBgEnabled() || !viewer) return list;
@@ -24,11 +31,13 @@ export function buildStudioEnvironment(
   );
   const accent: Color4 = pal.accent;
 
-  const halfW = 9.6;
-  const halfZ = 7.6;
+  const halfW = typeof opts.halfW === 'number' ? opts.halfW : 9.6;
+  const halfZ = typeof opts.halfZ === 'number' ? opts.halfZ : 7.6;
   const ceilY = 6.25;
   const wallH = ceilY - floorY;
   const wallMidY = (floorY + ceilY) * 0.5;
+  const scaleW = halfW / 9.6;
+  const scaleZ = halfZ / 7.6;
 
   const pushPart = (
     type: MeshType,
@@ -83,16 +92,18 @@ export function buildStudioEnvironment(
   if (!lowPerf) {
     const seamStepX = cadOn ? 1.6 : 3.2;
     const seamStepZ = cadOn ? 1.5 : 3.0;
-    for (let gx = -6.4; gx <= 6.41; gx += seamStepX) {
+    const seamSpanX = Math.floor((halfW - 1.6) / seamStepX) * seamStepX;
+    const seamSpanZ = Math.floor((halfZ - 1.5) / seamStepZ) * seamStepZ;
+    for (let gx = -seamSpanX; gx <= seamSpanX + 0.01; gx += seamStepX) {
       pushPart('box', viewer.matTRS(cx + gx, floorY + 0.002, 0, 0, 0, 0, 0.028, 0.006, halfZ * 2.02), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02, PBR_PRESETS.grout);
     }
-    for (let gz = -6.0; gz <= 6.01; gz += seamStepZ) {
+    for (let gz = -seamSpanZ; gz <= seamSpanZ + 0.01; gz += seamStepZ) {
       pushPart('box', viewer.matTRS(cx, floorY + 0.002, gz, 0, 0, 0, halfW * 2.02, 0.006, 0.028), C_FLOOR_SEAM, [0.22, 16], 'floor', floorY - 0.02, PBR_PRESETS.grout);
     }
   }
 
-  const plinthW = 3.8;
-  const plinthD = 2.35;
+  const plinthW = opts.garageDoors === 2 ? 6.8 : 3.8;
+  const plinthD = opts.garageDoors === 2 ? 4.5 : 2.35;
   pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.032, 0, 0, 0, 0, plinthW, 0.064, plinthD), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
   for (const rz of [-0.72, 0.72]) {
     pushPart('bevelBox', viewer.matTRS(cx, floorY + 0.072, rz, 0, 0, 0, plinthW * 0.94, 0.022, 0.11), C_STEEL_BRUSH, [0.76, 58], undefined, undefined, PBR_PRESETS.cncBillet);
@@ -126,7 +137,7 @@ export function buildStudioEnvironment(
   }
 
   // 2. Paredes laterais (-Z e +Z)
-  const cols = 12;
+  const cols = Math.max(12, Math.round((halfW * 2.0) / 1.6));
   const rows = 5;
   const tileW = (halfW * 2.0 - 0.36) / cols;
   const tileH = (wallH - 0.62) / rows;
@@ -156,7 +167,7 @@ export function buildStudioEnvironment(
 
   // 2b. Paredes de topo (-X e +X com porta de garagem)
   const endXClipPad = 0.35;
-  const endCols = 10;
+  const endCols = Math.max(10, Math.round((halfZ * 2.0) / 1.52));
   const endTileZ = (halfZ * 2.0 - 0.36) / endCols;
   {
     const negXLim = cx - halfW + endXClipPad;
@@ -250,17 +261,30 @@ export function buildStudioEnvironment(
   {
     const posXLim = cx + halfW - endXClipPad;
     const wallX = cx + halfW + 0.1;
+    const doorCount = opts.garageDoors === 2 ? 2 : 1;
     const doorHalfW = 3.15;
     const doorH = 3.85;
     const doorTopY = floorY + doorH;
+    const doorCenters = doorCount === 2 ? [-4.45, 4.45] : [0];
 
     pushPart('box', viewer.matTRS(wallX, wallMidY, 0, 0, 0, 0, 0.14, wallH + 0.4, halfZ * 2.06), C_GROUT, [0.18, 12], 'posX', posXLim);
     pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.02, ceilY - 0.16, 0, 0, 0, 0, 0.12, 0.14, halfZ * 2.04), C_STEEL, [0.7, 52], 'posX', posXLim);
-    for (const side of [-1, 1]) {
-      const flankW = halfZ - doorHalfW - 0.12;
-      const flankMidZ = side * (doorHalfW + 0.12 + flankW * 0.5);
-      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.02, floorY + 0.14, flankMidZ, 0, 0, 0, 0.1, 0.28, flankW), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(cx + halfW - 0.055, floorY + 2.38, flankMidZ, 0, 0, 0, 0.03, 0.032, flankW * 0.94), C_WALL_STRIP, [1.05, -1.0], 'posX', posXLim);
+
+    // Build wall segments between doors and outer corners for baseboards, LED strips & lowPerf walls
+    const wallSpans: Array<[number, number]> = [];
+    let curZ = -halfZ;
+    for (const dc of doorCenters) {
+      const zEnd = dc - doorHalfW - 0.12;
+      if (zEnd > curZ + 0.1) wallSpans.push([curZ, zEnd]);
+      curZ = dc + doorHalfW + 0.12;
+    }
+    if (halfZ > curZ + 0.1) wallSpans.push([curZ, halfZ]);
+
+    for (const [z0, z1] of wallSpans) {
+      const spanW = z1 - z0;
+      const midZ = (z0 + z1) * 0.5;
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.02, floorY + 0.14, midZ, 0, 0, 0, 0.1, 0.28, spanW), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
+      pushPart('box', viewer.matTRS(cx + halfW - 0.055, floorY + 2.38, midZ, 0, 0, 0, 0.03, 0.032, spanW * 0.94), C_WALL_STRIP, [1.05, -1.0], 'posX', posXLim);
     }
 
     if (!lowPerf) {
@@ -268,25 +292,21 @@ export function buildStudioEnvironment(
         const ty = floorY + 0.34 + (r + 0.5) * tileH;
         for (let c = 0; c < endCols; c++) {
           const tz = -halfZ + 0.18 + (c + 0.5) * endTileZ;
-          const inDoorSpan = Math.abs(tz) < doorHalfW + 0.08 && ty - tileH * 0.45 < doorTopY + 0.1;
+          const inDoorSpan =
+            ty - tileH * 0.45 < doorTopY + 0.1 &&
+            doorCenters.some((dc) => Math.abs(tz - dc) < doorHalfW + 0.08);
           if (inDoorSpan) continue;
           const col = tileCols[(c + r * 2) % tileCols.length];
           pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.015, ty, tz, 0, 0, 0, 0.065, tileH * 0.935, endTileZ * 0.945), col, [0.6, 50], 'posX', posXLim, tilePbr(c, r, 2));
         }
       }
     } else {
-      for (const side of [-1, 1]) {
-        const flankW = halfZ - doorHalfW - 0.12;
-        const flankMidZ = side * (doorHalfW + 0.12 + flankW * 0.5);
-        pushPart('box', viewer.matTRS(cx + halfW - 0.02, wallMidY, flankMidZ, 0, 0, 0, 0.04, wallH - 0.62, flankW), C_TILE_A, [0.48, 36], 'posX', posXLim);
+      for (const [z0, z1] of wallSpans) {
+        const spanW = z1 - z0;
+        const midZ = (z0 + z1) * 0.5;
+        pushPart('box', viewer.matTRS(cx + halfW - 0.02, wallMidY, midZ, 0, 0, 0, 0.04, wallH - 0.62, spanW), C_TILE_A, [0.48, 36], 'posX', posXLim);
       }
     }
-
-    for (const side of [-1, 1]) {
-      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, floorY + doorH * 0.5, side * (doorHalfW + 0.08), 0, 0, 0, 0.16, doorH + 0.12, 0.18), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(cx + halfW - 0.14, floorY + doorH * 0.5, side * (doorHalfW - 0.03), 0, 0, 0, 0.06, doorH, 0.06), C_STEEL_BRUSH, [0.76, 58], 'posX', posXLim);
-    }
-    pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, doorTopY + 0.09, 0, 0, 0, 0, 0.18, 0.18, doorHalfW * 2.0 + 0.34), C_STEEL_DARK, [0.68, 50], 'posX', posXLim);
 
     const C_DOOR_BLACK: Color4 = [0.024, 0.027, 0.033, 1.0];
     const C_DOOR_RIB: Color4 = [0.016, 0.018, 0.023, 1.0];
@@ -295,34 +315,43 @@ export function buildStudioEnvironment(
     const secH = (doorH - 0.06) / nSections;
     const doorW = doorHalfW * 2.0 - 0.04;
     const doorX = cx + halfW - 0.04;
+    const shaftY = doorTopY + 0.26;
 
-    pushPart('box', viewer.matTRS(doorX - 0.02, floorY + 0.02, 0, 0, 0, 0, 0.07, 0.04, doorW), C_RUBBER, [0.2, 14], 'posX', posXLim);
-    for (let si = 0; si < nSections; si++) {
-      const sy = floorY + 0.04 + (si + 0.5) * secH;
-      pushPart('bevelBox', viewer.matTRS(doorX, sy, 0, 0, 0, 0, 0.075, secH * 0.94, doorW), C_DOOR_BLACK, [0.58, 46], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(doorX - 0.042, sy, 0, 0, 0, 0, 0.018, 0.028, doorW * 0.98), C_DOOR_RIB, [0.46, 36], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(doorX - 0.044, sy + secH * 0.47, 0, 0, 0, 0, 0.02, 0.016, doorW), C_STEEL_DARK, [0.52, 40], 'posX', posXLim);
+    for (const dc of doorCenters) {
+      for (const side of [-1, 1]) {
+        pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, floorY + doorH * 0.5, dc + side * (doorHalfW + 0.08), 0, 0, 0, 0.16, doorH + 0.12, 0.18), C_STEEL_DARK, [0.66, 48], 'posX', posXLim);
+        pushPart('box', viewer.matTRS(cx + halfW - 0.14, floorY + doorH * 0.5, dc + side * (doorHalfW - 0.03), 0, 0, 0, 0.06, doorH, 0.06), C_STEEL_BRUSH, [0.76, 58], 'posX', posXLim);
+      }
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.07, doorTopY + 0.09, dc, 0, 0, 0, 0.18, 0.18, doorHalfW * 2.0 + 0.34), C_STEEL_DARK, [0.68, 50], 'posX', posXLim);
 
-      if (si === 3) {
-        for (const wz of [-2.1, -0.7, 0.7, 2.1]) {
-          pushPart('bevelBox', viewer.matTRS(doorX - 0.038, sy, wz, 0, 0, 0, 0.032, secH * 0.52, 1.04), C_STEEL_DARK, [0.64, 48], 'posX', posXLim);
-          pushPart('box', viewer.matTRS(doorX - 0.048, sy, wz, 0, 0, 0, 0.02, secH * 0.39, 0.92), C_DOOR_GLASS, [0.88, 74], 'posX', posXLim);
+      pushPart('box', viewer.matTRS(doorX - 0.02, floorY + 0.02, dc, 0, 0, 0, 0.07, 0.04, doorW), C_RUBBER, [0.2, 14], 'posX', posXLim);
+      for (let si = 0; si < nSections; si++) {
+        const sy = floorY + 0.04 + (si + 0.5) * secH;
+        pushPart('bevelBox', viewer.matTRS(doorX, sy, dc, 0, 0, 0, 0.075, secH * 0.94, doorW), C_DOOR_BLACK, [0.58, 46], 'posX', posXLim);
+        pushPart('box', viewer.matTRS(doorX - 0.042, sy, dc, 0, 0, 0, 0.018, 0.028, doorW * 0.98), C_DOOR_RIB, [0.46, 36], 'posX', posXLim);
+        pushPart('box', viewer.matTRS(doorX - 0.044, sy + secH * 0.47, dc, 0, 0, 0, 0.02, 0.016, doorW), C_STEEL_DARK, [0.52, 40], 'posX', posXLim);
+
+        if (si === 3) {
+          for (const wz of [-2.1, -0.7, 0.7, 2.1]) {
+            pushPart('bevelBox', viewer.matTRS(doorX - 0.038, sy, dc + wz, 0, 0, 0, 0.032, secH * 0.52, 1.04), C_STEEL_DARK, [0.64, 48], 'posX', posXLim);
+            pushPart('box', viewer.matTRS(doorX - 0.048, sy, dc + wz, 0, 0, 0, 0.02, secH * 0.39, 0.92), C_DOOR_GLASS, [0.88, 74], 'posX', posXLim);
+          }
         }
       }
-    }
-    pushPart('bevelBox', viewer.matTRS(doorX - 0.065, floorY + 0.92, 0, 0, 0, 0, 0.045, 0.045, 0.42), C_STEEL_BRUSH, [0.8, 62], 'posX', posXLim);
+      pushPart('bevelBox', viewer.matTRS(doorX - 0.065, floorY + 0.92, dc, 0, 0, 0, 0.045, 0.045, 0.42), C_STEEL_BRUSH, [0.8, 62], 'posX', posXLim);
 
-    const shaftY = doorTopY + 0.26;
-    pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, 0, Math.PI * 0.5, 0, 0, 0.032, doorW + 0.45, 0.032), C_STEEL_BRUSH, [0.78, 60], 'posX', posXLim);
-    for (const dz of [-doorHalfW + 0.04, doorHalfW - 0.04]) {
-      pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dz, Math.PI * 0.5, 0, 0, 0.085, 0.1, 0.085), C_STEEL, [0.68, 50], 'posX', posXLim);
-      pushPart('box', viewer.matTRS(cx + halfW - 1.55, doorTopY + 0.06, dz, 0, 0, 0, 2.85, 0.055, 0.055), C_STEEL, [0.66, 48], 'ceil', ceilY - 0.48);
-    }
-    pushPart('box', viewer.matTRS(cx + halfW - 1.65, doorTopY + 0.24, 0, 0, 0, 0, 3.15, 0.05, 0.08), C_STEEL_DARK, [0.62, 46], 'ceil', ceilY - 0.48);
-    pushPart('bevelBox', viewer.matTRS(cx + halfW - 3.25, doorTopY + 0.22, 0, 0, 0, 0, 0.44, 0.18, 0.28), C_STEEL_DARK, [0.64, 48], 'ceil', ceilY - 0.48);
+      pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc, Math.PI * 0.5, 0, 0, 0.032, doorW + 0.45, 0.032), C_STEEL_BRUSH, [0.78, 60], 'posX', posXLim);
+      for (const dz of [-doorHalfW + 0.04, doorHalfW - 0.04]) {
+        pushPart('cyl', viewer.matTRS(cx + halfW - 0.16, shaftY, dc + dz, Math.PI * 0.5, 0, 0, 0.085, 0.1, 0.085), C_STEEL, [0.68, 50], 'posX', posXLim);
+        pushPart('box', viewer.matTRS(cx + halfW - 1.55, doorTopY + 0.06, dc + dz, 0, 0, 0, 2.85, 0.055, 0.055), C_STEEL, [0.66, 48], 'ceil', ceilY - 0.48);
+      }
+      pushPart('box', viewer.matTRS(cx + halfW - 1.65, doorTopY + 0.24, dc, 0, 0, 0, 3.15, 0.05, 0.08), C_STEEL_DARK, [0.62, 46], 'ceil', ceilY - 0.48);
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 3.25, doorTopY + 0.22, dc, 0, 0, 0, 0.44, 0.18, 0.28), C_STEEL_DARK, [0.64, 48], 'ceil', ceilY - 0.48);
 
-    pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.1, floorY + 1.48, doorHalfW + 0.48, 0, 0, 0, 0.1, 0.28, 0.18), C_STEEL, [0.62, 46], 'posX', posXLim);
-    pushPart('box', viewer.matTRS(cx + halfW - 0.155, floorY + 1.54, doorHalfW + 0.48, 0, 0, 0, 0.018, 0.035, 0.045), [0.18, 0.92, 0.52, 1.0], [1.3, -1.0], 'posX', posXLim);
+      const ctrlZ = dc + doorHalfW + 0.48;
+      pushPart('bevelBox', viewer.matTRS(cx + halfW - 0.1, floorY + 1.48, ctrlZ, 0, 0, 0, 0.1, 0.28, 0.18), C_STEEL, [0.62, 46], 'posX', posXLim);
+      pushPart('box', viewer.matTRS(cx + halfW - 0.155, floorY + 1.54, ctrlZ, 0, 0, 0, 0.018, 0.035, 0.045), [0.18, 0.92, 0.52, 1.0], [1.3, -1.0], 'posX', posXLim);
+    }
   }
 
   for (const sx of [-1, 1]) {
@@ -352,14 +381,18 @@ export function buildStudioEnvironment(
   const ceilClipLim = ceilY - 0.48;
   pushPart('box', viewer.matTRS(cx, ceilY + 0.34, 0, 0, 0, 0, halfW * 2.08, 0.14, halfZ * 2.08), C_CEIL, [0.22, 14], 'ceil', ceilClipLim);
 
-  for (const lz of [-4.2, 4.2]) {
+  for (const lz of [-4.2 * scaleZ, 4.2 * scaleZ]) {
     addIBeamX(cx - halfW, cx + halfW, ceilY - 0.12, lz, 0.3, 0.2, 'ceil', ceilClipLim);
   }
   for (const side of [-1, 1]) {
     addIBeamX(cx - halfW, cx + halfW, ceilY - 0.06, side * (halfZ - 0.16), 0.28, 0.2, side > 0 ? 'posZ' : 'negZ', side * (halfZ - 0.32));
   }
 
-  const beamXs = [-7.2, -3.6, 0.0, 3.6, 7.2];
+  const beamCountHalf = Math.max(2, Math.round((halfW - 1.8) / 3.6));
+  const beamXs: number[] = [];
+  for (let i = -beamCountHalf; i <= beamCountHalf; i++) {
+    beamXs.push((i / beamCountHalf) * (halfW - 2.4));
+  }
   for (let bi = 0; bi < beamXs.length; bi++) {
     const bx = cx + beamXs[bi];
     addIBeamZ(bx, ceilY, -halfZ, halfZ, 0.36, 0.24, 'ceil', ceilClipLim);
@@ -404,25 +437,28 @@ export function buildStudioEnvironment(
   }
 
   const ledDropY = ceilY - 0.28;
-  for (const lz of [-2.4, 0.0, 2.4]) {
-    pushPart('box', viewer.matTRS(cx, ledDropY + 0.035, lz, 0, 0, 0, 14.8, 0.045, 0.13), C_STEEL_DARK, [0.6, 46], 'ceil', ceilClipLim);
-    pushPart('box', viewer.matTRS(cx, ledDropY, lz, 0, 0, 0, 14.6, 0.034, 0.085), C_LED, [1.45, -1.0], 'ceil', ceilClipLim);
+  const ledLenX = 14.8 * scaleW;
+  const ledLenZ = 11.4 * scaleZ;
+  const ledHangerXs = [-5.4 * scaleW, -1.8 * scaleW, 1.8 * scaleW, 5.4 * scaleW];
+  for (const lz of [-2.4 * scaleZ, 0.0, 2.4 * scaleZ]) {
+    pushPart('box', viewer.matTRS(cx, ledDropY + 0.035, lz, 0, 0, 0, ledLenX, 0.045, 0.13), C_STEEL_DARK, [0.6, 46], 'ceil', ceilClipLim);
+    pushPart('box', viewer.matTRS(cx, ledDropY, lz, 0, 0, 0, ledLenX - 0.2, 0.034, 0.085), C_LED, [1.45, -1.0], 'ceil', ceilClipLim);
     if (!lowPerf) {
-      for (const hx of [-5.4, -1.8, 1.8, 5.4]) {
+      for (const hx of ledHangerXs) {
         pushPart('cyl', viewer.matTRS(cx + hx, ledDropY + 0.18, lz, 0, 0, 0, 0.014, 0.28, 0.014), C_CHROME, [0.8, 64], 'ceil', ceilClipLim);
       }
     }
   }
-  for (const bx of [-5.4, -1.8, 1.8, 5.4]) {
+  for (const bx of ledHangerXs) {
     if (!lowPerf) {
-      pushPart('box', viewer.matTRS(cx + bx, ledDropY + 0.04, 0, 0, 0, 0, 0.11, 0.04, 11.4), C_STEEL_DARK, [0.6, 46], 'ceil', ceilClipLim);
+      pushPart('box', viewer.matTRS(cx + bx, ledDropY + 0.04, 0, 0, 0, 0, 0.11, 0.04, ledLenZ), C_STEEL_DARK, [0.6, 46], 'ceil', ceilClipLim);
     }
-    pushPart('box', viewer.matTRS(cx + bx, ledDropY + 0.01, 0, 0, 0, 0, 0.075, 0.03, 11.2), C_LED, [1.35, -1.0], 'ceil', ceilClipLim);
+    pushPart('box', viewer.matTRS(cx + bx, ledDropY + 0.01, 0, 0, 0, 0, 0.075, 0.03, ledLenZ - 0.2), C_LED, [1.35, -1.0], 'ceil', ceilClipLim);
   }
 
   // 4. Objetos e detalhes de oficina
-  const tcX = cx - 4.8;
-  const tcZ = -5.55;
+  const tcX = cx - halfW + 4.8;
+  const tcZ = -halfZ + 2.05;
   pushPart('bevelBox', viewer.matTRS(tcX, floorY + 0.64, tcZ, 0, 0, 0, 1.48, 1.06, 0.68), C_RED, [0.58, 46]);
   pushPart('bevelBox', viewer.matTRS(tcX, floorY + 1.24, tcZ - 0.04, 0, 0, 0, 1.4, 0.22, 0.58), C_STEEL_DARK, [0.62, 48]);
   if (!lowPerf) {
@@ -442,8 +478,8 @@ export function buildStudioEnvironment(
     pushPart('box', viewer.matTRS(tcX + 0.18, floorY + 1.365, tcZ - 0.02, 0, -0.18, 0, 0.28, 0.016, 0.035), C_CHROME, [0.88, 72]);
   }
 
-  const dcX = cx + 4.4;
-  const dcZ = -5.2;
+  const dcX = cx + halfW - 5.2;
+  const dcZ = -halfZ + 2.4;
   pushPart('bevelBox', viewer.matTRS(dcX, floorY + 0.42, dcZ, 0, -0.35, 0, 0.64, 0.62, 0.52), C_STEEL, [0.62, 46]);
   pushPart('cyl', viewer.matTRS(dcX, floorY + 1.15, dcZ - 0.06, 0, 0, 0, 0.045, 0.88, 0.045), C_STEEL_BRUSH, [0.76, 58]);
   pushPart('bevelBox', viewer.matTRS(dcX - 0.05, floorY + 1.5, dcZ - 0.04, -0.1, -0.35, 0, 1.12, 0.56, 0.06), C_STEEL_DARK, [0.52, 40]);
@@ -463,7 +499,7 @@ export function buildStudioEnvironment(
   }
 
   const wbX = cx + 0.2;
-  const wbZ = -6.45;
+  const wbZ = -halfZ + 1.15;
   pushPart('bevelBox', viewer.matTRS(wbX, floorY + 1.02, wbZ, 0, 0, 0, 2.65, 0.09, 0.92), C_STEEL_BRUSH, [0.68, 52]);
   pushPart('bevelBox', viewer.matTRS(wbX, floorY + 1.26, wbZ - 0.42, 0, 0, 0, 2.65, 0.42, 0.05), C_STEEL_DARK, [0.54, 40]);
   for (const lx of [-1.22, 1.22]) {
@@ -480,8 +516,8 @@ export function buildStudioEnvironment(
     pushPart('cyl', viewer.matTRS(wbX + 0.92, floorY + 1.19, wbZ - 0.05, 0, 0, 0, 0.075, 0.24, 0.075), [0.82, 0.62, 0.2, 1.0], [0.62, 48]);
   }
 
-  const gdX = cx - 6.6;
-  const gdZ = 5.4;
+  const gdX = cx - halfW + 3.0;
+  const gdZ = halfZ - 2.2;
   pushPart('cyl', viewer.matTRS(gdX - 0.22, floorY + 0.88, gdZ, 0, 0, 0, 0.17, 1.55, 0.17), [0.12, 0.36, 0.42, 1.0], [0.56, 44]);
   pushPart('cyl', viewer.matTRS(gdX + 0.22, floorY + 0.82, gdZ, 0, 0, 0, 0.16, 1.44, 0.16), C_STEEL, [0.6, 48]);
   const drX = gdX + 1.25;
@@ -496,11 +532,11 @@ export function buildStudioEnvironment(
     for (const ry of [0.36, 0.78, 1.14]) {
       pushPart('torus', viewer.matTRS(drX, floorY + ry, drZ, Math.PI * 0.5, 0, 0, 0.37, 0.37, 0.08), C_STEEL_BRUSH, [0.68, 50]);
     }
-    pushPart('cyl', viewer.matTRS(cx - 7.2, floorY + 0.95, halfZ - 0.42, 0, 0, 0, 0.11, 0.62, 0.11), C_RED, [0.64, 52], 'posZ', halfZ - 0.32);
-    pushPart('cyl', viewer.matTRS(cx - 7.2, floorY + 1.32, halfZ - 0.42, 0, 0, 0, 0.04, 0.12, 0.04), C_BRASS, [0.8, 62], 'posZ', halfZ - 0.32);
+    pushPart('cyl', viewer.matTRS(cx - halfW + 2.4, floorY + 0.95, halfZ - 0.42, 0, 0, 0, 0.11, 0.62, 0.11), C_RED, [0.64, 52], 'posZ', halfZ - 0.32);
+    pushPart('cyl', viewer.matTRS(cx - halfW + 2.4, floorY + 1.32, halfZ - 0.42, 0, 0, 0, 0.04, 0.12, 0.04), C_BRASS, [0.8, 62], 'posZ', halfZ - 0.32);
 
-    const trX = cx + 5.6;
-    const trZ = 5.3;
+    const trX = cx + halfW - 4.0;
+    const trZ = halfZ - 2.3;
     for (let ti = 0; ti < 3; ti++) {
       const ty = floorY + 0.18 + ti * 0.36;
       const offX = ti === 2 ? 0.06 : 0;
@@ -509,8 +545,8 @@ export function buildStudioEnvironment(
       pushPart('cyl', viewer.matTRS(trX + offX, ty + 0.13, trZ, 0, 0, 0, 0.12, 0.06, 0.12), C_STEEL_DARK, [0.66, 52]);
     }
 
-    const jkX = cx + 3.2;
-    const jkZ = 5.75;
+    const jkX = cx + halfW - 6.4;
+    const jkZ = halfZ - 1.85;
     pushPart('bevelBox', viewer.matTRS(jkX, floorY + 0.09, jkZ, 0, 0.42, 0, 0.96, 0.12, 0.38), C_RED, [0.62, 48]);
     pushPart('cyl', viewer.matTRS(jkX - 0.24, floorY + 0.17, jkZ - 0.1, 0, 0, 0, 0.09, 0.04, 0.09), C_STEEL_BRUSH, [0.76, 58]);
     pushPart('cyl', viewer.matTRS(jkX + 0.45, floorY + 0.56, jkZ + 0.2, 0, 0.42, -0.78, 0.022, 1.15, 0.022), C_CHROME, [0.86, 68]);
@@ -522,8 +558,169 @@ export function buildStudioEnvironment(
 
     pushPart('cyl', viewer.matTRS(cx, floorY + 1.85, -halfZ + 0.34, 0, 0, Math.PI * 0.5, 0.24, 0.26, 0.24), C_STEEL, [0.62, 46], 'negZ', -(halfZ - 0.32));
     pushPart('torus', viewer.matTRS(cx, floorY + 1.85, -halfZ + 0.34, 0, Math.PI * 0.5, 0, 0.19, 0.19, 0.18), [0.16, 0.42, 0.72, 1.0], [0.4, 28], 'negZ', -(halfZ - 0.32));
-    pushPart('bevelBox', viewer.matTRS(cx - 2.9, floorY + 0.03, 5.9, 0, 0.15, 0, 1.45, 0.06, 0.38), C_RUBBER, [0.24, 16]);
-    pushPart('box', viewer.matTRS(cx - 2.9, floorY + 0.062, 5.9, 0, 0.15, 0, 1.32, 0.012, 0.14), [0.85, 0.62, 0.14, 1.0], [0.42, 28]);
+    pushPart('bevelBox', viewer.matTRS(cx - 2.9 * scaleW, floorY + 0.03, halfZ - 1.7, 0, 0.15, 0, 1.45, 0.06, 0.38), C_RUBBER, [0.24, 16]);
+    pushPart('box', viewer.matTRS(cx - 2.9 * scaleW, floorY + 0.062, halfZ - 1.7, 0, 0.15, 0, 1.32, 0.012, 0.14), [0.85, 0.62, 0.14, 1.0], [0.42, 28]);
+
+    // 5. Extra twin-bay motorsport workshop equipment for the expanded Chassis & Dynamics garage
+    if (opts.garageDoors === 2) {
+      const C_LIFT_BLUE: Color4 = [0.10, 0.36, 0.56, 1.0];
+      const C_SAFETY_YEL: Color4 = [0.88, 0.66, 0.14, 1.0];
+
+      // 5a. Two-post hydraulic car lift along the -Z back bay
+      const liftX = cx - 4.2;
+      const liftZ = -halfZ + 3.2;
+      const liftSpanX = 3.15;
+      const liftH = 3.65;
+      for (const sx of [-1, 1]) {
+        const px = liftX + sx * (liftSpanX * 0.5);
+        pushPart('bevelBox', viewer.matTRS(px, floorY + 0.035, liftZ, 0, 0, 0, 0.56, 0.07, 0.64), C_STEEL_DARK, [0.62, 46], undefined, undefined, PBR_PRESETS.castIron);
+        pushPart('bevelBox', viewer.matTRS(px, floorY + liftH * 0.5, liftZ, 0, 0, 0, 0.24, liftH, 0.32), C_LIFT_BLUE, [0.64, 50], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+        // Lifting carriage & twin articulated swing arms with rubber lift pads
+        pushPart('bevelBox', viewer.matTRS(px - sx * 0.12, floorY + 0.82, liftZ, 0, 0, 0, 0.22, 0.52, 0.36), C_STEEL_DARK, [0.64, 48]);
+        for (const az of [-0.52, 0.52]) {
+          const armAngle = az > 0 ? -sx * 0.42 : sx * 0.42;
+          pushPart('box', viewer.matTRS(px - sx * 0.56, floorY + 0.64, liftZ + az * 0.55, 0, armAngle, 0, 0.96, 0.08, 0.11), C_STEEL, [0.68, 52]);
+          pushPart('cyl', viewer.matTRS(px - sx * 0.95, floorY + 0.72, liftZ + az * 0.85, 0, 0, 0, 0.09, 0.05, 0.09), C_RUBBER, [0.22, 14]);
+        }
+      }
+      // Overhead equalizer crossbeam + hydraulic power unit on right post
+      pushPart('bevelBox', viewer.matTRS(liftX, floorY + liftH - 0.08, liftZ, 0, 0, 0, liftSpanX + 0.28, 0.18, 0.24), C_LIFT_BLUE, [0.64, 50]);
+      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.48, liftZ, 0, 0, 0, 0.11, 0.48, 0.11), C_STEEL_DARK, [0.58, 44]);
+      pushPart('cyl', viewer.matTRS(liftX + liftSpanX * 0.5 + 0.22, floorY + 1.88, liftZ, 0, 0, 0, 0.10, 0.32, 0.10), C_STEEL_BRUSH, [0.76, 58]);
+
+      // 5b. Mobile hydraulic engine hoist / shop crane near the +X/-Z bay
+      const crX = cx + 6.9;
+      const crZ = -halfZ + 3.1;
+      for (const lz of [-0.46, 0.46]) {
+        pushPart('box', viewer.matTRS(crX - 0.55, floorY + 0.09, crZ + lz, 0, 0, 0, 1.55, 0.08, 0.09), C_RED, [0.62, 48]);
+        pushPart('cyl', viewer.matTRS(crX - 1.25, floorY + 0.045, crZ + lz, Math.PI * 0.5, 0, 0, 0.045, 0.05, 0.045), C_RUBBER, [0.24, 16]);
+      }
+      pushPart('box', viewer.matTRS(crX + 0.18, floorY + 0.09, crZ, 0, 0, 0, 0.12, 0.09, 1.02), C_RED, [0.62, 48]);
+      pushPart('bevelBox', viewer.matTRS(crX + 0.16, floorY + 0.96, crZ, 0, 0, 0.08, 0.11, 1.72, 0.11), C_RED, [0.62, 48]);
+      pushPart('bevelBox', viewer.matTRS(crX - 0.58, floorY + 1.98, crZ, 0, 0, -0.22, 1.75, 0.10, 0.10), C_RED, [0.62, 48]);
+      // Hydraulic ram cylinder + chrome piston rod + hanging hook & suspended spare V8 engine!
+      pushPart('cyl', viewer.matTRS(crX - 0.16, floorY + 1.38, crZ, 0, 0, 0.52, 0.048, 0.72, 0.048), C_STEEL_DARK, [0.62, 46]);
+      pushPart('cyl', viewer.matTRS(crX - 0.42, floorY + 1.66, crZ, 0, 0, 0.52, 0.024, 0.48, 0.024), C_CHROME, [0.88, 74]);
+      pushPart('cyl', viewer.matTRS(crX - 1.36, floorY + 1.98, crZ, 0, 0, 0, 0.015, 0.28, 0.015), C_CHROME, [0.84, 68]);
+      pushPart('torus', viewer.matTRS(crX - 1.36, floorY + 1.82, crZ, 0, 0, 0, 0.055, 0.055, 0.025), C_STEEL_BRUSH, [0.76, 60]);
+
+      // Suspended spare V8 engine hanging from the engine hoist chains
+      const engX = crX - 1.36;
+      const engY = floorY + 1.24;
+      const engZ = crZ;
+      // Spreader bar + 2 lifting chains from hook to cylinder heads
+      pushPart('box', viewer.matTRS(engX, engY + 0.44, engZ, 0, 0, 0, 0.58, 0.035, 0.04), C_SAFETY_YEL, [0.58, 42]);
+      for (const sx of [-0.24, 0.24]) {
+        pushPart('cyl', viewer.matTRS(engX + sx, engY + 0.30, engZ, 0, 0, 0, 0.012, 0.28, 0.012), C_CHROME, [0.86, 70]);
+      }
+      // Cast aluminum V8 crankcase + deep oil pan + front timing cover & pulleys
+      pushPart('bevelBox', viewer.matTRS(engX, engY, engZ, 0, 0, 0, 0.64, 0.32, 0.38), C_STEEL_BRUSH, [0.68, 52], undefined, undefined, PBR_PRESETS.castAluminum);
+      pushPart('bevelBox', viewer.matTRS(engX, engY - 0.22, engZ, 0, 0, 0, 0.56, 0.14, 0.30), C_STEEL_DARK, [0.58, 44]);
+      pushPart('cyl', viewer.matTRS(engX + 0.35, engY - 0.04, engZ, 0, 0, Math.PI * 0.5, 0.11, 0.06, 0.11), C_STEEL_DARK, [0.64, 48]);
+      pushPart('cyl', viewer.matTRS(engX - 0.36, engY - 0.02, engZ, 0, 0, Math.PI * 0.5, 0.19, 0.045, 0.19), C_STEEL, [0.72, 56]);
+      // Twin angled V-banks with red valve covers & chrome exhaust headers
+      for (const sz of [-1, 1]) {
+        pushPart('bevelBox', viewer.matTRS(engX, engY + 0.18, engZ + sz * 0.20, sz * 0.55, 0, 0, 0.60, 0.14, 0.20), C_STEEL_BRUSH, [0.70, 54]);
+        pushPart('bevelBox', viewer.matTRS(engX, engY + 0.26, engZ + sz * 0.25, sz * 0.55, 0, 0, 0.58, 0.075, 0.17), C_RED, [0.66, 54], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+        for (let hi = 0; hi < 4; hi++) {
+          const hx = engX - 0.20 + hi * 0.135;
+          pushPart('cyl', viewer.matTRS(hx, engY + 0.08, engZ + sz * 0.34, sz * 0.9, 0, 0, 0.024, 0.18, 0.024), C_BRASS, [0.80, 64]);
+        }
+      }
+      // Top intake plenum & 8 velocity stacks
+      pushPart('bevelBox', viewer.matTRS(engX, engY + 0.30, engZ, 0, 0, 0, 0.52, 0.10, 0.22), C_STEEL_DARK, [0.60, 46]);
+      for (const sz of [-0.055, 0.055]) {
+        for (let vi = 0; vi < 4; vi++) {
+          const vx = engX - 0.18 + vi * 0.12;
+          pushPart('cyl', viewer.matTRS(vx, engY + 0.38, engZ + sz, 0, 0, 0, 0.024, 0.09, 0.024), C_CHROME, [0.88, 76]);
+        }
+      }
+
+      // 5f. Rolling engine assembly stand with a second spare inline-6 / race block near the -X/+Z bay
+      const stX = cx - 8.4;
+      const stZ = halfZ - 4.2;
+      pushPart('box', viewer.matTRS(stX, floorY + 0.08, stZ, 0, 0.35, 0, 0.92, 0.07, 0.08), C_LIFT_BLUE, [0.62, 48]);
+      pushPart('box', viewer.matTRS(stX + 0.36, floorY + 0.08, stZ - 0.12, 0, 0.35, 0, 0.08, 0.07, 0.78), C_LIFT_BLUE, [0.62, 48]);
+      pushPart('box', viewer.matTRS(stX - 0.38, floorY + 0.56, stZ + 0.14, 0, 0.35, -0.10, 0.09, 0.96, 0.09), C_LIFT_BLUE, [0.62, 48]);
+      pushPart('cyl', viewer.matTRS(stX - 0.24, floorY + 0.98, stZ + 0.09, 0, 0.35, Math.PI * 0.5, 0.045, 0.24, 0.045), C_STEEL_BRUSH, [0.76, 60]);
+      // Spare inline-6 race engine mounted on the rotating stand head
+      pushPart('bevelBox', viewer.matTRS(stX + 0.10, floorY + 1.00, stZ - 0.04, 0, 0.35, 0, 0.62, 0.32, 0.24), C_STEEL_BRUSH, [0.68, 52], undefined, undefined, PBR_PRESETS.castAluminum);
+      pushPart('bevelBox', viewer.matTRS(stX + 0.10, floorY + 1.22, stZ - 0.04, 0, 0.35, 0, 0.60, 0.12, 0.22), accent, [0.66, 54], undefined, undefined, PBR_PRESETS.clearcoatPaint);
+      pushPart('cyl', viewer.matTRS(stX + 0.42, floorY + 0.94, stZ - 0.15, 0, 0.35, Math.PI * 0.5, 0.09, 0.05, 0.09), C_STEEL_DARK, [0.64, 48]);
+      // Low-profile scissor jack lift pad tucked beside the two-post lift
+      const scX = liftX;
+      const scZ = liftZ + 1.55;
+      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.05, scZ, 0, 0, 0, 1.45, 0.06, 0.52), C_STEEL_DARK, [0.60, 44]);
+      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, 0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44]);
+      pushPart('box', viewer.matTRS(scX, floorY + 0.22, scZ, 0, 0, -0.32, 1.15, 0.06, 0.36), C_SAFETY_YEL, [0.58, 44]);
+      pushPart('bevelBox', viewer.matTRS(scX, floorY + 0.40, scZ, 0, 0, 0, 1.52, 0.07, 0.56), C_STEEL, [0.66, 50]);
+
+      // 5c. Two-tier racing tire & spare wheel rack along the +Z wall
+      const rkX = cx - 1.6;
+      const rkZ = halfZ - 1.35;
+      const rkW = 2.65;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-0.34, 0.34]) {
+          pushPart('box', viewer.matTRS(rkX + sx * (rkW * 0.5), floorY + 1.05, rkZ + sz, 0, 0, 0, 0.06, 2.1, 0.06), C_STEEL_DARK, [0.60, 44]);
+        }
+      }
+      for (const ry of [0.36, 1.32]) {
+        for (const sz of [-0.32, 0.32]) {
+          pushPart('box', viewer.matTRS(rkX, floorY + ry, rkZ + sz, 0, 0, 0, rkW, 0.055, 0.05), C_STEEL, [0.66, 48]);
+        }
+        for (let wi = 0; wi < 4; wi++) {
+          const wx = rkX - 0.94 + wi * 0.62;
+          pushPart('torus', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, Math.PI * 0.5, 0, 0.38, 0.38, 0.28), C_RUBBER, [0.22, 16]);
+          pushPart('cyl', viewer.matTRS(wx, floorY + ry + 0.36, rkZ, 0, 0, Math.PI * 0.5, 0.26, 0.24, 0.26), wi % 2 === 0 ? C_STEEL_BRUSH : [0.46, 0.38, 0.24, 1.0], [0.80, 64]);
+        }
+      }
+
+      // 5d. Industrial dyno exhaust extraction blower unit near +X/+Z corner
+      const exX = cx + 7.2;
+      const exZ = halfZ - 2.6;
+      pushPart('bevelBox', viewer.matTRS(exX, floorY + 0.52, exZ, 0, -0.35, 0, 0.95, 0.92, 0.78), C_STEEL_DARK, [0.58, 44]);
+      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.32, Math.PI * 0.5, 0, -0.35, 0.34, 0.22, 0.34), C_SAFETY_YEL, [0.56, 42]);
+      pushPart('cyl', viewer.matTRS(exX - 0.14, floorY + 0.64, exZ - 0.38, Math.PI * 0.5, 0, -0.35, 0.26, 0.16, 0.26), C_STEEL, [0.68, 52]);
+      pushPart('cyl', viewer.matTRS(exX + 0.15, floorY + 2.35, exZ + 0.10, 0, 0, 0, 0.18, 3.1, 0.18), C_STEEL_BRUSH, [0.76, 58]);
+
+      // 5e. Horizontal shop air compressor tank near the -X/-Z workbench corner
+      const cpX = cx - 8.4;
+      const cpZ = -halfZ + 1.55;
+      pushPart('cyl', viewer.matTRS(cpX, floorY + 0.44, cpZ, 0, 0, Math.PI * 0.5, 0.26, 1.18, 0.26), C_RED, [0.64, 50]);
+      for (const sx of [-0.59, 0.59]) {
+        pushPart('sphere', viewer.matTRS(cpX + sx, floorY + 0.44, cpZ, 0, 0, 0, 0.25, 0.26, 0.26), C_RED, [0.64, 50]);
+      }
+      for (const sx of [-0.42, 0.42]) {
+        pushPart('box', viewer.matTRS(cpX + sx, floorY + 0.12, cpZ, 0, 0, 0, 0.10, 0.24, 0.42), C_STEEL_DARK, [0.58, 44]);
+      }
+      pushPart('bevelBox', viewer.matTRS(cpX, floorY + 0.72, cpZ, 0, 0, 0, 0.78, 0.05, 0.32), C_STEEL_DARK, [0.60, 46]);
+      pushPart('cyl', viewer.matTRS(cpX - 0.22, floorY + 0.88, cpZ, 0, 0, Math.PI * 0.5, 0.13, 0.34, 0.13), C_LIFT_BLUE, [0.62, 48]);
+      pushPart('bevelBox', viewer.matTRS(cpX + 0.20, floorY + 0.90, cpZ, 0, 0, 0, 0.22, 0.28, 0.22), C_STEEL, [0.66, 50]);
+      pushPart('cyl', viewer.matTRS(cpX + 0.02, floorY + 0.84, cpZ + 0.16, Math.PI * 0.5, 0, 0, 0.055, 0.03, 0.055), C_BRASS, [0.82, 66]);
+    }
+  }
+
+  // Optional uniform scale of the garage around (cx, floorY, 0) so the vehicle fills more of the room
+  const envScale = typeof opts.envScale === 'number' && opts.envScale > 0.2 ? opts.envScale : 1.0;
+  if (Math.abs(envScale - 1.0) > 1e-4) {
+    for (const item of list) {
+      const m = item.model;
+      for (let i = 0; i < 12; i++) {
+        m[i] *= envScale;
+      }
+      m[12] = cx + (m[12] - cx) * envScale;
+      m[13] = floorY + (m[13] - floorY) * envScale;
+      m[14] = m[14] * envScale;
+      if (item.clipSide && typeof item.clipLim === 'number') {
+        if (item.clipSide === 'posX' || item.clipSide === 'negX') {
+          item.clipLim = cx + (item.clipLim - cx) * envScale;
+        } else if (item.clipSide === 'posZ' || item.clipSide === 'negZ') {
+          item.clipLim = item.clipLim * envScale;
+        } else if (item.clipSide === 'ceil' || item.clipSide === 'floor') {
+          item.clipLim = floorY + (item.clipLim - floorY) * envScale;
+        }
+      }
+    }
   }
 
   list.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));

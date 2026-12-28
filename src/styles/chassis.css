@@ -211,69 +211,63 @@
     -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05));
 }
 
-.chassis-bg-hangars {
+.chassis-bg-far,
+.chassis-bg-mid {
     position: absolute;
     left: 0;
-    right: -240px;
-    bottom: 39px;
-    height: 62px;
-    background:
-        repeating-linear-gradient(
-            90deg,
-            rgba(15, 23, 42, 0.92) 0px,
-            rgba(15, 23, 42, 0.92) 76px,
-            transparent 76px,
-            transparent 104px,
-            rgba(18, 29, 49, 0.86) 104px,
-            rgba(18, 29, 49, 0.86) 190px,
-            transparent 190px,
-            transparent 240px
-        );
-    clip-path: polygon(
-        0% 100%, 0% 35%, 10% 12%, 22% 12%, 26% 35%,
-        35% 35%, 42% 20%, 60% 20%, 65% 40%,
-        75% 40%, 82% 16%, 94% 16%, 100% 36%, 100% 100%
-    );
-    opacity: 0.78;
-    will-change: transform;
-}
-
-.chassis-bg-lamps {
-    position: absolute;
-    left: 0;
-    right: -180px;
     bottom: 38px;
-    height: 92px;
-    background:
-        repeating-linear-gradient(
-            90deg,
-            transparent 0px,
-            transparent 148px,
-            rgba(56, 189, 248, 0.24) 148px,
-            rgba(56, 189, 248, 0.24) 151px,
-            transparent 151px,
-            transparent 180px
-        );
+    height: 114px;
+    pointer-events: none;
     will-change: transform;
 }
 
-.chassis-bg-lamps::before {
-    content: '';
+.chassis-bg-far {
+    width: 960px;
+    opacity: 0.92;
+}
+
+.chassis-bg-mid {
+    width: 1120px;
+}
+
+.chassis-scenery-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.chassis-bg-rails {
     position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-        90deg,
-        transparent 0px,
-        transparent 134px,
-        rgba(125, 211, 252, 0.16) 134px,
-        rgba(125, 211, 252, 0.34) 150px,
-        rgba(125, 211, 252, 0.16) 166px,
-        transparent 166px,
-        transparent 180px
-    );
-    height: 16px;
-    top: 4px;
-    filter: blur(4px);
+    left: 0;
+    right: -120px;
+    bottom: 38px;
+    height: 12px;
+    background:
+        linear-gradient(180deg, rgba(148, 163, 184, 0.28) 0px, rgba(148, 163, 184, 0.28) 2px, transparent 2px),
+        repeating-linear-gradient(
+            90deg,
+            rgba(71, 85, 105, 0.55) 0px,
+            rgba(71, 85, 105, 0.55) 3px,
+            transparent 3px,
+            transparent 48px
+        );
+    pointer-events: none;
+    will-change: transform;
+}
+
+.chassis-road-bump {
+    position: absolute;
+    bottom: 34px;
+    left: 0;
+    width: 24px;
+    height: 5px;
+    border-radius: 99px 99px 0 0;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(148, 163, 184, 0.55), rgba(56, 189, 248, 0.12));
+    box-shadow: 0 -1px 4px rgba(56, 189, 248, 0.22);
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, opacity;
 }
 
 .chassis-speed-lines {

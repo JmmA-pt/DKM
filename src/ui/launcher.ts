@@ -562,13 +562,17 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     const brakeGlow = document.getElementById('chassis-brake-glow');
     const wheelEls = [
       document.getElementById('chassis-wheel-rear'),
-      document.getElementById('chassis-wheel-mid'),
       document.getElementById('chassis-wheel-front'),
     ];
-    const hangarsEl = document.getElementById('chassis-bg-hangars') as HTMLElement | null;
-    const lampsEl = document.getElementById('chassis-bg-lamps') as HTMLElement | null;
+    const farEl = document.getElementById('chassis-bg-far') as HTMLElement | null;
+    const midEl = document.getElementById('chassis-bg-mid') as HTMLElement | null;
+    const railsEl = document.getElementById('chassis-bg-rails') as HTMLElement | null;
     const dashesEl = document.getElementById('chassis-road-dashes') as HTMLElement | null;
     const speedLinesEl = document.getElementById('chassis-speed-lines') as HTMLElement | null;
+    const bumpEls = [
+      document.getElementById('chassis-bump-0') as HTMLElement | null,
+      document.getElementById('chassis-bump-1') as HTMLElement | null,
+    ];
     const portalEl = document.getElementById('chassis-garage-portal') as HTMLElement | null;
     const portalDoorEl = document.getElementById('chassis-portal-door') as HTMLElement | null;
     const fxCanvas = document.getElementById('chassis-transfer-fx') as HTMLCanvasElement | null;
@@ -576,6 +580,9 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     if (vanMover) vanMover.style.transform = 'translateX(-220px)';
     if (vanBody) vanBody.style.transform = '';
     if (brakeGlow) brakeGlow.classList.remove('is-braking');
+    for (const bEl of bumpEls) {
+      if (bEl) bEl.style.opacity = '0';
+    }
     if (portalEl) {
       portalEl.classList.remove('is-arriving', 'is-open');
       portalEl.style.transform = 'translateX(36px)';
@@ -592,7 +599,7 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       chassisTransferOverlay.classList.add('is-active');
     }
 
-    // Setup lightweight 2D particle canvas for exhaust smoke, road sparks & wind streaks
+    // Setup lightweight 2D particle canvas for exhaust smoke, road sparks & wind mist
     let fxCtx: CanvasRenderingContext2D | null = null;
     let fxW = 580;
     let fxH = 152;
@@ -634,6 +641,20 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
     let finished = false;
     let wheelDeg = 0;
     let bgScrollPx = 0;
+
+    // Localized road bump events (in normalized progress frac): front axle hits, then rear axle ~0.06 later.
+    // Outside these brief damped impulses, the van glides smoothly on flat asphalt.
+    const bumpEvents = [
+      { frontFrac: 0.29, rearFrac: 0.35, amp: 3.4 },
+      { frontFrac: 0.56, rearFrac: 0.62, amp: 2.9 },
+      { frontFrac: 0.81, rearFrac: 0.86, amp: 1.6 }, // subtle dyno bay entrance threshold
+    ];
+
+    const evalDampedImpulse = (elapsedFrac: number, triggerFrac: number, amp: number): number => {
+      const dtS = ((elapsedFrac - triggerFrac) * DURATION_MS) / 1000;
+      if (dtS < 0 || dtS > 0.42) return 0;
+      return -amp * Math.exp(-8.5 * dtS) * Math.sin(24 * dtS);
+    };
 
     const cleanupListeners = () => {
       skipBtn?.removeEventListener('click', onSkip);
@@ -690,33 +711,41 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
       lastMs = now;
       const frac = Math.min(1, elapsed / DURATION_MS);
 
-      // 3-phase speed profile (km/h): Launch (0-20%) -> Cruise (20-72%) -> Brake into Bay (72-100%)
+      // 3-phase speed profile: Launch (0-20%) -> Smooth Cruise (20-72%) -> Brake into Bay (72-100%)
       let speedKmh = 0;
       let pitchDeg = 0;
       let braking = false;
       if (frac < 0.20) {
         const u = smooth01(frac / 0.20);
         speedKmh = 86 * u;
-        pitchDeg = -1.65 * Math.sin(u * Math.PI); // rear squat on launch
+        pitchDeg = -1.4 * Math.sin(u * Math.PI); // subtle rear squat on launch
       } else if (frac < 0.72) {
         const u = (frac - 0.20) / 0.52;
-        speedKmh = 86 + Math.sin(u * Math.PI) * 6;
-        pitchDeg = Math.sin(elapsed * 0.022) * 0.35; // gentle highway suspension
+        speedKmh = 86 + Math.sin(u * Math.PI) * 5;
+        pitchDeg = 0; // dead-smooth flat highway cruise
       } else {
         const u = smooth01((frac - 0.72) / 0.28);
         speedKmh = 86 * (1 - u);
         braking = speedKmh > 6;
-        pitchDeg = 2.1 * Math.sin(u * Math.PI); // nose-dive under braking, settling level at stop
+        pitchDeg = 1.9 * Math.sin(u * Math.PI); // smooth nose-dive under braking
+      }
+
+      // Localized suspension bumps ONLY when rolling over specific road joints / bay threshold
+      let bumpY = 0;
+      for (const b of bumpEvents) {
+        const fHit = evalDampedImpulse(frac, b.frontFrac, b.amp);
+        const rHit = evalDampedImpulse(frac, b.rearFrac, b.amp * 0.85);
+        bumpY += fHit + rHit;
+        pitchDeg += fHit * 0.42 - rHit * 0.36;
       }
 
       const speedNorm = speedKmh / 92;
-      const bobY = speedNorm > 0.04 ? Math.sin(elapsed * 0.028) * (0.9 + speedNorm * 1.1) : 0;
 
-      // Truck screen X: enters smoothly from left, cruises near center, pulls into DYNO 01 bay on right
+      // Van screen X: enters smoothly from left, cruises near center, pulls into DYNO 01 bay on right
       const roadW = vanMover?.parentElement?.clientWidth || fxW;
-      const startX = -215;
+      const startX = -210;
       const cruiseX = Math.max(36, roadW * 0.24);
-      const bayStopX = Math.max(cruiseX + 60, roadW - 224);
+      const bayStopX = Math.max(cruiseX + 60, roadW - 216);
       let truckX: number;
       if (frac < 0.22) {
         const u = smooth01(frac / 0.22);
@@ -734,31 +763,50 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
         vanMover.style.transform = `translateX(${truckX.toFixed(1)}px)`;
       }
       if (vanBody) {
-        vanBody.style.transform = `translateY(${bobY.toFixed(2)}px) rotate(${pitchDeg.toFixed(2)}deg)`;
+        vanBody.style.transform = `translateY(${bumpY.toFixed(2)}px) rotate(${pitchDeg.toFixed(2)}deg)`;
       }
       if (brakeGlow) {
         brakeGlow.classList.toggle('is-braking', braking);
       }
 
-      // Spin all 3 wheel axles proportionally to velocity
+      // Position the 2 visible asphalt bumps so they pass directly under the front & rear tires at trigger times
+      const frontTireX = truckX + 151;
+      for (let bi = 0; bi < 2; bi++) {
+        const bEl = bumpEls[bi];
+        if (!bEl) continue;
+        const bEvt = bumpEvents[bi];
+        const dtS = ((frac - bEvt.frontFrac) * DURATION_MS) / 1000;
+        const bx = frontTireX - dtS * 310;
+        if (bx > -30 && bx < roadW + 30) {
+          bEl.style.opacity = '1';
+          bEl.style.transform = `translateX(${bx.toFixed(1)}px)`;
+        } else {
+          bEl.style.opacity = '0';
+        }
+      }
+
+      // Spin both alloy wheels proportionally to velocity
       wheelDeg = (wheelDeg + speedNorm * 980 * dt) % 360;
       for (const wEl of wheelEls) {
         if (wEl) wEl.style.transform = `rotate(${wheelDeg.toFixed(1)}deg)`;
       }
 
-      // Parallax scenery scroll driven by actual truck velocity
+      // 3-layer parallax scenery scroll driven by actual van velocity
       bgScrollPx += speedNorm * 320 * dt;
       if (dashesEl) {
         dashesEl.style.transform = `translateX(-${(bgScrollPx % 56).toFixed(1)}px)`;
       }
-      if (lampsEl) {
-        lampsEl.style.transform = `translateX(-${((bgScrollPx * 0.55) % 180).toFixed(1)}px)`;
+      if (railsEl) {
+        railsEl.style.transform = `translateX(-${((bgScrollPx * 0.92) % 48).toFixed(1)}px)`;
       }
-      if (hangarsEl) {
-        hangarsEl.style.transform = `translateX(-${((bgScrollPx * 0.22) % 240).toFixed(1)}px)`;
+      if (midEl) {
+        midEl.style.transform = `translateX(-${((bgScrollPx * 0.52) % 560).toFixed(1)}px)`;
+      }
+      if (farEl) {
+        farEl.style.transform = `translateX(-${((bgScrollPx * 0.14) % 480).toFixed(1)}px)`;
       }
       if (speedLinesEl) {
-        speedLinesEl.style.opacity = (Math.max(0, speedNorm - 0.25) * 0.95).toFixed(2);
+        speedLinesEl.style.opacity = (Math.max(0, speedNorm - 0.25) * 0.85).toFixed(2);
       }
 
       // Garage portal slides in & lifts segmented door during final approach
@@ -773,41 +821,41 @@ export function createLauncherController(hooks: LauncherHooks): LauncherControll
         portalDoorEl.style.transform = `translateY(-${(doorOpen * 92).toFixed(1)}%)`;
       }
 
-      // Update 2D Canvas particles (exhaust stack smoke + braking/road sparks + wind dust)
+      // Update 2D Canvas particles (van rear exhaust smoke + braking sparks + tire road mist)
       if (fxCtx) {
-        const exhaustX = truckX + 124;
-        const exhaustY = fxH - 92;
-        smokeAccum += dt * (8 + speedNorm * 22);
+        const exhaustX = truckX + 12;
+        const exhaustY = fxH - 42;
+        smokeAccum += dt * (7 + speedNorm * 18);
         while (smokeAccum >= 1) {
           smokeAccum -= 1;
           particles.push({
             kind: 'smoke',
-            x: exhaustX + (Math.random() - 0.5) * 4,
+            x: exhaustX + (Math.random() - 0.5) * 3,
             y: exhaustY + (Math.random() - 0.5) * 3,
-            vx: -48 - speedNorm * 95 - Math.random() * 24,
-            vy: -16 - Math.random() * 18,
+            vx: -42 - speedNorm * 95 - Math.random() * 22,
+            vy: -8 - Math.random() * 14,
             age: 0,
-            maxAge: 0.55 + Math.random() * 0.4,
-            r0: 3.5,
-            r1: 15 + Math.random() * 7,
-            alpha: 0.22 + (frac < 0.22 ? 0.18 : 0.08),
+            maxAge: 0.52 + Math.random() * 0.36,
+            r0: 3.2,
+            r1: 14 + Math.random() * 6,
+            alpha: 0.20 + (frac < 0.22 ? 0.18 : 0.06),
           });
         }
-        sparkAccum += dt * (braking ? 26 : speedNorm > 0.4 ? 10 : 0);
+        sparkAccum += dt * (braking ? 22 : speedNorm > 0.45 ? 8 : 0);
         while (sparkAccum >= 1) {
           sparkAccum -= 1;
-          const isSpark = braking || Math.random() < 0.35;
+          const isSpark = braking;
           particles.push({
             kind: isSpark ? 'spark' : 'dust',
-            x: truckX + (braking ? 44 + Math.random() * 125 : 42 + Math.random() * 34),
+            x: truckX + (braking ? 52 + Math.random() * 98 : 48 + Math.random() * 14),
             y: fxH - 25 - Math.random() * 4,
-            vx: -70 - speedNorm * 160 - Math.random() * 45,
-            vy: isSpark ? -18 - Math.random() * 32 : -4 - Math.random() * 10,
+            vx: -65 - speedNorm * 150 - Math.random() * 40,
+            vy: isSpark ? -16 - Math.random() * 28 : -4 - Math.random() * 8,
             age: 0,
-            maxAge: isSpark ? 0.24 + Math.random() * 0.2 : 0.35 + Math.random() * 0.25,
-            r0: isSpark ? 1.8 : 2.2,
-            r1: isSpark ? 0.6 : 5.5,
-            alpha: isSpark ? 0.92 : 0.28,
+            maxAge: isSpark ? 0.22 + Math.random() * 0.18 : 0.34 + Math.random() * 0.22,
+            r0: isSpark ? 1.7 : 2.0,
+            r1: isSpark ? 0.6 : 5.2,
+            alpha: isSpark ? 0.88 : 0.24,
           });
         }
 

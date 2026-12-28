@@ -360,7 +360,7 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
       hooks.dashboardMainId || 'chassis-dashboard-main'
     );
     this.hooks = hooks;
-    this.baseDist = 6.9;
+    this.baseDist = 5.8;
     this.defaultCam.yaw = -0.68;
     this.defaultCam.pitch = 0.36;
     this.setRightPanelVisible(true, true);
@@ -600,14 +600,23 @@ export class Chassis3DViewer extends BaseMotor3DViewer {
 
   public override resetView(): void {
     this.focusView = 'all';
-    this.baseDist = 6.9;
+    this.baseDist = 5.8;
     this.sceneCenterX = 0;
     super.resetView();
   }
 
   public rebuildEnv(): void {
     const accent: Color4 = [0.22, 0.78, 0.74, 1.0];
-    this.setEnvParts(buildStudioEnvironment(this, { floorY: -1.35, accent }));
+    this.setEnvParts(
+      buildStudioEnvironment(this, {
+        floorY: -1.35,
+        accent,
+        halfW: 14.2,
+        halfZ: 11.2,
+        garageDoors: 2,
+        envScale: 0.72,
+      })
+    );
   }
 
   public loop(now: number): void {

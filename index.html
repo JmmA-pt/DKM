@@ -928,9 +928,94 @@
                 </div>
                 <div class="chassis-van-road-stage" aria-hidden="true">
                     <div class="chassis-sky-grid"></div>
-                    <div class="chassis-bg-hangars" id="chassis-bg-hangars"></div>
-                    <div class="chassis-bg-lamps" id="chassis-bg-lamps"></div>
+                    <!-- Far parallax: night sky stars, distant skyline & suspension bridge -->
+                    <div class="chassis-bg-far" id="chassis-bg-far">
+                        <svg class="chassis-scenery-svg" viewBox="0 0 960 114" preserveAspectRatio="none">
+                            <!-- Subtle stars -->
+                            <circle cx="48" cy="18" r="1" fill="rgba(226,232,240,0.45)"/>
+                            <circle cx="142" cy="12" r="1.2" fill="rgba(125,211,252,0.5)"/>
+                            <circle cx="255" cy="24" r="0.9" fill="rgba(226,232,240,0.38)"/>
+                            <circle cx="390" cy="14" r="1.1" fill="rgba(226,232,240,0.45)"/>
+                            <circle cx="528" cy="20" r="1" fill="rgba(125,211,252,0.45)"/>
+                            <circle cx="670" cy="13" r="1.2" fill="rgba(226,232,240,0.42)"/>
+                            <circle cx="815" cy="22" r="1" fill="rgba(226,232,240,0.4)"/>
+                            <circle cx="912" cy="15" r="1.1" fill="rgba(125,211,252,0.45)"/>
+                            <!-- Distant city / industrial skyline (tiled 480px wide x 2) -->
+                            <g fill="rgba(15,23,42,0.82)">
+                                <path d="M0 114 L0 72 L24 72 L24 58 L50 58 L50 80 L76 80 L76 46 L102 46 L102 68 L138 68 L138 52 L176 52 L176 78 L212 78 L212 62 L252 62 L252 84 L290 84 L290 50 L318 50 L318 66 L360 66 L360 56 L402 56 L402 74 L444 74 L444 64 L480 64 L480 114 Z"/>
+                                <path d="M480 114 L480 72 L504 72 L504 58 L530 58 L530 80 L556 80 L556 46 L582 46 L582 68 L618 68 L618 52 L656 52 L656 78 L692 78 L692 62 L732 62 L732 84 L770 84 L770 50 L798 50 L798 66 L840 66 L840 56 L882 56 L882 74 L924 74 L924 64 L960 64 L960 114 Z"/>
+                            </g>
+                            <!-- Distant cable-stayed bridge silhouette -->
+                            <g stroke="rgba(56,189,248,0.16)" stroke-width="1.2" fill="none">
+                                <line x1="215" y1="36" x2="215" y2="96"/>
+                                <line x1="215" y1="40" x2="155" y2="86"/>
+                                <line x1="215" y1="40" x2="275" y2="86"/>
+                                <line x1="215" y1="54" x2="178" y2="86"/>
+                                <line x1="215" y1="54" x2="252" y2="86"/>
+                                <line x1="695" y1="36" x2="695" y2="96"/>
+                                <line x1="695" y1="40" x2="635" y2="86"/>
+                                <line x1="695" y1="40" x2="755" y2="86"/>
+                                <line x1="695" y1="54" x2="658" y2="86"/>
+                                <line x1="695" y1="54" x2="732" y2="86"/>
+                            </g>
+                            <!-- Faint distant lit windows -->
+                            <g fill="rgba(56,189,248,0.22)">
+                                <rect x="82" y="54" width="4" height="3"/><rect x="90" y="54" width="4" height="3"/>
+                                <rect x="82" y="62" width="4" height="3"/><rect x="148" y="60" width="5" height="3"/>
+                                <rect x="296" y="58" width="4" height="3"/><rect x="304" y="58" width="4" height="3"/>
+                                <rect x="562" y="54" width="4" height="3"/><rect x="570" y="54" width="4" height="3"/>
+                                <rect x="628" y="60" width="5" height="3"/><rect x="776" y="58" width="4" height="3"/>
+                            </g>
+                        </svg>
+                    </div>
+                    <!-- Mid parallax: pit-lane workshops, trees, overhead highway sign & streetlamps -->
+                    <div class="chassis-bg-mid" id="chassis-bg-mid">
+                        <svg class="chassis-scenery-svg" viewBox="0 0 1120 114" preserveAspectRatio="none">
+                            <!-- Repeat pattern of 560px x 2 -->
+                            <g id="chassis-mid-tile-a">
+                                <!-- Workshop / Pit-lane hangar 1 -->
+                                <path d="M18 114 L18 58 L34 46 L132 46 L146 58 L146 114 Z" fill="#0d1829" stroke="rgba(56,189,248,0.18)" stroke-width="1"/>
+                                <rect x="34" y="64" width="28" height="16" rx="1.5" fill="rgba(56,189,248,0.16)" stroke="rgba(56,189,248,0.34)" stroke-width="0.9"/>
+                                <rect x="70" y="64" width="28" height="16" rx="1.5" fill="rgba(45,212,191,0.12)" stroke="rgba(45,212,191,0.28)" stroke-width="0.9"/>
+                                <rect x="106" y="64" width="26" height="16" rx="1.5" fill="rgba(245,158,11,0.14)" stroke="rgba(245,158,11,0.32)" stroke-width="0.9"/>
+                                <rect x="52" y="40" width="20" height="6" rx="1" fill="#16253d"/>
+                                <!-- Roadside trees / cypress silhouettes -->
+                                <path d="M174 114 L174 96 M166 98 Q174 66 182 98 Z" fill="#0a1626" stroke="#0f233a" stroke-width="1"/>
+                                <path d="M194 114 L194 100 M187 101 Q194 74 201 101 Z" fill="#0c1b2e" stroke="#132944" stroke-width="1"/>
+                                <!-- Overhead paddock gantry sign -->
+                                <line x1="258" y1="30" x2="258" y2="114" stroke="#334155" stroke-width="3"/>
+                                <line x1="346" y1="30" x2="346" y2="114" stroke="#334155" stroke-width="3"/>
+                                <rect x="250" y="22" width="104" height="18" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+                                <text x="302" y="34" text-anchor="middle" fill="#7dd3fc" font-family="monospace" font-size="8.5" font-weight="700" letter-spacing="1.2">DYNO BAY →</text>
+                                <!-- Workshop / Garage block 2 -->
+                                <path d="M388 114 L388 54 L496 54 L496 114 Z" fill="#0c1626" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+                                <line x1="388" y1="62" x2="496" y2="62" stroke="rgba(45,212,191,0.38)" stroke-width="1.5"/>
+                                <rect x="404" y="74" width="34" height="40" fill="#070e1a" stroke="rgba(56,189,248,0.22)" stroke-width="1"/>
+                                <rect x="448" y="74" width="34" height="40" fill="#070e1a" stroke="rgba(56,189,248,0.22)" stroke-width="1"/>
+                                <!-- Trees & streetlamp posts with glow pools -->
+                                <path d="M524 114 L524 96 M516 98 Q524 68 532 98 Z" fill="#0a1626" stroke="#10253d" stroke-width="1"/>
+                                <g>
+                                    <line x1="224" y1="20" x2="224" y2="114" stroke="#475569" stroke-width="2"/>
+                                    <path d="M224 20 L238 20" stroke="#64748b" stroke-width="2"/>
+                                    <ellipse cx="236" cy="24" rx="18" ry="6" fill="rgba(125,211,252,0.28)"/>
+                                    <polygon points="228,24 246,24 264,114 210,114" fill="rgba(56,189,248,0.055)"/>
+                                </g>
+                                <g>
+                                    <line x1="546" y1="20" x2="546" y2="114" stroke="#475569" stroke-width="2"/>
+                                    <path d="M546 20 L560 20" stroke="#64748b" stroke-width="2"/>
+                                    <ellipse cx="558" cy="24" rx="18" ry="6" fill="rgba(125,211,252,0.28)"/>
+                                    <polygon points="550,24 568,24 586,114 532,114" fill="rgba(56,189,248,0.055)"/>
+                                </g>
+                            </g>
+                            <use href="#chassis-mid-tile-a" x="560"/>
+                        </svg>
+                    </div>
+                    <!-- Near roadside guardrails & bollards -->
+                    <div class="chassis-bg-rails" id="chassis-bg-rails"></div>
                     <div class="chassis-speed-lines" id="chassis-speed-lines"></div>
+                    <!-- Visible road expansion joints / bumps that match van suspension impulses -->
+                    <div class="chassis-road-bump" id="chassis-bump-0"></div>
+                    <div class="chassis-road-bump" id="chassis-bump-1"></div>
                     <div class="chassis-garage-portal" id="chassis-garage-portal">
                         <div class="chassis-portal-frame">
                             <span class="chassis-portal-led" id="chassis-portal-led"></span>
@@ -942,97 +1027,108 @@
                     <div class="chassis-van-road-dashes" id="chassis-road-dashes"></div>
                     <canvas class="chassis-transfer-fx" id="chassis-transfer-fx"></canvas>
                     <div class="chassis-van-mover" id="chassis-van-mover">
-                        <svg class="chassis-van-svg" viewBox="0 0 220 92" fill="none">
+                        <svg class="chassis-van-svg" viewBox="0 0 210 92" fill="none">
                             <defs>
                                 <linearGradient id="ctBeamGrad" x1="0" y1="0" x2="1" y2="0">
-                                    <stop offset="0%" stop-color="rgba(125,211,252,0.52)"/>
+                                    <stop offset="0%" stop-color="rgba(125,211,252,0.56)"/>
                                     <stop offset="100%" stop-color="rgba(56,189,248,0)"/>
                                 </linearGradient>
-                                <linearGradient id="ctScanGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stop-color="rgba(45,212,191,0)"/>
-                                    <stop offset="50%" stop-color="rgba(45,212,191,0.55)"/>
-                                    <stop offset="100%" stop-color="rgba(45,212,191,0)"/>
-                                </linearGradient>
-                                <linearGradient id="ctCabGrad" x1="0" y1="0" x2="0" y2="1">
+                                <linearGradient id="ctVanGrad" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="0%" stop-color="#1e293b"/>
-                                    <stop offset="100%" stop-color="#0b1220"/>
+                                    <stop offset="55%" stop-color="#0f172a"/>
+                                    <stop offset="100%" stop-color="#090f1d"/>
+                                </linearGradient>
+                                <linearGradient id="ctGlassGrad" x1="0" y1="0" x2="1" y2="1">
+                                    <stop offset="0%" stop-color="rgba(125,211,252,0.42)"/>
+                                    <stop offset="100%" stop-color="rgba(14,165,233,0.14)"/>
                                 </linearGradient>
                             </defs>
-                            <!-- Feixe volumétrico do farol e reflexo no asfalto -->
-                            <polygon points="196,55 220,42 220,76 196,65" fill="url(#ctBeamGrad)"/>
-                            <ellipse cx="204" cy="79" rx="16" ry="3.5" fill="rgba(56,189,248,0.22)"/>
-                            <!-- Carroçaria + plataforma do camião de paddock -->
+                            <!-- Volumetric LED headlight beam & wet-asphalt reflection -->
+                            <polygon points="184,52 210,38 210,77 184,64" fill="url(#ctBeamGrad)"/>
+                            <ellipse cx="192" cy="80" rx="18" ry="3.5" fill="rgba(56,189,248,0.24)"/>
+                            <!-- Motorsport Workshop Van Body -->
                             <g class="chassis-van-body" id="chassis-van-body">
-                                <!-- Tubo de escape traseiro vertical -->
-                                <path d="M134 52 L134 22 L129 18" stroke="#94a3b8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-                                <!-- Plataforma traseira rebaixada -->
-                                <path d="M10 62 L138 62 L140 70 L16 70 Q10 70 10 65 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
-                                <line x1="16" y1="66" x2="134" y2="66" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round"/>
-                                <!-- Carga: Chassis tubular + bloco de motor transportado -->
-                                <g class="chassis-cargo-unit">
-                                    <!-- Base de chassis tubular -->
-                                    <path d="M24 58 L36 45 L96 45 L114 55 L122 58 Z" fill="rgba(15,23,42,0.9)" stroke="#7dd3fc" stroke-width="1.8" stroke-linejoin="round"/>
-                                    <!-- Gaiola / arco de segurança -->
-                                    <path d="M52 45 L62 32 L86 32 L94 45" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
-                                    <!-- Bloco do motor + coletor no centro -->
-                                    <rect x="64" y="47" width="24" height="11" rx="2" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4"/>
-                                    <line x1="68" y1="47" x2="68" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
-                                    <line x1="74" y1="47" x2="74" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
-                                    <line x1="80" y1="47" x2="80" y2="41" stroke="#fbbf24" stroke-width="1.5"/>
-                                    <!-- Rodas do chassis transportado -->
-                                    <circle cx="38" cy="59" r="5.5" fill="#020617" stroke="#94a3b8" stroke-width="1.6"/>
-                                    <circle cx="106" cy="59" r="5.5" fill="#020617" stroke="#94a3b8" stroke-width="1.6"/>
-                                    <!-- Barra laser de calibração a varrer o chassis -->
-                                    <rect class="chassis-cargo-scanbar" x="22" y="30" width="6" height="32" rx="2" fill="url(#ctScanGrad)"/>
+                                <!-- Rear exhaust tailpipe -->
+                                <path d="M12 67 L22 67" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round"/>
+                                <!-- Roof tool rack & spoiler lip -->
+                                <path d="M24 17 L116 17" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                                <line x1="36" y1="17" x2="36" y2="21" stroke="#64748b" stroke-width="2"/>
+                                <line x1="74" y1="17" x2="74" y2="21" stroke="#64748b" stroke-width="2"/>
+                                <line x1="108" y1="17" x2="108" y2="21" stroke="#64748b" stroke-width="2"/>
+                                <rect x="44" y="13" width="38" height="4.5" rx="1.5" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+                                <!-- Amber service beacon on roof -->
+                                <rect x="122" y="15" width="11" height="5" rx="2" fill="#f59e0b" class="chassis-beacon-lamp"/>
+                                <!-- Main aerodynamic van shell -->
+                                <path d="M20 66 L20 26 Q20 20 28 20 L124 20 Q136 20 145 29 L167 43 Q182 47 186 56 L186 66 Q186 71 179 71 L26 71 Q20 71 20 66 Z" fill="url(#ctVanGrad)" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
+                                <!-- Wheel arch cutouts -->
+                                <path d="M39 71 A16 16 0 0 1 71 71" fill="#020617" stroke="rgba(56,189,248,0.45)" stroke-width="1.4"/>
+                                <path d="M135 71 A16 16 0 0 1 167 71" fill="#020617" stroke="rgba(56,189,248,0.45)" stroke-width="1.4"/>
+                                <!-- Racing livery stripes -->
+                                <path d="M22 52 L176 52" stroke="#2dd4bf" stroke-width="3" stroke-linecap="round"/>
+                                <path d="M22 57 L126 57" stroke="rgba(56,189,248,0.55)" stroke-width="1.4" stroke-linecap="round"/>
+                                <!-- Sliding cargo door seam & handle -->
+                                <path d="M74 23 L74 68 M124 23 L124 68" stroke="rgba(148,163,184,0.28)" stroke-width="1.2"/>
+                                <rect x="78" y="45" width="9" height="2.4" rx="1.2" fill="#94a3b8"/>
+                                <rect x="128" y="45" width="9" height="2.4" rx="1.2" fill="#94a3b8"/>
+                                <!-- Side workshop engine icon badge on cargo panel -->
+                                <rect x="30" y="29" width="38" height="17" rx="3" fill="rgba(14,165,233,0.12)" stroke="rgba(45,212,191,0.45)" stroke-width="1"/>
+                                <g stroke="#2dd4bf" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                                    <!-- Valve cover / intake cap -->
+                                    <line x1="44" y1="32.2" x2="54" y2="32.2"/>
+                                    <line x1="49" y1="32.2" x2="49" y2="34.5"/>
+                                    <!-- Engine block outline -->
+                                    <path d="M40 35.5 L42 34.5 L55 34.5 L57 36.5 L60 36.5 L60 42.5 L57 42.5 L55 43.5 L44 43.5 L41.5 41.5 L40 41.5 Z" fill="rgba(45,212,191,0.14)"/>
+                                    <!-- Front pulley / belt stub -->
+                                    <line x1="36.5" y1="36.5" x2="36.5" y2="41.5"/>
+                                    <line x1="36.5" y1="39" x2="40" y2="39"/>
+                                    <!-- Rear flywheel / output flange -->
+                                    <line x1="60" y1="39" x2="62.5" y2="39"/>
+                                    <line x1="62.5" y1="36.5" x2="62.5" y2="41.5"/>
+                                    <!-- Subtle glowing piston/spark accent inside block -->
+                                    <circle cx="49" cy="39" r="1.4" fill="#38bdf8" stroke="none"/>
                                 </g>
-                                <!-- Cabine aerodinâmica dianteira -->
-                                <path d="M138 68 L138 26 Q138 20 145 20 L169 20 Q178 20 184 29 L197 45 Q202 51 202 58 L202 66 Q202 70 196 70 L138 70 Z" fill="url(#ctCabGrad)" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round"/>
-                                <!-- Faixa dinâmica lateral da cabine -->
-                                <path d="M142 53 L197 53" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round"/>
-                                <!-- Vidro panorâmico da cabine -->
-                                <path d="M161 25 L174 26 L189 44 L161 44 Z" fill="rgba(56,189,248,0.3)" stroke="#7dd3fc" stroke-width="1.4" stroke-linejoin="round"/>
-                                <!-- Pirilampo âmbar de serviço no tejadilho -->
-                                <rect x="150" y="15" width="11" height="5" rx="2" fill="#f59e0b" class="chassis-beacon-lamp"/>
-                                <!-- Farol dianteiro LED -->
-                                <rect x="193" y="54" width="9" height="6" rx="2" fill="#e0f2fe"/>
-                                <!-- Luz traseira / travão -->
-                                <rect x="8" y="61" width="5" height="6" rx="1.5" fill="#ef4444"/>
-                                <ellipse class="chassis-brake-glow" id="chassis-brake-glow" cx="6" cy="64" rx="11" ry="7" fill="rgba(239,68,68,0.65)"/>
+                                <!-- Dynamic slanted racing stripes on sliding door panel -->
+                                <g>
+                                    <polygon points="82,45 91,30 97,30 88,45" fill="#2dd4bf" opacity="0.88"/>
+                                    <polygon points="94,45 103,30 108,30 99,45" fill="#38bdf8" opacity="0.78"/>
+                                    <polygon points="105,45 114,30 117.5,30 108.5,45" fill="#7dd3fc" opacity="0.58"/>
+                                </g>
+                                <!-- Tinted cabin window + specular diagonal glare -->
+                                <path d="M128 25 L142 29 L160 43 L128 43 Z" fill="url(#ctGlassGrad)" stroke="#7dd3fc" stroke-width="1.4" stroke-linejoin="round"/>
+                                <line x1="137" y1="27" x2="146" y2="41" stroke="rgba(224,242,254,0.35)" stroke-width="1.6"/>
+                                <!-- Side mirror -->
+                                <rect x="155" y="42" width="5" height="6" rx="1.5" fill="#1e293b" stroke="#7dd3fc" stroke-width="1"/>
+                                <!-- Front LED headlight & grille -->
+                                <rect x="176" y="54" width="9.5" height="6" rx="2" fill="#e0f2fe"/>
+                                <line x1="181" y1="63" x2="185" y2="63" stroke="#38bdf8" stroke-width="1.5"/>
+                                <!-- Rear taillight & dynamic brake glow -->
+                                <rect x="18" y="54" width="4.5" height="9" rx="1.5" fill="#ef4444"/>
+                                <ellipse class="chassis-brake-glow" id="chassis-brake-glow" cx="15" cy="59" rx="12" ry="8" fill="rgba(239,68,68,0.68)"/>
                             </g>
-                            <!-- Roda traseira dupla -->
-                            <g class="chassis-van-wheel" transform="translate(42, 72)">
+                            <!-- Rear alloy wheel with brake disc & caliper -->
+                            <g class="chassis-van-wheel" transform="translate(55, 72)">
                                 <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
+                                <circle cx="0" cy="0" r="8.2" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+                                <path d="M-7 -4 A8 8 0 0 0 -7 4" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"/>
                                 <g class="van-wheel-spokes" id="chassis-wheel-rear">
-                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
+                                    <circle cx="0" cy="0" r="7.5" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+                                    <line x1="0" y1="-7.5" x2="0" y2="7.5" stroke="#e2e8f0" stroke-width="1.7"/>
+                                    <line x1="-7.1" y1="-2.3" x2="7.1" y2="2.3" stroke="#e2e8f0" stroke-width="1.5"/>
+                                    <line x1="-4.4" y1="6.1" x2="4.4" y2="-6.1" stroke="#e2e8f0" stroke-width="1.5"/>
+                                    <circle cx="0" cy="0" r="2.3" fill="#2dd4bf"/>
                                 </g>
                             </g>
-                            <!-- Roda intermédia da plataforma -->
-                            <g class="chassis-van-wheel" transform="translate(74, 72)">
+                            <!-- Front alloy wheel with brake disc & caliper -->
+                            <g class="chassis-van-wheel" transform="translate(151, 72)">
                                 <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
-                                <g class="van-wheel-spokes" id="chassis-wheel-mid">
-                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
-                                </g>
-                            </g>
-                            <!-- Roda dianteira -->
-                            <g class="chassis-van-wheel" transform="translate(174, 72)">
-                                <circle cx="0" cy="0" r="13.5" fill="#020617" stroke="#94a3b8" stroke-width="2.6"/>
+                                <circle cx="0" cy="0" r="8.2" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+                                <path d="M-7 -4 A8 8 0 0 0 -7 4" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round"/>
                                 <g class="van-wheel-spokes" id="chassis-wheel-front">
-                                    <circle cx="0" cy="0" r="7" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
-                                    <line x1="-7" y1="0" x2="7" y2="0" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="0" y1="-7" x2="0" y2="7" stroke="#e2e8f0" stroke-width="1.8"/>
-                                    <line x1="-5" y1="-5" x2="5" y2="5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <line x1="-5" y1="5" x2="5" y2="-5" stroke="#94a3b8" stroke-width="1.2"/>
-                                    <circle cx="0" cy="0" r="2.2" fill="#2dd4bf"/>
+                                    <circle cx="0" cy="0" r="7.5" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+                                    <line x1="0" y1="-7.5" x2="0" y2="7.5" stroke="#e2e8f0" stroke-width="1.7"/>
+                                    <line x1="-7.1" y1="-2.3" x2="7.1" y2="2.3" stroke="#e2e8f0" stroke-width="1.5"/>
+                                    <line x1="-4.4" y1="6.1" x2="4.4" y2="-6.1" stroke="#e2e8f0" stroke-width="1.5"/>
+                                    <circle cx="0" cy="0" r="2.3" fill="#2dd4bf"/>
                                 </g>
                             </g>
                         </svg>
