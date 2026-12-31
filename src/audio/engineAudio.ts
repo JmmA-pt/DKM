@@ -1,5 +1,5 @@
 import { createPulseVoice, pulseRecipe, vtecRecipe, V8_HEMI, type PulseRecipe, type PulseVoice } from './pulseVoice';
-import { EXHAUST_MUFFLER_SPECS, resolveExhaustMuffler, vtecSwitchRpm } from '../physics/icePhysics';
+import { EXHAUST_MUFFLER_SPECS, hasVvtPhasing, isVtecEngaged, resolveExhaustMuffler, vtecSwitchRpm } from '../physics/icePhysics';
 import { canJetEngineUseAfterburner } from '../physics/jetPhysics';
 import { appState } from '../state/appState';
 import type {
@@ -1373,8 +1373,10 @@ class EngineAudioSynthesizer {
     this.ramp(this.nodes.exhPipeWet.gain, pipeWet, 0.05);
 
     const vtecRpm = vtecSwitchRpm(p as IceConfig);
-    this.vtecOn = vtecRpm !== null && rpm > vtecRpm - (this.vtecOn ? 200 : 0);
+    this.vtecOn = isVtecEngaged(rpm, vtecRpm, thr, this.vtecOn);
     if (this.vtecOn) wild = 1;
+    const useVvt = hasVvtPhasing(p as IceConfig);
+    const vvtShift = useVvt ? 1 + 0.08 * Math.max(0, Math.min(1, (uNorm - 0.28) / 0.56)) : 1;
     const plain = isHemi ? V8_HEMI : pulseRecipe(fmt, cyl, is2T, p.v8_sound);
     const pulses = vtecRpm === null ? plain : vtecRecipe(plain);
     this.usePulses(pulses);
@@ -1388,7 +1390,7 @@ class EngineAudioSynthesizer {
       idleRpm,
       thr,
       uNorm,
-      (1 + (exhBright - 0.55) * 0.48) * dispWarmth * dieselTone,
+      (1 + (exhBright - 0.55) * 0.48) * dispWarmth * dieselTone * vvtShift,
       wild
     );
     // Keep harsh treble static suppressed, while retaining physical sub-bass chest rumble and throttle intake suction
@@ -1401,10 +1403,10 @@ class EngineAudioSynthesizer {
         : 0.85) * effMufGain;
     // Changing gear with no relief valve: the foot comes off, the engine hushes and the stutter is heard
     const surging = p.boost_control === 'no_bov' && Date.now() < this.valveBusyUntilMs;
-    // Held back on the low-rpm cams, louder on the high ones
-    const camLevel = vtecRpm === null ? 1.0 : this.vtecOn ? 1.4 : 0.7;
+    // Held back on the low-rpm cams, louder on the high ones (smoothed crossover ramp)
+    const camLevel = vtecRpm === null ? 1.0 : this.vtecOn ? 1.32 : 0.78;
     const shiftHush = surging && !this.valveFromLiftOff ? 0.4 : 1.0;
-    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * camLevel * (isHemi ? 0.8 - 0.42 * thr : 1.0), 0.03);
+    this.ramp(this.nodes.iceBusGain.gain, busLevel * shiftHush * camLevel * (isHemi ? 0.8 - 0.42 * thr : 1.0), vtecRpm !== null ? 0.055 : 0.03);
 
     // Brown-noise exhaust body rumble + deceleration engine-braking overrun burble
     const decelBurble = isDecel

@@ -7,7 +7,9 @@ import {
   evaluateWankelStrokeState,
   EXHAUST_JUNCTION_FORMATS,
   EXHAUST_MUFFLER_SPECS,
+  isVtecEngaged,
   resolveExhaustMuffler,
+  vtecSwitchRpm,
 } from '../physics/icePhysics';
 import { smoothstep } from '../physics/units';
 import { appState } from '../state/appState';
@@ -256,6 +258,7 @@ export class IceMotor3DViewer extends BaseMotor3DViewer {
   private driveParts = new Set<ScenePart>();
   public dynamicCams: any[] = [];
   public dynamicValves: any[] = [];
+  private vtecEngaged = false;
   public gearboxShiftMeta: {
     isEcvt: boolean;
     gbType: string;
@@ -3099,7 +3102,7 @@ rebuildScene() {
                 this.addCoilPackAndDetails(c.x, deckDist + 0.45, 0, 0, isDiesel);
                 this.addPart(this.staticOpaque, 'box', this.matTRS(c.x + stepX * 0.45, deckDist + 0.23, 0, 0, 0, 0, 0.07, 0.08, blockZ * 0.62), C_HEAD, [0.5, 36]);
             }
-            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
+            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : vType === 'VTEC' ? [0.78, 0.16, 0.16, 1.0] : [0.26, 0.44, 0.64, 1.0];
             this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: deckDist + 0.22, cz: camZEx, r: 0.21, thick: 0.075, speedMult: this.config.ciclo === '2T' ? 1.0 : 0.5, colorRim: [0.36, 0.41, 0.48, 1.0], colorHub: vvtColor });
             this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: deckDist + 0.22, cz: camZIn, r: 0.21, thick: 0.075, speedMult: this.config.ciclo === '2T' ? 1.0 : 0.5, colorRim: [0.36, 0.41, 0.48, 1.0], colorHub: vvtColor });
         } else if (camMode === 'SOHC') {
@@ -3110,7 +3113,7 @@ rebuildScene() {
                 this.addCoilPackAndDetails(c.x, deckDist + 0.45, 0, 0, isDiesel);
                 this.addPart(this.staticOpaque, 'box', this.matTRS(c.x + stepX * 0.45, deckDist + 0.23, 0, 0, 0, 0, 0.07, 0.08, blockZ * 0.46), C_HEAD, [0.5, 36]);
             }
-            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
+            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : vType === 'VTEC' ? [0.78, 0.16, 0.16, 1.0] : [0.26, 0.44, 0.64, 1.0];
             this.dynamicRotors.push({ type: 'pulley', cx: tx, cy: deckDist + 0.23, cz: 0, r: 0.25, thick: 0.08, speedMult: this.config.ciclo === '2T' ? 1.0 : 0.5, colorRim: [0.36, 0.41, 0.48, 1.0], colorHub: vvtColor });
         } else {
             // OHV (Cam-in-block + Pushrod tubes + Rocker shaft)
@@ -3384,7 +3387,7 @@ rebuildScene() {
         this.addPart(this.staticOpaque, 'cyl', this.matTRS(-halfLenX * 0.62, block.halfW + 0.15, bCaseZ * 0.42, 0.2, 0, 0, 0.11, 0.24, 0.11), C_FILTER, [0.55, 44]);
 
         // Bancadas horizontais opostas (-Z e +Z)
-        const vvtColorB = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
+        const vvtColorB = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : vType === 'VTEC' ? [0.78, 0.16, 0.16, 1.0] : [0.26, 0.44, 0.64, 1.0];
         for (const side of [-1, 1]) {
             const ang = side * Math.PI * 0.5;
             this.currentCut = this.cutaway3D!.banks[side < 0 ? 0 : 1];
@@ -3692,7 +3695,7 @@ rebuildScene() {
             this.addPart(this.staticOpaque, 'bevelBox', this.matTRS(0, ribD * cosA, ribD * sinA, ang, 0, 0, blockW * 0.90, 0.03, bankZWidth * 0.28), C_BOLT, [0.7, 54]);
             this.currentCut = null;
 
-            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : [0.26, 0.44, 0.64, 1.0];
+            const vvtColor = vType === 'VVT' ? [0.76, 0.60, 0.24, 1.0] : vType === 'VTEC' ? [0.78, 0.16, 0.16, 1.0] : [0.26, 0.44, 0.64, 1.0];
             if (is2Stroke || isFreevalve) {
                 // 2T Reed Valve / Freevalve: sem árvore de cames na cabeça
             } else if (camMode === 'DOHC') {
@@ -4616,17 +4619,67 @@ renderGL() {
 
     // Came rotativo interno + Válvulas animadas de admissão e escape
     const camMult = this.config.ciclo === '2T' ? 1.0 : 0.5;
+    const isVvtCam =
+        (this.config.valveType || 'Molas') === 'VVT' &&
+        (this.config.formato || 'I') !== 'WANKEL' &&
+        (this.config.ciclo || '4T') !== '2T' &&
+        (this.config.camshaft || 'DOHC') !== 'Freevalve';
+    const rpmNormVvt = Math.max(
+        0,
+        Math.min(
+            1,
+            (this.hooks.getCurrentRpm() - (this.hooks.getIdleRpm() || 850)) /
+                Math.max(1000, (this.hooks.getMaxRpm() || 6500) - (this.hooks.getIdleRpm() || 850))
+        )
+    );
+    const loadVvt = Math.max(0, Math.min(1, this.hooks.getThrottlePct() / 100));
+    const vvtPhaseRad = isVvtCam
+        ? 0.48 * Math.sin(Math.min(1, rpmNormVvt * 1.15) * Math.PI * 0.72) * (0.35 + 0.65 * loadVvt)
+        : 0;
     const valveRev = this.getAssemblyReveal(0.14, 0.36);
     if (valveRev > 0.001) {
     const valveDrop = (1.0 - valveRev) * 0.95;
+    const vtecRpm = vtecSwitchRpm({
+        formato: this.config.formato || 'I',
+        ciclo: this.config.ciclo || '4T',
+        camshaft: this.config.camshaft || 'DOHC',
+        valve_type: this.config.valveType || 'Molas',
+        max_rpm: this.hooks.getMaxRpm() || 6500,
+    });
+    this.vtecEngaged = isVtecEngaged(
+        this.hooks.getCurrentRpm(),
+        vtecRpm,
+        this.hooks.getThrottlePct() / 100,
+        this.vtecEngaged
+    );
+    const vtecOn = this.vtecEngaged;
+    const isVtecCam = vtecRpm !== null;
     for (const cam of this.dynamicCams) {
-        const ang = this.crankAngle * camMult + cam.phase;
-        const lobeM = this.matTRS(cam.x, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.054, 0.165, 0.165);
-        this.drawDynamicItem(this.meshes.camLobe, 'camLobe', lobeM, [0.78, 0.82, 0.88, 1.0], [0.76, 62], dMetas.valvetrain);
+        const ang = this.crankAngle * camMult + cam.phase + vvtPhaseRad;
+        if (isVtecCam) {
+            // Dois lóbulos exteriores mais pequenos (baixas rotações / economia)
+            const lowLobeL = this.matTRS(cam.x - 0.068, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.036, 0.142, 0.142);
+            const lowLobeR = this.matTRS(cam.x + 0.068, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.036, 0.142, 0.142);
+            this.drawDynamicItem(this.meshes.camLobe, 'camLobe', lowLobeL, [0.78, 0.82, 0.88, 1.0], [0.76, 62], dMetas.valvetrain);
+            this.drawDynamicItem(this.meshes.camLobe, 'camLobe', lowLobeR, [0.78, 0.82, 0.88, 1.0], [0.76, 62], dMetas.valvetrain);
+            // Lóbulo central maior de alta performance (VTEC high-cam)
+            const hiLobeM = this.matTRS(cam.x, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.048, 0.198, 0.198);
+            const hiCol: Color4 = vtecOn ? [0.56, 0.44, 0.98, 1.0] : [0.42, 0.34, 0.84, 1.0];
+            this.drawDynamicItem(this.meshes.camLobe, 'camLobe', hiLobeM, hiCol, [0.84, 68], dMetas.valvetrain);
+            // Pino hidráulico de bloqueio que desliza sobre o lóbulo central ao ativar VTEC
+            const pinX = vtecOn ? cam.x : cam.x - 0.072;
+            const pinM = this.matTRS(pinX, cam.y + 0.145 + valveDrop, cam.z, 0, 0, Math.PI * 0.5, 0.014, vtecOn ? 0.165 : 0.095, 0.014);
+            const pinCol: Color4 = vtecOn ? [0.95, 0.72, 0.16, 1.0] : [0.58, 0.62, 0.68, 1.0];
+            this.drawDynamicItem(this.meshes.cyl, 'cyl', pinM, pinCol, [0.80, 64], dMetas.valvetrain);
+        } else {
+            const lobeM = this.matTRS(cam.x, cam.y + valveDrop, cam.z, ang - Math.PI * 0.5, 0, 0, 0.054, 0.165, 0.165);
+            this.drawDynamicItem(this.meshes.camLobe, 'camLobe', lobeM, [0.78, 0.82, 0.88, 1.0], [0.76, 62], dMetas.valvetrain);
+        }
     }
     for (const v of this.dynamicValves) {
-        const camAng = this.crankAngle * camMult + v.phase;
-        const lift = Math.pow(Math.max(0, Math.sin(camAng)), 4) * 0.085;
+        const camAng = this.crankAngle * camMult + v.phase + vvtPhaseRad;
+        const maxLift = v.vType === 'VTEC' ? (vtecOn ? 0.108 : 0.062) : 0.085;
+        const lift = Math.pow(Math.max(0, Math.sin(camAng)), 4) * maxLift;
         const axY = Math.cos(v.angle), axZ = Math.sin(v.angle);
         const latY = -axZ, latZ = axY;
         const latOff = v.sideSign * (v.cylR * 0.34);
@@ -4699,14 +4752,20 @@ renderGL() {
                 const timingBarM = this.matTRS(r.cx - r.thick * 0.54, r.cy + Math.cos(ang) * (r.r * 0.40), r.cz + Math.sin(ang) * (r.r * 0.40), ang, 0, 0, 0.024, r.r * 0.74, 0.038);
                 this.drawDynamicItem(this.meshes.box, 'box', timingBarM, r.colorHub, [0.72, 58], pMeta);
             } else {
+                const phaserAng = isVvtCam ? ang + vvtPhaseRad : ang;
                 this.drawDynamicItem(this.meshes.gear, 'gear', rimM, r.colorRim, [0.64, 52], pMeta);
-                const hubM = this.matSpinX(r.cx - r.thick * 0.35, r.cy, r.cz, ang, 0, 0, Math.PI * 0.5, r.r * 0.44, r.thick * 0.65, r.r * 0.44);
+                const hubM = this.matSpinX(r.cx - r.thick * 0.35, r.cy, r.cz, phaserAng, 0, 0, Math.PI * 0.5, r.r * 0.46, r.thick * 0.68, r.r * 0.46);
                 this.drawDynamicItem(this.meshes.cyl, 'cyl', hubM, r.colorHub, [0.76, 64], pMeta);
                 const spStep = lowPerf > 0.5 ? 2 : 1;
                 for (let sp = 0; sp < 4; sp += spStep) {
-                    const sAng = ang + sp * Math.PI * 0.5;
-                    const spokeM = this.matTRS(r.cx - r.thick * 0.54, r.cy + Math.cos(sAng) * (r.r * 0.42), r.cz + Math.sin(sAng) * (r.r * 0.42), sAng, 0, 0, 0.024, r.r * 0.72, 0.036);
-                    this.drawDynamicItem(this.meshes.box, 'box', spokeM, sp === 0 ? r.colorHub : [0.56, 0.61, 0.68, 1.0], [0.74, 60], pMeta);
+                    const sAng = phaserAng + sp * Math.PI * 0.5;
+                    const spokeM = this.matTRS(r.cx - r.thick * 0.54, r.cy + Math.cos(sAng) * (r.r * 0.42), r.cz + Math.sin(sAng) * (r.r * 0.42), sAng, 0, 0, isVvtCam ? 0.032 : 0.024, r.r * 0.72, isVvtCam ? 0.044 : 0.036);
+                    this.drawDynamicItem(this.meshes.box, 'box', spokeM, sp === 0 || isVvtCam ? r.colorHub : [0.56, 0.61, 0.68, 1.0], [0.74, 60], pMeta);
+                }
+                if (isVvtCam) {
+                    // Marcador de fase do rotor interno hidráulico (avanço/atraso em tempo real face à polia)
+                    const vvtMarkM = this.matTRS(r.cx - r.thick * 0.60, r.cy + Math.cos(phaserAng) * (r.r * 0.68), r.cz + Math.sin(phaserAng) * (r.r * 0.68), phaserAng, 0, 0, 0.034, 0.06, 0.052);
+                    this.drawDynamicItem(this.meshes.box, 'box', vvtMarkM, [0.98, 0.80, 0.22, 1.0], [0.84, 68], pMeta);
                 }
             }
             const pinMarkM = this.matTRS(r.cx - r.thick * 0.56, r.cy + Math.cos(ang) * (r.r * 0.74), r.cz + Math.sin(ang) * (r.r * 0.74), ang, 0, 0, 0.034, 0.055, 0.055);

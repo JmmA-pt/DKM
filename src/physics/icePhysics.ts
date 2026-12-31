@@ -251,6 +251,37 @@ export function vtecSwitchRpm(
   return has ? 0.65 * (Number(p.max_rpm) || 6500) : null;
 }
 
+/** Whether the VTEC high-cam pin is locked: requires RPM crossover plus throttle load, with hysteresis. */
+export function isVtecEngaged(
+  rpm: number,
+  switchRpm: number | null,
+  throttle: number,
+  wasOn: boolean
+): boolean {
+  if (switchRpm === null) return false;
+  const rpmOk = rpm > switchRpm - (wasOn ? 200 : 0);
+  const loadOk = throttle > (wasOn ? 0.25 : 0.45);
+  return rpmOk && loadOk;
+}
+
+/** Whether continuous variable valve timing (cam phasing) is active on this engine. */
+export function hasVvtPhasing(
+  p: Pick<IceConfig, 'formato' | 'ciclo' | 'camshaft' | 'valve_type'>
+): boolean {
+  return p.valve_type === 'VVT' && p.formato !== 'WANKEL' && p.ciclo !== '2T' && p.camshaft !== 'Freevalve';
+}
+
+/**
+ * Smooth torque shaping from continuous cam phasing (VVT-i / VANOS / VarioCam):
+ * advances intake timing for stronger low/mid torque, then retards smoothly to hold a flatter plateau.
+ */
+function vvtTorqueShare(rpm: number, maxRpm: number): number {
+  const u = Math.max(0, Math.min(1.15, rpm / Math.max(1500, maxRpm)));
+  const lowMidBoost = 0.045 * smoothstep(0.12, 0.36, u) * (1 - 0.65 * smoothstep(0.55, 0.92, u));
+  const topHold = 0.025 * smoothstep(0.52, 0.84, u) - 0.02 * smoothstep(0.92, 1.06, u);
+  return 0.99 + lowMidBoost + topHold;
+}
+
 /** Share of the torque left by the cams of a VTEC engine, after the curve of the Honda F20C. */
 function vtecTorqueShare(rpm: number, switchRpm: number): number {
   const r = rpm / switchRpm;
@@ -1051,6 +1082,7 @@ export function computeIceDyno(
   }
 
   const switchRpm = vtecSwitchRpm(params);
+  const useVvt = hasVvtPhasing(params);
   let bestIceTq = 0.0;
   let bestIceKw = 0.0;
   const ptsIce = raw.map((item) => {
@@ -1061,7 +1093,11 @@ export function computeIceDyno(
     const exRpm = Math.max(0.0, (item.rpm - rpmChoke) / Math.max(2000.0, rpmChoke * 0.75));
     const mechEff = 1.0 / (1.0 + 0.58 * Math.pow(exVp, 1.65) + 0.42 * Math.pow(exRpm, 1.7));
     const veMod = Math.max(0.25, 1.0 + (hiFlowRatio - 1.0) * smoothstep(0.22, 0.9, item.u));
-    const cams = switchRpm ? vtecTorqueShare(item.rpm, switchRpm) : 1.0;
+    const cams = switchRpm
+      ? vtecTorqueShare(item.rpm, switchRpm)
+      : useVvt
+        ? vvtTorqueShare(item.rpm, maxRpmDyno)
+        : 1.0;
     const iceTq = Math.max(1.0, iceBaseTorqueNm * (item.tShape / maxRawT) * veMod * mechEff * cams);
     const iceKw = calcPowerKw(iceTq, item.rpm);
     if (iceTq > bestIceTq) bestIceTq = iceTq;

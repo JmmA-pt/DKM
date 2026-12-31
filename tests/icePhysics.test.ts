@@ -15,6 +15,8 @@ import {
   FORMAT_CYL_LIMITS,
   getEngineFiringOrder,
   resolveExhaustMuffler,
+  hasVvtPhasing,
+  isVtecEngaged,
   vtecSwitchRpm,
   WANKEL_APEX_SEALS,
   WANKEL_PORTING_TYPES,
@@ -94,6 +96,34 @@ describe('VTEC', () => {
     expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, ciclo: '2T' }))).toBeNull();
     expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, camshaft: 'Freevalve' }))).toBeNull();
     expect(vtecSwitchRpm(makeBaseIceConfig({ ...vtec, formato: 'WANKEL' }))).toBeNull();
+  });
+
+  it('requires both crossover rpm and throttle load to lock VTEC, with hysteresis', () => {
+    expect(isVtecEngaged(6000, 5850, 0.2, false)).toBe(false);
+    expect(isVtecEngaged(6000, 5850, 0.6, false)).toBe(true);
+    expect(isVtecEngaged(5700, 5850, 0.3, true)).toBe(true);
+    expect(isVtecEngaged(5600, 5850, 0.3, true)).toBe(false);
+    expect(isVtecEngaged(6000, 5850, 0.2, true)).toBe(false);
+  });
+
+  it('gives VVT a smooth torque boost in low/mid rpm without a VTEC step', () => {
+    const baseCfg = makeBaseIceConfig({ valve_type: 'Molas', max_rpm: 7500 });
+    const vvtCfg = makeBaseIceConfig({ valve_type: 'VVT', max_rpm: 7500 });
+    expect(hasVvtPhasing(vvtCfg)).toBe(true);
+    expect(hasVvtPhasing(makeBaseIceConfig({ valve_type: 'VVT', formato: 'WANKEL' }))).toBe(false);
+    const baseDyno = computeIceDyno(baseCfg, false);
+    const vvtDyno = computeIceDyno(vvtCfg, false);
+    const at = (pts: { rpm: number; torqueNm: number }[], rpm: number) =>
+      pts.reduce((a, b) => (Math.abs(b.rpm - rpm) < Math.abs(a.rpm - rpm) ? b : a)).torqueNm;
+    expect(at(vvtDyno.points, 2500)).toBeGreaterThan(at(baseDyno.points, 2500));
+    expect(at(vvtDyno.points, 4500)).toBeGreaterThan(at(baseDyno.points, 4500));
+    for (let i = 1; i < vvtDyno.points.length; i++) {
+      const prev = vvtDyno.points[i - 1];
+      const cur = vvtDyno.points[i];
+      if (cur.rpm - prev.rpm <= 250 && prev.rpm > 1500) {
+        expect(cur.torqueNm / prev.torqueNm).toBeLessThan(1.06);
+      }
+    }
   });
 });
 
